@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&amp;family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=cloud20">
+  <link rel="stylesheet" href="css/style.css?v=welcome4">
   <style>
     *, *::before, *::after {
       box-sizing: border-box;
@@ -279,10 +279,29 @@
           </span>
           <span data-brand-login>منصة مذاكرة ستيب</span>
         </span>
-        <span id="auth-status" class="text-xs font-semibold px-3 py-1 rounded-full elevated-box">زائر مؤقت</span>
+        <a class="welcome-nav" href="https://t.me/iihatem49" target="_blank" rel="noopener noreferrer" aria-label="تواصل معي على تلجرام"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="currentColor"><path d="M21.4 3.7 2.9 10.8c-1.3.5-1.3 1.2-.2 1.5l4.8 1.5 1.8 5.5c.2.7.1 1 .8 1 .5 0 .7-.2 1-.5l2.4-2.3 4.9 3.6c.9.5 1.5.3 1.7-.9L23 5c.3-1.5-.6-2.2-1.6-1.3ZM8.2 13.5l10.9-6.9c.5-.3 1-.1.6.3l-9 8.1-.3 3.2-2.2-4.7Z"/></svg> تواصل معي</a>
       </div>
 
-      <div id="authGateStep" class="space-y-4">
+      <section id="welcomeStep" aria-labelledby="welcomeTitle">
+        <div class="welcome-hero">
+          <h1 id="welcomeTitle" tabindex="-1">استعدّ لاختبار <bdi>STEP</bdi></h1>
+          <p>أنشئ خطة تناسب موعد اختبارك. في مرحلة التأسيس، راجع شروحات القراءة والاستماع والقواعد. ثم طبّق ما تعلّمته في نماذج التدريب، وجرّب محاكي STEP وراجع أخطاءك.</p>
+          <div class="welcome-actions">
+            <button type="button" onclick="openWelcomeAuth('signup')" class="accent-btn">إنشاء حساب</button>
+            <button type="button" onclick="openWelcomeAuth('login')" class="subtle-box">تسجيل الدخول</button>
+          </div>
+          <button type="button" onclick="proceedToProfileSetup()" class="welcome-guest">استكشف المنصة كزائر ←</button>
+        </div>
+        <div id="welcomeTracks" class="welcome-tracks">
+          <article><div class="track-art book-art" aria-hidden="true"><i></i><i></i></div><h2>فهم المقروء</h2><p>تدرّب على تحديد الفكرة الرئيسة وفهم تفاصيل القطعة.</p></article>
+          <article><div class="track-art sound-art" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><h2>فهم المسموع</h2><p>تدرّب على فهم المقاطع الصوتية والإجابة عن أسئلتها.</p></article>
+          <article><div class="track-art type-art" aria-hidden="true">Aa<span>.</span></div><h2>القواعد</h2><p>تدرّب على تطبيق القواعد باختيار الإجابة الصحيحة.</p></article>
+        </div>
+        <footer id="welcomeFooter" class="mt-8 pt-2"></footer>
+      </section>
+
+      <div id="authGateStep" class="hidden space-y-4">
+        <button type="button" id="backToWelcome" onclick="showWelcome()" class="text-xs font-semibold">→ العودة إلى الترحيب</button>
         <div class="space-y-1 text-center">
           <h2 class="text-xl font-bold">تسجيل الدخول أو إنشاء حساب</h2>
           <p class="text-xs sm:text-sm" style="color: var(--text-muted);">
@@ -302,9 +321,10 @@
         <form id="emailAuthForm" class="space-y-3">
           <input type="email" id="authEmailInput" dir="ltr" aria-label="البريد الإلكتروني" required="" autocomplete="email" placeholder="البريد الإلكتروني" class="w-full min-w-0 max-w-full rounded-xl px-4 py-3 text-sm subtle-box">
           <div class="auth-password-row">
-          <input type="password" id="authPasswordInput" dir="ltr" aria-label="كلمة المرور" required="" minlength="1" autocomplete="current-password" placeholder="كلمة المرور" class="w-full min-w-0 max-w-full rounded-xl px-4 py-3 text-sm subtle-box"><p id="authPasswordRequirementHint" class="text-[11px] mt-1.5 leading-relaxed" style="color: var(--text-muted);">شروط كلمة المرور: 8 أحرف على الأقل (يُفضّل مزيج من أحرف وأرقام).</p>
+          <input type="password" id="authPasswordInput" aria-describedby="authPasswordRequirementHint" dir="ltr" aria-label="كلمة المرور" required="" minlength="1" autocomplete="current-password" placeholder="كلمة المرور" class="w-full min-w-0 max-w-full rounded-xl px-4 py-3 text-sm subtle-box">
             <button type="button" id="togglePassword" aria-label="إظهار كلمة المرور" aria-pressed="false" class="subtle-box">إظهار</button>
           </div>
+          <p id="authPasswordRequirementHint" class="text-[11px] mt-1.5 leading-relaxed" style="color: var(--text-muted);">شروط كلمة المرور: 8 أحرف على الأقل (يُفضّل مزيج من أحرف وأرقام).</p>
           <button type="submit" id="emailAuthSubmitBtn" class="w-full accent-btn py-3 px-4 rounded-xl text-sm font-bold cursor-pointer">تسجيل الدخول</button>
         <button type="button" hidden id="retrySignOut" class="subtle-box rounded-xl px-4 py-2">تسجيل خروج</button><button type="button" hidden id="retryCloud" class="subtle-box rounded-xl px-4 py-2">إعادة تحميل التقدّم</button><div role="status" aria-live="polite" id="authInlineErrorBox" class="hidden rounded-xl px-3.5 py-2.5 text-xs font-semibold border border-rose-500/40 bg-rose-500/15 text-rose-200"></div></form>
 
@@ -3148,7 +3168,7 @@
   <script src="js/grammar-training.js?v=cloud20"></script>
   <script src="js/reading-training.js?v=cloud20"></script>
   <script src="js/mock-results.js?v=launch18c"></script>
-  <script src="js/app.js?v=cloud20"></script>
+  <script src="js/app.js?v=welcome3"></script>
 
 <input type="file" id="directAvatarFileInput" accept="image/*" style="display: none;"><div id="unsolvedQuizConfirmModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75">
     <div id="unsolvedQuizConfirmBox" style="background-color: #111827; color: #f8fafc; border: 1px solid rgba(251, 191, 36, 0.45);" class="w-full max-w-md rounded-2xl p-6 space-y-5 shadow-2xl">

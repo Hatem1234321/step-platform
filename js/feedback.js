@@ -100,7 +100,6 @@ function stepReportButton(q,index,session={}){
      target.innerHTML=rows.length?rows.map(r=>`<article class="step-my-report"><div class="flex justify-between gap-3"><strong>${r.payload?.kind==='suggestion'?'اقتراح':r.payload?.kind==='question'?'بلاغ عن سؤال':'شكوى'}</strong><span class="${r.resolved?'step-done':'step-open'}">${r.resolved?'تمت المعالجة':'قيد المراجعة'}</span></div><p>${escapeHtml(r.payload?.reason||'')}</p><small>${escapeHtml(r.payload?.location||r.payload?.model||'')} · ${new Date(r.created_at).toLocaleDateString('ar-SA-u-ca-gregory')}</small>${r.payload?.note?`<p dir="auto">${escapeHtml(r.payload.note)}</p>`:''}<button type="button" class="subtle-box rounded-xl px-3 py-2 text-xs font-bold" data-delete-report="${escapeHtml(r.id)}">حذف</button></article>`).join(''):'<p>ما أرسلت شكوى أو اقتراحًا بعد.</p>';
    }catch(error){const target=host.querySelector('#step-my-reports');if(target)target.textContent=error.message}
  };
- document.addEventListener('DOMContentLoaded',()=>{document.querySelector('#onboardingScreen > div')?.insertAdjacentHTML('beforeend',stepSupport())});
  document.addEventListener('click',e=>{
    const deleteButton=e.target.closest('[data-delete-report]');
    if(deleteButton)return deleteMyReport(deleteButton);

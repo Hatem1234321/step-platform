@@ -107,6 +107,7 @@ let cloudSyncTimer = null;
 let hasPendingCloudWrite = false;
 let cloudSaveQueue = Promise.resolve();
 let guestEnteredSetup = false;
+let authFormSelected = false;
 let forceAuthGateScreen = false;
 let guestModeTransitionPending = false;
 let dataWipeTransitionPending = false;
@@ -722,13 +723,31 @@ function ensureChangePasswordUi() {
   card.classList.toggle('hidden', !currentUser);
 }
 
+function openWelcomeAuth(mode) {
+  authFormSelected = true;
+  setOnboardingStep('auth');
+  setEmailAuthMode(mode);
+  document.getElementById('authEmailInput').focus();
+}
+
+function showWelcome() {
+  authFormSelected = false;
+  setOnboardingStep('auth');
+  document.getElementById('welcomeTitle').focus();
+}
+
 function setOnboardingStep(stepName) {
   const authGate = document.getElementById('authGateStep');
   const profileSetup = document.getElementById('profileSetupStep');
   if (!authGate || !profileSetup) return;
 
   if (stepName === 'auth' || forceAuthGateScreen) {
-    authGate.classList.remove('hidden');
+    const showForm = authFormSelected || Boolean(currentUser);
+    const welcomeFooter = document.getElementById('welcomeFooter');
+    if (!showForm && !welcomeFooter.firstElementChild) welcomeFooter.innerHTML = siteFooterHtml();
+    document.getElementById('welcomeStep').classList.toggle('hidden', showForm);
+    document.getElementById('backToWelcome').hidden = Boolean(currentUser);
+    authGate.classList.toggle('hidden', !showForm);
     profileSetup.classList.add('hidden');
     ensurePasswordHintAndErrorUi();
     return;
@@ -739,6 +758,7 @@ function setOnboardingStep(stepName) {
     Boolean(currentUser) ||
     guestEnteredSetup;
 
+  document.getElementById('welcomeStep').classList.add('hidden');
   authGate.classList.toggle('hidden', showProfile);
   profileSetup.classList.toggle('hidden', !showProfile);
 }
@@ -890,7 +910,6 @@ async function importProgressFromInput(inputId) {
   }
 }
 function updateAuthUI(user) {
-  const statusEl = document.getElementById('auth-status');
   const topBadgeEl = document.getElementById('topbarAccountBadge');
   const loginBtn = document.getElementById('google-login-btn');
   const profileName = document.getElementById('profileDisplayName');
@@ -903,8 +922,6 @@ function updateAuthUI(user) {
   if (continueAsGuestBtn) continueAsGuestBtn.classList.toggle('hidden', Boolean(user));
 
   if (user && !forceAuthGateScreen) guestEnteredSetup = true;
-  const label = user ? 'حساب مسجل' : 'زائر مؤقت';
-  if (statusEl) statusEl.textContent = label;
   if (topBadgeEl) topBadgeEl.textContent = user ? 'حساب مسجل' : 'وضع الزائر';
   if (profileName) {
     profileName.textContent = String(state.profile.name || '').trim();
@@ -2545,7 +2562,7 @@ function mountCleanFooterInsideContentArea() {
   const viewsParent = getViewsParentContainer();
   if (!viewsParent) return;
 
-  const tgIcon = getTelegramIconSvg('w-4 h-4');
+
 
 
   let footer = document.getElementById('hatemBottomFooter');
@@ -2558,7 +2575,13 @@ function mountCleanFooterInsideContentArea() {
     viewsParent.appendChild(footer);
   }
 
-  footer.innerHTML = `
+  footer.innerHTML = siteFooterHtml();
+  applySectionFade();
+}
+
+function siteFooterHtml() {
+  const tgIcon = getTelegramIconSvg('w-4 h-4');
+  return `
     <div class="surface-card rounded-2xl p-5 sm:p-6 space-y-4 text-center">
       <div class="font-bold text-sm sm:text-base">إعداد وتطوير: حاتم</div>
 
@@ -2600,8 +2623,6 @@ function mountCleanFooterInsideContentArea() {
       </div>
     </div>
   `;
-
-  applySectionFade();
 }
 
 /* =====================================================================
@@ -4684,8 +4705,6 @@ function renderPlansSection() {
       </div>
     </div>
   `;
-
-  applySectionFade();
   const jump = document.getElementById('planDayJump');
   if (jump) jump.onchange = () => { selectedCustomPlanDay = Number(jump.value); renderPlansSection(); };
 

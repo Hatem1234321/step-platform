@@ -568,3 +568,58 @@ html:not(.dark) .quiz-option-status--correct{color:#396c60}
 .auth-password-row button{padding-inline:14px;font-size:.8rem;border-radius:12px;font-weight:600}
 #retrySignOut[hidden]{display:none!important}
 #authEmailInput::placeholder,#authPasswordInput::placeholder{text-align:right}
+
+/* Full-width introduction before account selection. */
+.welcome-nav { display:none }
+#onboardingScreen:has(#welcomeStep:not(.hidden)) { display:block; padding:clamp(14px,3vw,48px); }
+#onboardingScreen.hidden {display:none!important}
+#onboardingScreen:has(#welcomeStep:not(.hidden)) > .surface-card {
+  max-width:1180px; margin:auto; padding:clamp(12px,2.2vw,28px); border:0; background:transparent!important; box-shadow:none;
+}
+#onboardingScreen:has(#welcomeStep:not(.hidden)) > div > div:first-child {
+  padding:12px 18px; border:1px solid var(--border-color, #44465b); border-radius:18px;
+}
+#onboardingScreen:has(#welcomeStep:not(.hidden)) .welcome-nav {display:inline-flex; align-items:center; gap:7px; padding:7px 12px; border-radius:10px; background:var(--pri-bg); color:var(--text-primary); font-size:.86rem; font-weight:600}
+.welcome-hero {text-align:center; padding:clamp(26px,4.5vh,48px) 12px}
+#welcomeTitle {font-size:clamp(1.9rem,3.6vw,3rem); font-weight:700; line-height:1.35}
+#welcomeTitle bdi {color:#948ade}
+.welcome-hero > p {max-width:620px; margin:10px auto 18px; line-height:1.95; color:var(--text-secondary)}
+.welcome-actions {display:flex; justify-content:center;gap:10px}
+.welcome-actions button {min-width:120px; border-radius:12px; padding:10px 16px; font-size:.9rem; font-weight:700}
+.welcome-guest {margin-top:16px; font-size:.88rem; text-decoration:underline; text-underline-offset:4px}
+.welcome-tracks {display:grid; grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.welcome-tracks article {overflow:hidden; border-radius:20px; border:1px solid var(--border-color,#44465b);padding-bottom:22px;background:var(--card-bg)}
+.welcome-tracks h2 {font-size:1.15rem; font-weight:700;margin:18px 20px 4px}
+.welcome-tracks p {margin:0 20px;color:var(--text-secondary);line-height:1.8}
+.track-art {height:clamp(90px,10vw,124px);display:flex;align-items:center;justify-content:center;direction:ltr}
+.book-art {background:linear-gradient(125deg,#333057,#63599a);perspective:200px}
+.book-art i {width:42px;height:56px;border:6px solid #e1dcff;background:repeating-linear-gradient(#e1dcff 0 7px,#978cb8 8px 9px);transform:skewY(12deg);border-radius:5px}
+.book-art i+i {transform:skewY(-12deg)}
+.sound-art {background:linear-gradient(125deg,#303958,#505e85);gap:5px}
+.sound-art i {width:6px;border-radius:6px;height:22px;background:#d4dcfa}
+.sound-art i:nth-child(even){height:44px}.sound-art i:nth-child(3n){height:48px}.sound-art i:nth-child(5){height:58px}
+.type-art {background:linear-gradient(125deg,#39324f,#635779);color:#e7dff5;font:bold italic 54px Georgia,serif}.type-art span{color:#beb0dc}
+@media(max-width:700px){.welcome-tracks{grid-template-columns:1fr}.track-art{height:100px}.welcome-hero{padding:28px 0}.welcome-tracks article{padding-bottom:16px}}
+
+
+@media (prefers-reduced-motion: no-preference) {
+  #onboardingScreen > .surface-card:has(#authGateStep:not(.hidden)) {
+    animation: welcome-form-enter 230ms ease-out;
+  }
+  @keyframes welcome-form-enter {
+    from { opacity: 0; transform: translateY(9px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+}
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .welcome-tracks article { transition: transform 180ms ease-out, border-color 180ms; }
+  .welcome-tracks article:hover { transform: translateY(-4px); border-color: #827bb0; }
+  .book-art i { transition: transform 220ms ease-out; }
+  .welcome-tracks article:hover .book-art i { transform: skewY(5deg); }
+  .welcome-tracks article:hover .book-art i + i { transform: skewY(-5deg); }
+  .welcome-tracks article:hover .sound-art i { animation: welcome-wave 560ms ease-in-out 2 alternate; }
+  .welcome-tracks article:hover .sound-art i:nth-child(even) { animation-delay: 100ms; }
+  @keyframes welcome-wave { 50% { transform: scaleY(.55); } }
+  .type-art span { transition: transform 220ms ease-out; }
+  .welcome-tracks article:hover .type-art span { transform: translate(3px,-5px); }
+}
