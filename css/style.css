@@ -577,7 +577,7 @@ html:not(.dark) .quiz-option-status--correct{color:#396c60}
   max-width:1180px; margin:auto; padding:clamp(12px,2.2vw,28px); border:0; background:transparent!important; box-shadow:none;
 }
 #onboardingScreen:has(#welcomeStep:not(.hidden)) > div > div:first-child {
-  padding:12px 18px; border:1px solid var(--border-color, #44465b); border-radius:18px;
+  padding:13px 19px; border:0; border-radius:0; background:transparent; box-shadow:none;
 }
 #onboardingScreen:has(#welcomeStep:not(.hidden)) .welcome-nav {display:inline-flex; align-items:center; gap:7px; padding:7px 12px; border-radius:10px; background:var(--pri-bg); color:var(--text-primary); font-size:.86rem; font-weight:600}
 .welcome-hero {text-align:center; padding:clamp(26px,4.5vh,48px) 12px}
