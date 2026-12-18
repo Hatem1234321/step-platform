@@ -577,7 +577,12 @@ html:not(.dark) .quiz-option-status--correct{color:#396c60}
   max-width:1180px; margin:auto; padding:clamp(12px,2.2vw,28px); border:0; background:transparent!important; box-shadow:none;
 }
 #onboardingScreen:has(#welcomeStep:not(.hidden)) > div > div:first-child {
-  padding:13px 19px; border:0; border-radius:0; background:transparent; box-shadow:none;
+    padding:13px 19px;
+  border:0;
+  border-radius:0;
+  background:var(--surface, #16192b);
+  box-shadow:0 0 0 100vmax var(--surface, #16192b);
+  clip-path:inset(0 -100vmax);
 }
 #onboardingScreen:has(#welcomeStep:not(.hidden)) .welcome-nav {display:inline-flex; align-items:center; gap:7px; padding:7px 12px; border-radius:10px; background:var(--pri-bg); color:var(--text-primary); font-size:.86rem; font-weight:600}
 .welcome-hero {text-align:center; padding:clamp(26px,4.5vh,48px) 12px}
@@ -623,3 +628,6 @@ html:not(.dark) .quiz-option-status--correct{color:#396c60}
   .type-art span { transition: transform 220ms ease-out; }
   .welcome-tracks article:hover .type-art span { transform: translate(3px,-5px); }
 }
+
+#onboardingScreen:has(#welcomeStep:not(.hidden)) {padding-top:0}
+#onboardingScreen:has(#welcomeStep:not(.hidden)) > .surface-card {padding-top:0;overflow:visible}
