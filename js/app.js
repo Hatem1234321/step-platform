@@ -4286,6 +4286,7 @@ function renderPlansSection() {
               <input type="number" id="customPlanDaysInput" min="1" max="90" value="${totalDays}" inputmode="numeric" class="w-full min-w-0 subtle-box rounded-xl px-3 py-2.5 text-center text-sm font-bold outline-none" />
               <button type="button" data-step-plan-days="1" aria-label="زيادة يوم" class="subtle-box min-h-11 rounded-xl text-lg font-bold">+</button>
             </div>
+            <button type="button" id="syncDaysToExamBtn" class="subtle-box w-full rounded-xl px-3 py-2 text-xs font-semibold">ضبط الأيام حتى موعد الاختبار</button>
           </div>
         </div>
 
