@@ -2069,6 +2069,8 @@ function syncScreens(options = {}) {
     bindTopTitleToDashboard();
     mountCleanFooterInsideContentArea();
     renderAll();
+    const restoredView = history.state?.stepView;
+    if (restoredView && restoredView !== activeNav) navigateTo(restoredView, { recordHistory: false });
   }
   syncAllUserAvatarsEverywhere();
   updateAuthUI(currentUser);
@@ -2552,6 +2554,10 @@ function navigateTo(view, { recordHistory = true } = {}) {
 }
 
 function goBackInApp() {
+  if (runnerSession) {
+    void saveAndExitReadingQuiz();
+    return;
+  }
   const currentIndex = history.state?.stepIndex;
   if (Number.isInteger(currentIndex) && currentIndex > 0) {
     history.back();
@@ -2561,6 +2567,10 @@ function goBackInApp() {
 }
 
 window.addEventListener('popstate', event => {
+  if (runnerSession) {
+    void saveAndExitReadingQuiz({ fromHistory: true });
+    return;
+  }
   const view = event.state?.stepView;
   if (view && !document.getElementById('mainApp')?.classList.contains('hidden')) {
     navigateTo(view, { recordHistory: false });
@@ -6684,6 +6694,12 @@ function startRunner(config) {
   // Keep the exact state from before this attempt so "exit without saving" can
   // undo answer effects that are otherwise autosaved as the quiz is answered.
   runnerExitCheckpoint={userId:currentUser?.id||null,state:structuredClone(state)};
+  if (!window.stepPreview) {
+    const currentState = history.state && typeof history.state === 'object' ? history.state : {};
+    const currentIndex = Number.isInteger(currentState.stepIndex) ? currentState.stepIndex : 0;
+    history.replaceState({ ...currentState, stepView: activeNav, stepIndex: currentIndex }, '');
+    history.pushState({ ...currentState, stepView: activeNav, stepIndex: currentIndex + 1, stepRunner: true }, '');
+  }
   const progressKey = getRunnerProgressKey(config);
   let runnerQuestions = Array.isArray(config.questions) ? [...config.questions] : [];
   const savedOrder = config.resumeSession && Array.isArray(config.resumeSession.questionOrder)
@@ -6759,6 +6775,8 @@ function startRunner(config) {
   if (runnerSession.mode === 'mock_quiz' && runnerSession.mockReviewQueue?.length) stopRunnerTimer();
   addRunnerSaveExitButton();
   renderRunnerQuestion();
+  persistRunnerProgress();
+  saveState();
   if (runnerSession.mode === 'mock_quiz') showMockListeningInstructions();
   resetScrollToTop();
 }
@@ -6797,13 +6815,17 @@ function persistRunnerProgress(completed = false, includeCloud = false) {
 }
 function persistReadingQuizProgress(includeCloud = false) { persistRunnerProgress(false, includeCloud); }
 
-async function saveAndExitReadingQuiz() {
+async function saveAndExitReadingQuiz({ fromHistory = false } = {}) {
   if (!runnerSession) return;
   persistRunnerProgress(false, true);
   saveState();
   stopRunnerTimer();
   clearTimeout(cloudSyncTimer);
   if (currentUser) void saveProgressToCloud(state);
+  if (!fromHistory && history.state?.stepRunner) {
+    const currentState = history.state;
+    history.replaceState({ ...currentState, stepRunner: false, stepView: activeNav }, '');
+  }
   runnerSession = null;
   runnerExitCheckpoint = null;
   document.body.classList.remove('quiz-running');
@@ -6813,6 +6835,12 @@ async function saveAndExitReadingQuiz() {
   resetScrollToTop();
   if (typeof showToast === 'function') showToast(currentUser?'تم حفظ تقدمك.':'يمكنك الاستكمال في هذه الجلسة فقط.');
 }
+
+window.addEventListener('pagehide', () => {
+  if (!runnerSession) return;
+  persistRunnerProgress();
+  saveState();
+});
 
 function openRunnerExitDialog() {
   if (runnerSession) void saveAndExitReadingQuiz();
@@ -7389,6 +7417,9 @@ function finishRunnerQuiz() {
 
 function exitRunnerToPlatform(shouldRerender = true) {
   stopRunnerTimer();
+  if (history.state?.stepRunner) {
+    history.replaceState({ ...history.state, stepRunner: false, stepView: activeNav }, '');
+  }
   runnerSession = null;
   runnerExitCheckpoint = null;
 
