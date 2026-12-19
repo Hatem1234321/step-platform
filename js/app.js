@@ -2500,13 +2500,17 @@ function navigateTo(view, { recordHistory = true } = {}) {
   const mainApp = document.getElementById('mainApp');
   if (recordHistory && !window.stepPreview && mainApp && !mainApp.classList.contains('hidden') && view !== previousView) {
     const currentState = history.state && typeof history.state === 'object' ? history.state : {};
-    if (currentState.stepView !== previousView) history.replaceState({ ...currentState, stepView: previousView }, '');
-    history.pushState({ ...currentState, stepView: view }, '');
+    const currentIndex = Number.isInteger(currentState.stepIndex) ? currentState.stepIndex : 0;
+    if (currentState.stepView !== previousView) history.replaceState({ ...currentState, stepView: previousView, stepIndex: currentIndex }, '');
+    history.pushState({ ...currentState, stepView: view, stepIndex: currentIndex + 1 }, '');
   }
   ensureExtraViewsExist();
   ensureExtraNavButtonsExist();
   bindTopTitleToDashboard();
   activeNav = view;
+  document.querySelectorAll('[data-app-back]').forEach(button => {
+    button.classList.toggle('hidden', view === 'dashboard');
+  });
 
   allViews.forEach(v => {
     const el = document.getElementById(`view-${v}`);
@@ -2545,6 +2549,15 @@ function navigateTo(view, { recordHistory = true } = {}) {
   syncAllUserAvatarsEverywhere();
   applySectionFade();
   resetScrollToTop();
+}
+
+function goBackInApp() {
+  const currentIndex = history.state?.stepIndex;
+  if (Number.isInteger(currentIndex) && currentIndex > 0) {
+    history.back();
+  } else if (activeNav !== 'dashboard') {
+    navigateTo('dashboard');
+  }
 }
 
 window.addEventListener('popstate', event => {
