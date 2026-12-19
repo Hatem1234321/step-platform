@@ -6305,8 +6305,27 @@ function launchMockExam(totalCount = 100) {
 function startNewMockExam(totalCount = 100) {
   const total = Number(totalCount) === 50 ? 50 : 100;
   const saved = getSavedRunnerProgress(getMockExamProgressKey(total));
-  if (saved && !saved.completed && !window.confirm('سيُستبدل تقدم المحاكي الحالي باختبار جديد. هل تريد المتابعة؟')) return;
-  startMockExam(total, { newAttempt: true });
+  if (!saved || saved.completed) return startMockExam(total, { newAttempt: true });
+  document.getElementById('mockRestartDialog')?.remove();
+  const overlay = document.createElement('div');
+  overlay.id = 'mockRestartDialog';
+  overlay.className = 'fixed inset-0 z-[1200] flex items-center justify-center p-4';
+  overlay.style.cssText = 'background:rgba(3,7,18,.76);backdrop-filter:blur(8px)';
+  overlay.innerHTML = `<section role="dialog" aria-modal="true" aria-labelledby="mockRestartTitle" dir="rtl" class="surface-card w-full max-w-md rounded-3xl p-6 sm:p-7 shadow-2xl border space-y-5" style="border-color:var(--border-color)">
+    <div><span class="accent-badge rounded-full px-3 py-1 text-xs font-bold">تأكيد المحاولة الجديدة</span><h2 id="mockRestartTitle" class="mt-4 text-xl font-extrabold">بدء اختبار جديد؟</h2></div>
+    <p class="text-sm leading-7" style="color:var(--text-secondary)">سيُستبدل تقدم ${total === 50 ? 'المحاكي الصغير' : 'المحاكي الأساسي'} الحالي باختبار جديد بأسئلة مختلفة.</p>
+    <div class="flex flex-wrap gap-3"><button type="button" data-mock-restart-confirm class="accent-btn rounded-xl px-5 py-3 text-sm font-bold">بدء اختبار جديد</button><button type="button" data-mock-restart-cancel class="subtle-box rounded-xl px-5 py-3 text-sm font-semibold">العودة للاستكمال</button></div>
+  </section>`;
+  document.body.appendChild(overlay);
+  overlay.querySelector('[data-mock-restart-confirm]').focus();
+  overlay.addEventListener('click', event => {
+    const target = event.target instanceof Element ? event.target : null;
+    if (target === overlay || target?.closest('[data-mock-restart-cancel]')) overlay.remove();
+    else if (target?.closest('[data-mock-restart-confirm]')) {
+      overlay.remove();
+      startMockExam(total, { newAttempt: true });
+    }
+  });
 }
 
 function beginMockExamWithInstructions(totalCount = 100) {
@@ -6370,8 +6389,8 @@ function renderMocksSection() {
     <section class="surface-card rounded-2xl p-6 sm:p-8 space-y-6">
       <div class="flex items-start gap-3.5"><div class="accent-badge p-3 rounded-xl">${MOCK_SECTION_ICON_SVG}</div><div><h1 class="text-2xl font-extrabold">${escapeHtml(stepLayout.text('copy','mockTitle'))}</h1><p class="mt-2 text-sm leading-7" style="color:var(--text-secondary)">اختر الاختبار، ثم اقرأ تعليماته قبل البدء.</p></div></div>
       <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <article class="subtle-box rounded-2xl p-5 space-y-4"><h2 class="font-bold text-lg">المحاكي الأساسي</h2><p class="text-sm leading-7" style="color:var(--text-secondary)">100 سؤال: 20 استماع، 40 قراءة، 40 قرامر. المدة 130 دقيقة.</p><button type="button" onclick="launchMockExam(100)" class="accent-btn rounded-xl px-6 py-3 text-sm font-bold">${fullSaved && !fullSaved.completed ? 'استكمال الاختبار المحاكي' : 'بدء الاختبار المحاكي'}</button>${fullSaved && !fullSaved.completed ? '<button type="button" onclick="startNewMockExam(100)" class="subtle-box rounded-xl px-4 py-2 text-sm">بدء اختبار جديد</button>' : ''}</article>
-        <article class="subtle-box rounded-2xl p-5 space-y-4"><h2 class="font-bold text-lg">المحاكي الصغير</h2><p class="text-sm leading-7" style="color:var(--text-secondary)">50 سؤال: 10 استماع، 20 قراءة، 20 قرامر.</p><button type="button" onclick="launchMockExam(50)" class="elevated-box rounded-xl px-6 py-3 text-sm font-bold">${smallSaved && !smallSaved.completed ? 'استكمال المحاكي الصغير' : 'بدء المحاكي الصغير'}</button>${smallSaved && !smallSaved.completed ? '<button type="button" onclick="startNewMockExam(50)" class="subtle-box rounded-xl px-4 py-2 text-sm">بدء اختبار جديد</button>' : ''}</article>
+        <article class="subtle-box rounded-2xl p-5 space-y-4"><h2 class="font-bold text-lg">المحاكي الأساسي</h2><p class="text-sm leading-7" style="color:var(--text-secondary)">100 سؤال: 20 استماع، 40 قراءة، 40 قرامر. المدة 130 دقيقة.</p><div class="flex flex-wrap items-center gap-3"><button type="button" onclick="launchMockExam(100)" class="accent-btn rounded-xl px-6 py-3 text-sm font-bold">${fullSaved && !fullSaved.completed ? 'استكمال الاختبار المحاكي' : 'بدء الاختبار المحاكي'}</button>${fullSaved && !fullSaved.completed ? '<button type="button" onclick="startNewMockExam(100)" class="subtle-box rounded-xl px-4 py-3 text-sm">بدء اختبار جديد</button>' : ''}</div></article>
+        <article class="subtle-box rounded-2xl p-5 space-y-4"><h2 class="font-bold text-lg">المحاكي الصغير</h2><p class="text-sm leading-7" style="color:var(--text-secondary)">50 سؤال: 10 استماع، 20 قراءة، 20 قرامر.</p><div class="flex flex-wrap items-center gap-3"><button type="button" onclick="launchMockExam(50)" class="accent-btn rounded-xl px-6 py-3 text-sm font-bold">${smallSaved && !smallSaved.completed ? 'استكمال المحاكي الصغير' : 'بدء المحاكي الصغير'}</button>${smallSaved && !smallSaved.completed ? '<button type="button" onclick="startNewMockExam(50)" class="subtle-box rounded-xl px-4 py-3 text-sm">بدء اختبار جديد</button>' : ''}</div></article>
       </div>
       <p class="text-xs leading-6" style="color:var(--text-muted)">ملفات الاستماع المتاحة لا تحتوي مقاطع صوتية؛ سيظهر السؤال وخياراته حتى تضاف ملفات الصوت.</p>
     </section>`;
