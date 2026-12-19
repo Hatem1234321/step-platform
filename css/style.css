@@ -571,12 +571,20 @@ html:not(.dark) .quiz-option-status--correct{color:#396c60}
 
 /* Full-width introduction before account selection. */
 .welcome-nav { display:none }
-#onboardingScreen:has(#welcomeStep:not(.hidden)) { display:block; padding:clamp(14px,3vw,48px); }
+#onboardingScreen:has(#welcomeStep:not(.hidden)) {
+  display:block;
+  padding:clamp(14px,3vw,48px);
+  background:
+    radial-gradient(ellipse 440px 520px at 0% 30%, color-mix(in srgb, var(--accent) 12%, transparent), transparent 78%),
+    radial-gradient(ellipse 460px 510px at 100% 59%, color-mix(in srgb, var(--accent) 11%, transparent), transparent 78%),
+    radial-gradient(ellipse 580px 350px at 51% 95%, color-mix(in srgb, var(--accent) 8%, transparent), transparent 80%);
+}
 #onboardingScreen.hidden {display:none!important}
 #onboardingScreen:has(#welcomeStep:not(.hidden)) > .surface-card {
   max-width:1180px; margin:auto; padding:clamp(12px,2.2vw,28px); border:0; background:transparent!important; box-shadow:none;
 }
 #onboardingScreen:has(#welcomeStep:not(.hidden)) > div > div:first-child {
+  position:sticky; top:0; z-index:30;
   width:100vw; box-sizing:border-box; margin-inline:calc(50% - 50vw); padding:13px calc(50vw - 50% + 19px);
   border:0;
   border-radius:0;
@@ -584,8 +592,53 @@ html:not(.dark) .quiz-option-status--correct{color:#396c60}
   box-shadow:0 1px 0 var(--border-color, #34374b);
 
 }
+#welcomeStep {
+  position:relative;
+  isolation:isolate;
+}
+#welcomeStep::before {
+  content:"";
+  position:absolute;
+  z-index:-1;
+  inset:-20px -7vw 0;
+  pointer-events:none;
+  background:
+    radial-gradient(ellipse 350px 280px at 10% 22%, color-mix(in srgb, var(--accent) 18%, transparent), transparent 74%),
+    radial-gradient(ellipse 390px 320px at 91% 38%, color-mix(in srgb, var(--accent) 15%, transparent), transparent 76%),
+    radial-gradient(ellipse 290px 230px at 28% 78%, color-mix(in srgb, var(--accent) 10%, transparent), transparent 76%),
+    linear-gradient(135deg, transparent 49.8%, color-mix(in srgb, var(--accent) 5%, transparent) 50%, transparent 50.2%),
+    radial-gradient(circle at 50% 55%, color-mix(in srgb, var(--accent) 9%, transparent) 0 1px, transparent 1.6px);
+  background-size:auto,auto,auto,94px 94px,30px 30px;
+  mask-image:linear-gradient(to bottom, #000 0%, #000 82%, transparent 100%);
+}
+#welcomeStep::after {
+  content:"";
+  position:absolute;
+  z-index:-1;
+  top:38px;
+  right:4%;
+  width:clamp(170px,23vw,315px);
+  aspect-ratio:1;
+  border:1px solid color-mix(in srgb, var(--accent) 23%, transparent);
+  border-radius:50%;
+  box-shadow:0 0 0 38px color-mix(in srgb, var(--accent) 4%, transparent), 0 0 0 78px color-mix(in srgb, var(--accent) 3%, transparent);
+  pointer-events:none;
+}
 #onboardingScreen:has(#welcomeStep:not(.hidden)) .welcome-nav {display:inline-flex; align-items:center; gap:7px; padding:7px 12px; border-radius:10px; background:var(--pri-bg); color:var(--text-primary); font-size:.86rem; font-weight:600}
-.welcome-hero {text-align:center; padding:clamp(26px,4.5vh,48px) 12px}
+.welcome-hero {text-align:center; padding:clamp(48px,8vh,94px) 12px clamp(42px,6vh,72px); position:relative}
+.welcome-hero::before {
+  content:"";
+  position:absolute;
+  left:3%;
+  top:16%;
+  width:clamp(110px,16vw,210px);
+  aspect-ratio:1;
+  border:1px solid color-mix(in srgb, var(--accent) 16%, transparent);
+  border-radius:28%;
+  transform:rotate(24deg);
+  box-shadow:0 0 0 28px color-mix(in srgb, var(--accent) 3%, transparent);
+  pointer-events:none;
+}
 #welcomeTitle {font-size:clamp(1.9rem,3.6vw,3rem); font-weight:700; line-height:1.35}
 #welcomeTitle bdi {color:#948ade}
 .welcome-hero > p {max-width:620px; margin:10px auto 18px; line-height:1.95; color:var(--text-secondary)}
@@ -604,7 +657,7 @@ html:not(.dark) .quiz-option-status--correct{color:#396c60}
 .sound-art i {width:6px;border-radius:6px;height:22px;background:#d4dcfa}
 .sound-art i:nth-child(even){height:44px}.sound-art i:nth-child(3n){height:48px}.sound-art i:nth-child(5){height:58px}
 .type-art {background:linear-gradient(125deg,#39324f,#635779);color:#e7dff5;font:bold italic 54px Georgia,serif}.type-art span{color:#beb0dc}
-@media(max-width:700px){.welcome-tracks{grid-template-columns:1fr}.track-art{height:100px}.welcome-hero{padding:28px 0}.welcome-tracks article{padding-bottom:16px}}
+@media(max-width:700px){.welcome-tracks{grid-template-columns:1fr}.track-art{height:100px}.welcome-hero{padding:52px 0 42px}.welcome-tracks article{padding-bottom:16px}#welcomeStep::after{top:40px;right:-70px;opacity:.55}.welcome-hero::before{left:-65px;top:31%;opacity:.55}}
 
 
 @media (prefers-reduced-motion: no-preference) {
@@ -631,3 +684,7 @@ html:not(.dark) .quiz-option-status--correct{color:#396c60}
 
 #onboardingScreen:has(#welcomeStep:not(.hidden)) {padding-top:0}
 #onboardingScreen:has(#welcomeStep:not(.hidden)) > .surface-card {padding-top:0;overflow:visible}
+/* Let the viewport handle vertical scrolling for sticky navigation. */
+html:has(#welcomeStep:not(.hidden)),
+body:has(#welcomeStep:not(.hidden)),
+#onboardingScreen:has(#welcomeStep:not(.hidden)) { overflow-x:clip !important; }

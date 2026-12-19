@@ -114,6 +114,7 @@ let dataWipeTransitionPending = false;
 let authMode = 'login'; // 'login' | 'signup'
 
 const AUTH_STORAGE_KEY = 'step-auth-'+new URL(SUPABASE_URL).hostname.split('.')[0];
+const ACCOUNT_DRAFT_PREFIX = 'step-pending-progress:';
 let loadedAccountId=null, authWorking=false, cloudVersion=0;
 let cloudError=false;
 function removeOldData(id,withSession=false){
@@ -131,11 +132,15 @@ function removeOldData(id,withSession=false){
 }
 if(!window.stepPreview){
   removeOldData();
+  try{
+    const priorSession=sessionStorage.getItem(AUTH_STORAGE_KEY);
+    if(priorSession&&!localStorage.getItem(AUTH_STORAGE_KEY))localStorage.setItem(AUTH_STORAGE_KEY,priorSession);
+  }catch{}
   if(window.supabase?.createClient){
     try{
-      // Only the login session survives a reload in this tab. The SDK supplies the user's JWT.
+      // Keep the session available after the browser closes until the user signs out.
       sbClient=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY,{
-        auth:{storage:window.sessionStorage,storageKey:AUTH_STORAGE_KEY,persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}
+        auth:{storage:window.localStorage,storageKey:AUTH_STORAGE_KEY,persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}
       });
       window.sbClient=sbClient;
     }catch{console.warn('تعذر تهيئة تسجيل الدخول في هذا المتصفح.')}
@@ -324,11 +329,21 @@ function updateCloudSyncStatus(status) {
 function canSync(id){
   return !!(id&&sbClient&&currentUser?.id===id&&loadedAccountId===id&&!isSyncingFromCloud&&!dataWipeTransitionPending);
 }
+function saveAccountDraft(id,progressData){
+  if(!id)return;
+  try{
+    const draft=JSON.stringify({savedAt:new Date().toISOString(),data:sanitizeStateObject(progressData)});
+    localStorage.setItem(ACCOUNT_DRAFT_PREFIX+id,draft);
+    return draft;
+  }
+  catch(error){console.error('تعذر حفظ نسخة التقدم المحلية:',error)}
+}
 function saveProgressToCloud(progressData,id=currentUser?.id){
   if(!canSync(id))return Promise.resolve(false);
   clearTimeout(cloudSyncTimer);
   const version=++cloudVersion;
   const clean=structuredClone(sanitizeStateObject(progressData));
+  const savedDraft=saveAccountDraft(id,clean);
   hasPendingCloudWrite=true;
   updateCloudSyncStatus('pending');
   cloudSaveQueue=cloudSaveQueue.catch(()=>false).then(async()=>{
@@ -340,6 +355,7 @@ function saveProgressToCloud(progressData,id=currentUser?.id){
       if(error)throw error;
       if(canSync(id)&&version===cloudVersion){
         hasPendingCloudWrite=cloudError=false;
+        if(localStorage.getItem(ACCOUNT_DRAFT_PREFIX+id)===savedDraft)localStorage.removeItem(ACCOUNT_DRAFT_PREFIX+id);
         updateCloudSyncStatus('saved');
       }
       return true;
@@ -358,6 +374,7 @@ function saveProgressToCloud(progressData,id=currentUser?.id){
 function scheduleCloudSave(){
   const id=currentUser?.id;
   if(!canSync(id))return;
+  saveAccountDraft(id,state);
   ++cloudVersion;
   hasPendingCloudWrite=true;
   updateCloudSyncStatus('pending');
@@ -386,11 +403,7 @@ function flushPending(){
 }
 window.addEventListener('online',flushPending);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)flushPending()});
-window.addEventListener('beforeunload',event=>{
-  if(hasPendingCloudWrite&&canSync(currentUser?.id)){
-    flushPending();event.preventDefault();event.returnValue='';
-  }
-});
+window.addEventListener('pagehide',flushPending);
 
 async function loadCloudProgress(userId) {
   if (!sbClient || !userId) return { progress: null, error: new Error('No active cloud account') };
@@ -398,7 +411,7 @@ async function loadCloudProgress(userId) {
   try {
     const { data, error } = await sbClient
       .from('user_progress')
-      .select('data')
+      .select('data,updated_at')
       .eq('user_id', userId)
       .maybeSingle();
 
@@ -406,11 +419,18 @@ async function loadCloudProgress(userId) {
     const progress = data?.data && typeof data.data === 'object' && Object.keys(data.data).length
       ? data.data
       : null;
-    return { progress, error: null };
+    return { progress, updatedAt:data?.updated_at, error: null };
   } catch (error) {
     console.error('خطأ أثناء جلب التقدم السحابي:', error?.message || error);
     return { progress: null, error };
   }
+}
+
+function accountProfileName(user, savedName) {
+  const google = user.identities?.find(identity => identity.provider === 'google')?.identity_data;
+  const meta = user.user_metadata;
+  return [savedName, meta?.full_name, meta?.name, google?.full_name, google?.name,
+    meta?.given_name, google?.given_name].find(value => typeof value === 'string' && value.trim())?.trim() || '';
 }
 
 async function applyCloudProgressToPlatform(user){
@@ -420,7 +440,18 @@ async function applyCloudProgressToPlatform(user){
   const result=await loadCloudProgress(user.id);
   if(sequence!==accountLoadSequence||currentUser?.id!==user.id)return false;
   isSyncingFromCloud=false;
+  let draft;
+  try{draft=JSON.parse(localStorage.getItem(ACCOUNT_DRAFT_PREFIX+user.id)||'null')}catch{}
   if(result.error){
+    if(draft?.data){
+      state=sanitizeStateObject(draft.data);
+      loadedAccountId=user.id;
+      hasPendingCloudWrite=true;
+      forceAuthGateScreen=false;
+      updateAuthUI(user);syncScreens({scrollTop:false});
+      updateCloudSyncStatus('pending');
+      return true;
+    }
     loadedAccountId=null;
     forceAuthGateScreen=true;
     syncScreens();
@@ -431,7 +462,8 @@ async function applyCloudProgressToPlatform(user){
   let legacy;
   // One-way import only of a previous version's record scoped to this authenticated UID.
   if(!result.progress)try{legacy=JSON.parse(localStorage.getItem(USER_STORAGE_PREFIX+user.id)||'null')}catch{}
-  state=sanitizeStateObject(result.progress||legacy||getDefaultState());
+  const pendingDraft=draft?.data && (!result.updatedAt || Date.parse(draft.savedAt)>Date.parse(result.updatedAt));
+  state=sanitizeStateObject((pendingDraft ? draft.data : result.progress)||legacy||getDefaultState());
   let imported=false;
   try{
     const old=JSON.parse(localStorage.getItem('runnerQuizProgressV1:user:'+user.id)||'{}');
@@ -442,7 +474,12 @@ async function applyCloudProgressToPlatform(user){
     }
   }catch{}
   const split=migrateFrequentProgress(state);
-  if(String(state.profile.name||'').trim()&&state.profile.examDate)state.onboarded=true;
+  const saved = result.progress || legacy;
+  const name = accountProfileName(user, state.profile.name);
+  const nameChanged = state.profile.name !== name;
+  state.profile.name = name;
+  state.onboarded = Boolean(name && (state.onboarded ||
+    (saved && saved.onboarded == null && saved.profile?.name?.trim?.() && saved.profile?.examDate)));
   activePlanSection=state.activePlanSection||'grammar';
   loadedAccountId=user.id;
   hasPendingCloudWrite=cloudError=false;
@@ -450,9 +487,9 @@ async function applyCloudProgressToPlatform(user){
   for(const key of ['retryCloud','retrySignOut'])document.getElementById(key).hidden=true;
   setAuthInlineError('');
   lastThemeKey='';applyAppearance();updateAuthUI(user);syncScreens({scrollTop:false});
-  if(legacy||imported||split){
+  if(pendingDraft||legacy||imported||split||nameChanged){
     if(await saveProgressToCloud(state,user.id))removeOldData(user.id);
-  }else {if(result.progress)removeOldData(user.id);updateCloudSyncStatus(result.progress?'saved':'pending')}
+  }else {localStorage.removeItem(ACCOUNT_DRAFT_PREFIX+user.id);if(result.progress)removeOldData(user.id);updateCloudSyncStatus(result.progress?'saved':'pending')}
   return true;
 }
 function prepareAccountLoad(user) {
@@ -482,22 +519,34 @@ async function signInWithGoogle() {
   }
 
   setAuthInlineError('');
-  forceAuthGateScreen = false;
   if(authWorking||isSyncingFromCloud)return;
+  setLoginBusy(true);
   const { error } = await sbClient.auth.signInWithOAuth({
     provider: 'google',
     options: {
+      queryParams: { prompt: 'select_account' },
       redirectTo: window.location.href.split('#')[0].split('?')[0]
     }
   }).catch(error=>({error}));
 
   if (error) {
+    setLoginBusy(false);
     console.error('فشل تسجيل الدخول عبر Google:', error.message);
     const msg = translateAuthError(error, 'login');
     setAuthInlineError(msg);
     showToast(msg);
   }
 }
+
+function setLoginBusy(busy) {
+  authWorking = busy;
+  document.querySelectorAll('#emailAuthForm button,#emailTabLogin,#emailTabSignup,#google-login-btn,#continueAsGuestBtn')
+    .forEach(button => { button.disabled = busy });
+}
+
+window.addEventListener('pageshow', event => {
+  if (event.persisted) setLoginBusy(false);
+});
 
 function showAuthPassword(show){
   const pass=document.getElementById('authPasswordInput');
@@ -569,9 +618,7 @@ async function handleEmailPasswordSubmit(e) {
     setAuthInlineError(signup?'استخدم كلمة مرور من 8 أحرف على الأقل.':'أدخل كلمة المرور.');
     passEl.focus();return;
   }
-  const controls=document.querySelectorAll('#emailAuthForm button,#emailTabLogin,#emailTabSignup,#google-login-btn,#continueAsGuestBtn');
-  controls.forEach(b=>b.disabled=true);
-  authWorking=true;
+  setLoginBusy(true);
   try{
     const result=signup
       ?await sbClient.auth.signUp({email,password,options:{emailRedirectTo:location.href.split('#')[0].split('?')[0]}})
@@ -590,10 +637,11 @@ async function handleEmailPasswordSubmit(e) {
     prepareAccountLoad(user);
     if(await applyCloudProgressToPlatform(user))showToast(signup?'تم إنشاء الحساب.':'تم تسجيل الدخول.');
   }catch(err){setAuthInlineError(translateAuthError(err,authMode))}
-  finally{authWorking=false;controls.forEach(b=>b.disabled=false)}
+  finally{setLoginBusy(false)}
 }
 
 function forgetSession(id){
+  if(id)localStorage.removeItem(ACCOUNT_DRAFT_PREFIX+id);
   ++accountLoadSequence;++cloudVersion;
   clearTimeout(cloudSyncTimer);stopRunnerTimer();
   currentUser=null;loadedAccountId=null;runnerSession=runnerExitCheckpoint=null;
@@ -871,7 +919,7 @@ async function importProgressFromInput(inputId) {
         dailyTasks: planData.dailyTasks,
         daySelections: planData.daySelections
       };
-      state.onboarded = true;
+      state.onboarded = !currentUser || Boolean(state.profile.name);
       saveState();
       syncScreens();
       navigateTo('dashboard');
@@ -887,12 +935,14 @@ async function importProgressFromInput(inputId) {
     const importedRunnerProgress = parsed?.runnerProgress || importedState.runnerProgress || {};
 
     showImportProgressConfirmation(() => {
+      const previousName = state.profile.name;
       state = sanitizeStateObject(importedState);
+      if (currentUser) state.profile.name = accountProfileName(currentUser, state.profile.name) || previousName;
       state.runnerProgress = importedRunnerProgress && typeof importedRunnerProgress === 'object'
         ? importedRunnerProgress
         : {};
       migrateFrequentProgress(state);
-      state.onboarded = true;
+      state.onboarded = !currentUser || Boolean(state.profile.name);
       forceAuthGateScreen = false;
       guestEnteredSetup = !currentUser;
 
@@ -918,6 +968,13 @@ function updateAuthUI(user) {
   const logoutBtn = document.getElementById('logout-btn');
   const danger=document.getElementById('accountDeleteCard');
   if(danger)danger.hidden=!user;
+  for (const id of ['userNameInput','profileNameInput','settingsNameInput']) {
+    const input = document.getElementById(id);
+    if (input) {
+      input.required = Boolean(user);
+      input.placeholder = user ? 'اكتب اسمك' : 'الاسم اختياري';
+    }
+  }
   const continueAsGuestBtn = document.getElementById('continueAsGuestBtn');
   if (continueAsGuestBtn) continueAsGuestBtn.classList.toggle('hidden', Boolean(user));
 
@@ -1072,7 +1129,7 @@ function saveState() {
     if (state && ['quick', 'grammar', 'reading', 'listening'].includes(activePlanSection)) {
       state.activePlanSection = activePlanSection;
     }
-    scheduleCloudSave(state);
+    scheduleCloudSave();
     return true;
   } catch (error) {
     console.error('تعذر حفظ التقدم:', error);
@@ -3702,7 +3759,7 @@ function parseShareablePlanCode(rawCode) {
   };
 }
 
-let dayPickerCategory = 'lessons'; // 'lessons' | 'models'
+let dayPickerCategory = 'quick'; // quick | grammar | reading | listening | models
 let dayModelGroup = 'frequent'; // 'frequent' | 'basic'
 let dayModelSubFilter = 'all'; // 'all' | 'grammar' | 'reading' | 'listening'
 
@@ -3844,7 +3901,8 @@ function bindPlansSectionDelegation(container) {
     if (catBtn) {
       e.preventDefault();
       e.stopPropagation();
-      dayPickerCategory = catBtn.getAttribute('data-day-picker-cat') || 'lessons';
+      dayPickerCategory = catBtn.getAttribute('data-day-picker-cat') || 'quick';
+      if(dayPickerCategory !== 'models')dayLessonFilterSection=dayPickerCategory;
       renderPlansSection();
       return;
     }
@@ -4043,9 +4101,7 @@ function renderPlansSection() {
   const totalDays = Math.max(1, Math.min(90, parseInt(cp.days, 10) || 15));
   if (selectedCustomPlanDay > totalDays) selectedCustomPlanDay = 1;
 
-  if (!['grammar', 'reading', 'listening', 'quick'].includes(dayLessonFilterSection)) {
-    dayLessonFilterSection = 'grammar';
-  }
+  if (!['grammar', 'reading', 'listening', 'quick'].includes(dayLessonFilterSection)) dayLessonFilterSection = 'quick';
   if (dayModelGroup === 'basic' && dayModelSubFilter === 'all') {
     dayModelSubFilter = 'grammar';
   }
@@ -4225,6 +4281,8 @@ function renderPlansSection() {
           </div>
         </div>
 
+        <details class="plan-settings"><summary class="cursor-pointer text-sm font-bold">اسم الخطة ومدتها وإعداداتها</summary>
+          <div class="space-y-5 pt-4">
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div class="sm:col-span-2 space-y-1.5">
             <label for="customPlanTitleInput" class="block text-xs font-bold" style="color: var(--text-secondary);">اسم الخطة</label>
@@ -4287,6 +4345,9 @@ function renderPlansSection() {
           </button>
         </div>
 
+          </div>
+        </details>
+
         <div class="pt-5 border-t space-y-5" style="border-color: var(--border-color);">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div class="text-sm sm:text-base font-bold">اختر اليوم لتحديد دروسه ونماذجه:</div>
@@ -4294,7 +4355,7 @@ function renderPlansSection() {
           </div>
 
           <div class="flex items-center gap-2 overflow-x-auto pb-2">
-            ${totalDays <= 7 ? dayButtonsHtml : '<label class="text-sm">انتقل إلى يوم <select class="subtle-box rounded-xl p-2" id="planDayJump">' + Array.from({length:totalDays},(_,i) => '<option value="' + (i+1) + '"' + (i+1 === selectedCustomPlanDay ? ' selected' : '') + '>اليوم ' + (i+1) + '</option>').join('') + '</select></label>'}
+            ${dayButtonsHtml}
           </div>
 
           <div class="subtle-box rounded-2xl p-4 sm:p-5 space-y-6">
@@ -4421,45 +4482,25 @@ function renderPlansSection() {
             </div>
 
             <div class="pt-4 border-t space-y-4" style="border-color: var(--border-color);">
-              <div class="grid grid-cols-2 gap-2.5">
-                <button
-                  type="button"
-                  data-day-picker-cat="lessons"
-                  class="py-2.5 px-4 rounded-xl text-xs sm:text-sm font-bold cursor-pointer transition text-center ${dayPickerCategory === 'lessons' ? 'accent-btn' : 'elevated-box'}"
-                >
-                  دروس المنهج (${daySel.lessonIds.length} مختار)
-                </button>
-                <button
-                  type="button"
-                  data-day-picker-cat="models"
-                  class="py-2.5 px-4 rounded-xl text-xs sm:text-sm font-bold cursor-pointer transition text-center ${dayPickerCategory === 'models' ? 'accent-btn' : 'elevated-box'}"
-                >
-                  النماذج (${daySel.modelIds.length} مختار)
-                </button>
+              <div class="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                ${[
+                  { key:'quick', label:'تأسيس مستعجل' },
+                  { key:'grammar', label:'القواعد' },
+                  { key:'reading', label:'القراءة' },
+                  { key:'listening', label:'الاستماع' },
+                  { key:'models', label:'نماذج الحساني' }
+                ].map(option => `
+                  <button type="button" data-day-picker-cat="${option.key}"
+                    class="py-2.5 px-2 rounded-xl text-xs font-bold ${dayPickerCategory === option.key ? 'accent-btn' : 'elevated-box'}">
+                    ${option.label}
+                  </button>
+                `).join('')}
               </div>
-
-              ${dayPickerCategory === 'lessons' ? `
+              ${dayPickerCategory !== 'models' ? `
                 <div class="space-y-3">
                   <div class="flex flex-wrap items-center justify-between gap-2">
                     <div class="text-xs sm:text-sm font-bold">اختر الدروس من المنهج لليوم ${selectedCustomPlanDay}</div>
                     <span class="text-[11px]" style="color: var(--text-muted);">اضغط على الدرس لإضافته أو إزالته</span>
-                  </div>
-
-                  <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                    ${[
-                      { k: 'grammar', lbl: 'القرامر' },
-                      { k: 'reading', lbl: 'الريدنق' },
-                      { k: 'listening', lbl: 'الاستماع' },
-                      { k: 'quick', lbl: 'تأسيس مستعجل' }
-                    ].map(tab => `
-                      <button
-                        type="button"
-                        data-day-lesson-sec="${tab.k}"
-                        class="py-2 px-3 rounded-xl text-xs font-bold cursor-pointer transition text-center ${dayLessonFilterSection === tab.k ? 'accent-btn' : 'elevated-box'}"
-                      >
-                        ${tab.lbl}
-                      </button>
-                    `).join('')}
                   </div>
 
                   <input
@@ -6781,7 +6822,7 @@ function persistRunnerProgress(completed = false, includeCloud = false) {
   if (completed) delete progressMap[progressKey];
   else progressMap[progressKey] = progress;
   state.runnerProgress=progressMap;
-  if(includeCloud)scheduleCloudSave();
+  if(currentUser) scheduleCloudSave();
   return progress;
 }
 function persistReadingQuizProgress(includeCloud = false) { persistRunnerProgress(false, includeCloud); }
@@ -6792,7 +6833,7 @@ async function saveAndExitReadingQuiz() {
   saveState();
   stopRunnerTimer();
   clearTimeout(cloudSyncTimer);
-  const cloudSaved = currentUser ? await saveProgressToCloud(state) : true;
+  if (currentUser) void saveProgressToCloud(state);
   runnerSession = null;
   runnerExitCheckpoint = null;
   document.body.classList.remove('quiz-running');
@@ -6800,48 +6841,11 @@ async function saveAndExitReadingQuiz() {
   document.getElementById('mainApp')?.classList.remove('hidden');
   renderAll();
   resetScrollToTop();
-  if (typeof showToast === 'function') {
-    showToast(cloudSaved
-      ? (currentUser?'تم حفظ التقدّم سحابيًا.':'يمكنك الاستكمال في هذه الجلسة فقط.')
-      : 'لم يكتمل الحفظ السحابي. أبقِ الصفحة مفتوحة حتى يعود الاتصال.');
-  }
+  if (typeof showToast === 'function') showToast(currentUser?'تم حفظ تقدمك.':'يمكنك الاستكمال في هذه الجلسة فقط.');
 }
 
 function openRunnerExitDialog() {
-  if (!runnerSession) return;
-  document.getElementById('runnerExitDialog')?.remove();
-  const overlay = document.createElement('div');
-  overlay.id = 'runnerExitDialog';
-  overlay.className = 'runner-exit-dialog';
-  overlay.style.cssText = 'position:fixed;inset:0;z-index:1200;display:flex;align-items:center;justify-content:center;padding:1rem;background:rgba(3,7,18,.78);backdrop-filter:blur(7px);pointer-events:auto';
-  const examName = runnerSession.mode === 'mock_quiz' ? 'الاختبار المحاكي' : 'الكويز';
-  overlay.innerHTML = `
-    <section role="dialog" aria-modal="true" dir="rtl" class="surface-card w-full max-w-md rounded-3xl p-5 sm:p-6 space-y-4 shadow-2xl border" style="border-color:var(--border-color)">
-      <div>
-        <h2 class="text-lg font-extrabold">الخروج من ${examName}</h2>
-        <p class="mt-2 text-sm leading-7" style="color:var(--text-secondary)">يُحفظ تقدمك تلقائياً. يمكنك حفظه الآن، أو الخروج بدون حفظ واستعادة حالتك قبل بدء ${examName}.</p>
-      </div>
-      <div class="flex flex-col sm:flex-row flex-wrap gap-2">
-        <button type="button" data-exit-save-now class="accent-btn rounded-xl px-4 py-3 text-sm font-bold">${stepLayout.button('saveExit')}</button>
-        <button type="button" data-exit-no-save class="elevated-box rounded-xl px-4 py-3 text-sm font-semibold">${stepLayout.button('noSave')}</button>
-        <button type="button" data-exit-cancel class="subtle-box rounded-xl px-4 py-3 text-sm font-semibold">${runnerSession.mode === 'mock_quiz' ? 'متابعة الاختبار المحاكي' : stepLayout.button('continueQuiz')}</button>
-      </div>
-    </section>`;
-  document.body.appendChild(overlay);
-  overlay.addEventListener('click', event => {
-    const target = event.target instanceof Element ? event.target : null;
-    if (!target) return;
-    if (target === overlay || target.closest('[data-exit-cancel]')) return overlay.remove();
-    if (target.closest('[data-exit-save-now]')) {
-      overlay.remove();
-      saveAndExitReadingQuiz();
-      return;
-    }
-    if (target.closest('[data-exit-no-save]')) {
-      overlay.remove();
-      exitRunnerWithoutSaving();
-    }
-  });
+  if (runnerSession) void saveAndExitReadingQuiz();
 }
 
 async function exitRunnerWithoutSaving() {
@@ -7969,6 +7973,11 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('onboardingForm')?.addEventListener('submit', (e) => {
     e.preventDefault();
     const nameVal = (document.getElementById('userNameInput')?.value || '').trim();
+    if (currentUser && !nameVal) {
+      showToast('اكتب اسمك أولاً.');
+      document.getElementById('userNameInput').focus();
+      return;
+    }
     const dateVal = (document.getElementById('examDateInput')?.value || '').trim();
     const planVal = document.getElementById('onboardingPlanInput')?.value || state.profile.plan || 'month';
 
@@ -7986,6 +7995,11 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('profilePageForm')?.addEventListener('submit', (e) => {
     e.preventDefault();
     const nameVal = (document.getElementById('profileNameInput')?.value || '').trim();
+    if (currentUser && !nameVal) {
+      showToast('اكتب اسمك أولاً.');
+      document.getElementById('profileNameInput').focus();
+      return;
+    }
     const dateVal = (document.getElementById('profileExamDateInput')?.value || '').trim();
 
     applyExamDateChange(dateVal, {
@@ -7998,6 +8012,11 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('settingsProfileForm')?.addEventListener('submit', (e) => {
     e.preventDefault();
     const nameVal = (document.getElementById('settingsNameInput')?.value || '').trim();
+    if (currentUser && !nameVal) {
+      showToast('اكتب اسمك أولاً.');
+      document.getElementById('settingsNameInput').focus();
+      return;
+    }
     const dateVal = (document.getElementById('settingsDateInput')?.value || '').trim();
     if (!dateVal) {
       showToast('حدد موعد الاختبار أولاً.');
