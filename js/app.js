@@ -294,6 +294,7 @@ function sanitizeStateObject(rawState) {
     activePlanSection: ['quick', 'grammar', 'reading', 'listening'].includes(parsed.activePlanSection) ? parsed.activePlanSection : 'grammar',
     activeUnitsView: parsed.activeUnitsView === 'all' ? 'all' : 'plan',
     runnerProgress: parsed.runnerProgress && typeof parsed.runnerProgress === 'object' && !Array.isArray(parsed.runnerProgress) ? parsed.runnerProgress : {},
+    mockLastQuestionIds: parsed.mockLastQuestionIds && typeof parsed.mockLastQuestionIds === 'object' && !Array.isArray(parsed.mockLastQuestionIds) ? parsed.mockLastQuestionIds : {},
     mockExamResults: Array.isArray(parsed.mockExamResults) ? parsed.mockExamResults.slice(0, 30) : [],
     profile: mergedProfile,
     appearance: mergedAppearance,
@@ -1048,6 +1049,7 @@ function getDefaultState() {
     activePlanSection: 'grammar',
     activeUnitsView: 'plan',
     runnerProgress: {},
+    mockLastQuestionIds: {},
     mockExamResults: [],
     profile: { name: '', examDate: defaultExam, plan: 'month', avatar: '' },
     appearance: { mode: 'dark', accent: DEFAULT_ACCENT_COLOR },
@@ -1830,9 +1832,8 @@ function selectMockReading(questions, count) {
   return (reachable.get(count) || []).flat();
 }
 
-function generateBalancedMockQuestions(totalCount = 100) {
+function generateBalancedMockQuestions(totalCount = 100, pools = getMockQuestionPools()) {
   const total = Math.max(1, Math.floor(Number(totalCount) || 100));
-  const pools = getMockQuestionPools();
   const isSmall = total === 50;
   if ((!isSmall && total !== 100)) return [];
   const listeningCount = isSmall ? 10 : 20;
@@ -6221,6 +6222,25 @@ function getMockExamProgressKey(totalCount = 100) {
   return `mock-exam-v3:listening-reading-grammar:${totalCount}`;
 }
 
+function mockQuestionIdentity(question) {
+  return `${question.modelId || ''}::${question.originalQuestionId || question.id}`;
+}
+
+function generateFreshMockQuestions(total, previousQuestions = []) {
+  const previous = new Set(previousQuestions.map(q => typeof q === 'string' ? q : mockQuestionIdentity(q)));
+  const pools = getMockQuestionPools();
+  let best = [];
+  let bestOverlap = Infinity;
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const candidate = generateBalancedMockQuestions(total, pools);
+    if (candidate.length !== total) return candidate;
+    const overlap = candidate.reduce((count, q) => count + Number(previous.has(mockQuestionIdentity(q))), 0);
+    if (overlap < bestOverlap) { best = candidate; bestOverlap = overlap; }
+    if (overlap === 0) break;
+  }
+  return best;
+}
+
 function restoreReadingContext(questions) {
   if (!questions.some(q => q.section === 'reading')) return questions;
   const bank = window.HASSANI_MODELS_DATA;
@@ -6242,13 +6262,14 @@ function startMockExam(totalCount = 100, { newAttempt = false } = {}) {
   const progressKey = getMockExamProgressKey(total);
   const saved = getSavedRunnerProgress(progressKey);
   const savedQuestions = Array.isArray(saved?.mockQuestions) ? saved.mockQuestions : [];
+  const previousQuestions = savedQuestions.length ? savedQuestions : (state.mockLastQuestionIds?.[total] || []);
   if (saved && !saved.completed && savedQuestions.length !== total && !newAttempt) {
     showToast('تقدم هذا المحاكي محفوظ، لكن تعذر تحميل أسئلته. حاول تحديث الصفحة.');
     return;
   }
   const questions = !newAttempt && !saved?.completed && savedQuestions.length === total
     ? restoreReadingContext(savedQuestions)
-    : generateBalancedMockQuestions(total);
+    : generateFreshMockQuestions(total, previousQuestions);
 
   if (questions.length !== total) {
     showToast('تعذر تكوين الاختبار؛ تأكد من اكتمال بنك الأسئلة الموثقة للأقسام الثلاثة.');
@@ -6268,6 +6289,9 @@ function startMockExam(totalCount = 100, { newAttempt = false } = {}) {
   } else {
     if (saved) clearRunnerProgress(progressKey);
     startRunner(config);
+    state.mockLastQuestionIds ||= {};
+    state.mockLastQuestionIds[total] = questions.map(mockQuestionIdentity);
+    saveState();
   }
 }
 
