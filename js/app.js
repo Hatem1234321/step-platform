@@ -7998,7 +7998,7 @@ document.addEventListener('DOMContentLoaded', () => {
   applyAppearance();
   syncScreens();
   stepLayout.apply(window.STEP_UPDATES.layout);
-  navigateTo('dashboard');
+  if (window.stepPreview) navigateTo('dashboard');
   if (!window.stepPreview) initAuthAndCloudSync();
 });
 let selectedCustomDays = 30;

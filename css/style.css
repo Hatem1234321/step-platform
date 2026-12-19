@@ -575,8 +575,10 @@ html:not(.dark) .quiz-option-status--correct{color:#396c60}
   display:block;
   padding:clamp(14px,3vw,48px);
   background:
-    radial-gradient(ellipse 440px 520px at 0% 30%, color-mix(in srgb, var(--accent) 12%, transparent), transparent 78%),
-    radial-gradient(ellipse 460px 510px at 100% 59%, color-mix(in srgb, var(--accent) 11%, transparent), transparent 78%),
+    radial-gradient(circle 270px at 4% 30%, color-mix(in srgb, var(--accent) 7%, transparent) 0 97%, color-mix(in srgb, var(--accent) 32%, transparent) 98%, transparent 99%),
+    radial-gradient(circle 340px at 96% 64%, color-mix(in srgb, var(--accent) 6%, transparent) 0 97%, color-mix(in srgb, var(--accent) 29%, transparent) 98%, transparent 99%),
+    radial-gradient(ellipse 440px 520px at 0% 30%, color-mix(in srgb, var(--accent) 18%, transparent), transparent 78%),
+    radial-gradient(ellipse 460px 510px at 100% 59%, color-mix(in srgb, var(--accent) 17%, transparent), transparent 78%),
     radial-gradient(ellipse 580px 350px at 51% 95%, color-mix(in srgb, var(--accent) 8%, transparent), transparent 80%);
 }
 #onboardingScreen.hidden {display:none!important}
