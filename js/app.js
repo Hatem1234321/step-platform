@@ -827,22 +827,6 @@ function backToAuthGate() {
   setOnboardingStep('auth');
 }
 
-function selectOnboardingPlan(planKey) {
-  const validPlan = ['month', '15days', 'week', 'quick'].includes(planKey) ? planKey : 'month';
-  state.profile.plan = validPlan;
-  applyPlanToUnitsAndSections(validPlan);
-
-  const hiddenInp = document.getElementById('onboardingPlanInput');
-  if (hiddenInp) hiddenInp.value = validPlan;
-
-  document.querySelectorAll('.ob-plan-btn').forEach(btn => {
-    const isSel = btn.dataset.plan === validPlan;
-    btn.classList.toggle('selected-plan', isSel);
-    btn.classList.toggle('accent-btn', isSel);
-    btn.classList.toggle('subtle-box', !isSel);
-  });
-}
-
 function decodeBase64Url(value) {
   let base64 = String(value || '').replace(/-/g, '+').replace(/_/g, '/');
   while (base64.length % 4) base64 += '=';
@@ -4067,7 +4051,9 @@ function bindPlansSectionDelegation(container) {
     if (!(target instanceof Element)) return;
     if (target.id === 'customPlanTitleInput') {
       state.customPlan.title = target.value.trim() || 'خطتي المخصصة';
+      state.customPlan.active = true;
       saveState();
+      renderDashboard();
     } else if (target.id === 'customPlanDaysSlider') {
       applyCustomDaysValue(target.value, false);
     } else if (target.id === 'customPlanDaysInput') {
@@ -4276,13 +4262,11 @@ function renderPlansSection() {
               ${isCustomActive ? '<span class="accent-badge text-[11px] font-bold px-2.5 py-0.5 rounded-full">مفعّلة</span>' : ''}
             </div>
             <p class="text-xs" style="color: var(--text-muted);">
-              اختر اسم الخطة وعدد أيامها، ثم اختر اليوم واختر الدروس والنماذج التي ستأخذها فيه واحفظها.
+              حدّد اسم الخطة ومدتها، ثم اختر اليوم وأضف له الدروس أو النماذج.
             </p>
           </div>
         </div>
 
-        <details class="plan-settings"><summary class="cursor-pointer text-sm font-bold">اسم الخطة ومدتها وإعداداتها</summary>
-          <div class="space-y-5 pt-4">
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div class="sm:col-span-2 space-y-1.5">
             <label for="customPlanTitleInput" class="block text-xs font-bold" style="color: var(--text-secondary);">اسم الخطة</label>
@@ -4302,51 +4286,8 @@ function renderPlansSection() {
               <input type="number" id="customPlanDaysInput" min="1" max="90" value="${totalDays}" inputmode="numeric" class="w-full min-w-0 subtle-box rounded-xl px-3 py-2.5 text-center text-sm font-bold outline-none" />
               <button type="button" data-step-plan-days="1" aria-label="زيادة يوم" class="subtle-box min-h-11 rounded-xl text-lg font-bold">+</button>
             </div>
-            <input type="range" id="customPlanDaysSlider" min="1" max="90" value="${totalDays}" aria-label="شريط اختيار مدة الخطة" class="w-full plan-days-slider" style="--days-fill:${(totalDays - 1) / 89 * 100}%" />
-            <div class="flex items-center justify-between gap-2">
-              <span id="customPlanDaysLiveBadge" class="text-[11px] font-semibold" style="color:var(--text-muted)">${totalDays} ${totalDays === 1 ? 'يوم' : 'أيام'}</span>
-              <button type="button" id="syncDaysToExamBtn" class="subtle-box px-3 py-2 rounded-lg text-[11px] sm:text-xs font-semibold">حتى موعد الاختبار</button>
-            </div>
-            <div class="plan-day-presets grid grid-cols-3 gap-1.5">
-              ${[7, 15, 30].map(days => `<button type="button" data-quick-plan-days="${days}" class="subtle-box min-h-10 rounded-lg text-[11px] font-bold">${days} يوم</button>`).join('')}
-            </div>
           </div>
         </div>
-
-        <div class="space-y-2">
-          <div class="text-xs font-bold" style="color: var(--text-secondary);">الأقسام الرئيسية للخطة</div>
-          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-            ${CURRICULUM_TRACK_OPTIONS.map(opt => {
-              const checked = activeTracks.includes(opt.key);
-              return `
-                <button
-                  type="button"
-                  data-custom-track="${opt.key}"
-                  class="p-3 rounded-xl text-right cursor-pointer transition flex items-center justify-between gap-2 ${checked ? 'accent-btn' : 'subtle-box'}"
-                >
-                  <div class="min-w-0">
-                    <div class="text-xs sm:text-sm font-bold">${opt.label}</div>
-                    <div class="text-[11px] opacity-85 truncate">${opt.desc}</div>
-                  </div>
-                  <span class="text-xs font-extrabold shrink-0">${checked ? '✓' : '+'}</span>
-                </button>
-              `;
-            }).join('')}
-          </div>
-        </div>
-
-        <div class="flex flex-wrap items-center justify-end gap-2.5">
-          <button
-            type="button"
-            id="saveCustomPlanBtn"
-            class="accent-btn px-5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold cursor-pointer transition"
-          >
-            حفظ والانتقال إلى جدول الأيام
-          </button>
-        </div>
-
-          </div>
-        </details>
 
         <div class="pt-5 border-t space-y-5" style="border-color: var(--border-color);">
           <div class="flex flex-wrap items-center justify-between gap-2">
@@ -7979,7 +7920,7 @@ document.addEventListener('DOMContentLoaded', () => {
       return;
     }
     const dateVal = (document.getElementById('examDateInput')?.value || '').trim();
-    const planVal = document.getElementById('onboardingPlanInput')?.value || state.profile.plan || 'month';
+    const planVal = state.profile.plan || 'month';
 
     state.onboarded = true;
     state.profile.name = nameVal;
