@@ -1783,84 +1783,51 @@ function normalizeMockQuestionKey(value) {
 }
 
 function getMockQuestionPools() {
-  const grammarUnits = getSafeUnits().grammar || [];
-  const grammar = [];
-  grammarUnits.forEach((unit, unitIndex) => {
-    (Array.isArray(unit.questions) ? unit.questions : []).forEach((q, questionIndex) => {
-      if (!Array.isArray(q.options) || q.options.length !== 4 || !Number.isInteger(q.correctIndex) || q.correctIndex < 0 || q.correctIndex >= q.options.length || (q.answer && q.options[q.correctIndex] !== q.answer) || !String(q.prompt || '').trim()) return;
-      grammar.push({
-        ...q,
-        id: q.id || `mock-grammar-${unit.id || unitIndex + 1}-${questionIndex + 1}`,
-        section: 'grammar',
-        modelId: `unit:${unit.id || unitIndex + 1}`,
-        modelTitle: unit.title || 'وحدات القرامر',
-        source: `وحدة قرامر: ${unit.title || 'تدريب أساسي'}`,
-        sourceType: 'unit',
-        isFrequent: false
-      });
-    });
-  });
-
-  const bank = window.HASSANI_MODELS_DATA;
-  const scans = new Map((bank?.frequent || []).flatMap(m => m.questions).filter(q => q.ref && q.passageImage).map(q => [q.ref,q.passageImage]));
-  const reading = (bank?.reading || []).flatMap(m => m.questions)
-    .filter(q => q.options?.length === 4 && q.gradable !== false && q.answer === q.options[q.correctIndex])
-    .map(q => ({ ...q, passageImage: q.passage?.trim() ? undefined : scans.get(q.id) || q.passageImage }));
-  const groups = new Map();
-  reading.forEach(q => {
-    const key = `${normalizeMockQuestionKey(q.prompt)}::${normalizeMockQuestionKey(q.answer)}`;
-    if (key === '::') return;
-    if (!groups.has(key)) groups.set(key, new Map());
-    const byModel = groups.get(key);
-    if (!byModel.has(q.modelId)) byModel.set(q.modelId, q);
-  });
-
-  const repeatedGroups = [...groups.entries()]
-    .filter(([, byModel]) => byModel.size > 1)
-    .sort((a, b) => b[1].size - a[1].size);
-  const repeatedKeys = new Set(repeatedGroups.map(([key]) => key));
-  const frequent = repeatedGroups.map(([, byModel]) => {
-    const modelCopies = [...byModel.values()];
-    const withText = modelCopies.filter(hasMockReadingPassage);
-    const question = pickRandomSample(withText.length ? withText : modelCopies, 1)[0];
-    return {
-      ...question,
-      isFrequent: true,
-      frequencyCount: modelCopies.length,
-      source: `نماذج الحساني — تكرر السؤال في ${modelCopies.length} نماذج`
-    };
-  });
-  const basicReading = reading.filter(q => {
-    const key = `${normalizeMockQuestionKey(q.prompt)}::${normalizeMockQuestionKey(q.answer)}`;
-    return !repeatedKeys.has(key);
-  });
-
-  const modelQuestions = getAllCentralQuestions()
-    .filter(q => q.isFrequent !== true && Array.isArray(q.options) && q.options.length === 4 && Number.isInteger(q.correctIndex) && q.correctIndex >= 0 && q.correctIndex < q.options.length && q.options[q.correctIndex] === q.answer && String(q.prompt || '').trim())
-    .map((q, index) => ({ ...q, id: q.id || `mock-${q.section}-${index + 1}`, sourceType: q.sourceType || 'hassani_model' }));
-  // Generated distractors can make practice options misleading; the simulator only draws
-  // listening items whose complete four choices came from the supplied model PDFs.
-  const listening = modelQuestions.filter(q => q.section === 'listening' && !q.generatedDistractors && q.answerSource === 'underlined' && (q.optionsSource === 'from_pdf' || /^copied/.test(String(q.optionsSource || ''))));
-  const grammarModels = modelQuestions.filter(q => q.section === 'grammar' && !q.generatedDistractors && q.answerSource === 'underlined' && (q.optionsSource === 'from_pdf' || /^copied/.test(String(q.optionsSource || ''))));
-  return { frequent, basicReading, grammar: [...grammar, ...grammarModels], listening, repeatedGroupCount: repeatedGroups.length };
+  const bank = window.HASSANI_MODELS_DATA || {};
+  const valid = q => Array.isArray(q.options) && q.options.length === 4 &&
+    Number.isInteger(q.correctIndex) && q.correctIndex >= 0 && q.correctIndex < 4 &&
+    q.gradable !== false && String(q.prompt || '').trim() &&
+    (!q.answer || q.options[q.correctIndex] === q.answer) &&
+    !q.generatedDistractors && (q.section === 'reading' ||
+      (q.answerSource === 'underlined' && (q.optionsSource === 'from_pdf' || /^copied/.test(String(q.optionsSource || '')))));
+  const basic = {};
+  const frequent = {};
+  for (const section of ['listening', 'reading', 'grammar']) {
+    basic[section] = (bank[section] || []).flatMap(model => model.questions || []).filter(valid)
+      .map(q => ({ ...q, isFrequent: false }));
+    frequent[section] = (bank.frequent || []).filter(model => model.targetSection === section)
+      .flatMap(model => model.questions || []).filter(valid)
+      .map(q => ({ ...q, isFrequent: true }));
+  }
+  return { basic, frequent };
 }
 
 function hasMockReadingPassage(q) {
   return Boolean(q.passage?.trim() || q.passageImage);
 }
 
-function selectMockReading(pools, count, repeatedTarget) {
-  const result = [];
-  for (const withPassage of [true, false]) {
-    const repeated = pickRandomSample(pools.frequent.filter(q => hasMockReadingPassage(q) === withPassage), pools.frequent.length);
-    const basic = pools.basicReading.filter(q => hasMockReadingPassage(q) === withPassage);
-    const needed = Math.max(0, repeatedTarget - result.filter(q => q.isFrequent).length);
-    const preferred = repeated.splice(0, Math.min(needed, count-result.length));
-    result.push(...preferred, ...pickRandomSample(basic, count-result.length-preferred.length));
-    result.push(...repeated.slice(0, count-result.length));
-    if (result.length === count) break;
+function selectMockReading(questions, count) {
+  const groups = new Map();
+  for (const q of questions) {
+    const piece = q.passageId || q.pieceName || q.passage || q.passageImage || q.id;
+    const key = `${q.modelId || ''}::${normalizeMockQuestionKey(piece)}`;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(q);
   }
-  return result;
+  const ordered = [
+    ...pickRandomSample([...groups.values()].filter(group => hasMockReadingPassage(group[0])), groups.size),
+    ...pickRandomSample([...groups.values()].filter(group => !hasMockReadingPassage(group[0])), groups.size)
+  ];
+  const reachable = new Map([[0, []]]);
+  for (const group of ordered) {
+    if (group.length > count) continue;
+    for (const [size, chosen] of [...reachable].sort((a,b) => b[0]-a[0])) {
+      const next = size + group.length;
+      if (next <= count && !reachable.has(next)) reachable.set(next, [...chosen, group]);
+    }
+    if (reachable.has(count)) break;
+  }
+  return (reachable.get(count) || []).flat();
 }
 
 function generateBalancedMockQuestions(totalCount = 100) {
@@ -1871,15 +1838,28 @@ function generateBalancedMockQuestions(totalCount = 100) {
   const listeningCount = isSmall ? 10 : 20;
   const readingCount = isSmall ? 20 : 40;
   const grammarCount = isSmall ? 20 : 40;
-  const listening = pickRandomSample(pools.listening, listeningCount);
-  const reading = selectMockReading(pools, readingCount, Math.round(total * 0.1));
-  const grammar = pickRandomSample(pools.grammar, grammarCount);
+  const frequentTotal = total / 10;
+  const frequentReading = selectMockReading(pools.frequent.reading, isSmall ? 2 : 4);
+  const reading = [
+    ...selectMockReading(pools.basic.reading.filter(q => !frequentReading.some(f => f.ref === q.id)), readingCount - frequentReading.length),
+    ...frequentReading
+  ];
+  const frequentListeningCount = isSmall ? 1 : 2;
+  const frequentGrammarCount = frequentTotal - frequentReading.length - frequentListeningCount;
+  const listening = [
+    ...pickRandomSample(pools.basic.listening, listeningCount - frequentListeningCount),
+    ...pickRandomSample(pools.frequent.listening, frequentListeningCount)
+  ];
+  const grammar = [
+    ...pickRandomSample(pools.basic.grammar, grammarCount - frequentGrammarCount),
+    ...pickRandomSample(pools.frequent.grammar, frequentGrammarCount)
+  ];
   if (listening.length !== listeningCount || reading.length !== readingCount || grammar.length !== grammarCount) return [];
   const shuffleQuestionGroups = (questions, section) => {
     if (section === 'grammar') return pickRandomSample(questions, questions.length);
     const groups = new Map();
     questions.forEach((q, index) => {
-      const piece = q.pieceName || q.passageId || q.passage || q.modelId || `question-${index}`;
+      const piece = q.passageId || q.pieceName || q.passage || q.modelId || `question-${index}`;
       const key = `${q.modelId || ''}::${normalizeMockQuestionKey(piece)}`;
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key).push(q);
@@ -1888,6 +1868,25 @@ function generateBalancedMockQuestions(totalCount = 100) {
   };
   const splitSection = (questions, sizes, section) => {
     const shuffled = shuffleQuestionGroups(questions, section);
+    if (section === 'reading') {
+      const grouped = new Map();
+      for (const q of shuffled) {
+        const piece = q.passageId || q.pieceName || q.passage || q.passageImage || q.id;
+        const key = `${q.modelId || ''}::${normalizeMockQuestionKey(piece)}`;
+        if (!grouped.has(key)) grouped.set(key, []);
+        grouped.get(key).push(q);
+      }
+      let part = 0;
+      let inPart = 0;
+      return [...grouped.values()].flatMap(group => {
+        if (part < sizes.length - 1 && inPart > 0 && inPart + group.length > sizes[part]) {
+          part += 1;
+          inPart = 0;
+        }
+        inPart += group.length;
+        return group.map(q => ({ ...q, examPart: part + 1, examTotal: total }));
+      });
+    }
     let offset = 0;
     return sizes.flatMap((size, idx) => shuffled.slice(offset, offset += size).map(q => ({ ...q, examPart: idx + 1, examTotal: total })));
   };
@@ -6237,13 +6236,17 @@ function restoreReadingContext(questions) {
   });
 }
 
-function startMockExam(totalCount = 100) {
+function startMockExam(totalCount = 100, { newAttempt = false } = {}) {
   const total = Number(totalCount) === 50 ? 50 : 100;
   const title = `${total === 50 ? 'المحاكي الصغير' : 'الاختبار المحاكي'} — Listening · Reading · Grammar`;
   const progressKey = getMockExamProgressKey(total);
   const saved = getSavedRunnerProgress(progressKey);
   const savedQuestions = Array.isArray(saved?.mockQuestions) ? saved.mockQuestions : [];
-  const questions = !saved?.completed && savedQuestions.length === total
+  if (saved && !saved.completed && savedQuestions.length !== total && !newAttempt) {
+    showToast('تقدم هذا المحاكي محفوظ، لكن تعذر تحميل أسئلته. حاول تحديث الصفحة.');
+    return;
+  }
+  const questions = !newAttempt && !saved?.completed && savedQuestions.length === total
     ? restoreReadingContext(savedQuestions)
     : generateBalancedMockQuestions(total);
 
@@ -6260,12 +6263,26 @@ function startMockExam(totalCount = 100) {
       : { listening: [15, 7.5, 7.5], reading: [30, 15, 15], grammar: [20, 10, 10] }
   };
 
-  if (saved && !saved.completed && savedQuestions.length === total) {
-    showRunnerResumeDialog(config, saved);
+  if (!newAttempt && saved && !saved.completed && savedQuestions.length === total) {
+    startRunner({ ...config, resumeSession: saved });
   } else {
     if (saved) clearRunnerProgress(progressKey);
     startRunner(config);
   }
+}
+
+function launchMockExam(totalCount = 100) {
+  const total = Number(totalCount) === 50 ? 50 : 100;
+  const saved = getSavedRunnerProgress(getMockExamProgressKey(total));
+  if (saved && !saved.completed) startMockExam(total);
+  else beginMockExamWithInstructions(total);
+}
+
+function startNewMockExam(totalCount = 100) {
+  const total = Number(totalCount) === 50 ? 50 : 100;
+  const saved = getSavedRunnerProgress(getMockExamProgressKey(total));
+  if (saved && !saved.completed && !window.confirm('سيُستبدل تقدم المحاكي الحالي باختبار جديد. هل تريد المتابعة؟')) return;
+  startMockExam(total, { newAttempt: true });
 }
 
 function beginMockExamWithInstructions(totalCount = 100) {
@@ -6323,12 +6340,14 @@ function renderMocksSection() {
   ensureExtraViewsExist();
   const view = document.getElementById('view-mocks');
   if (!view) return;
+  const fullSaved = getSavedRunnerProgress(getMockExamProgressKey(100));
+  const smallSaved = getSavedRunnerProgress(getMockExamProgressKey(50));
   view.innerHTML = `
     <section class="surface-card rounded-2xl p-6 sm:p-8 space-y-6">
       <div class="flex items-start gap-3.5"><div class="accent-badge p-3 rounded-xl">${MOCK_SECTION_ICON_SVG}</div><div><h1 class="text-2xl font-extrabold">${escapeHtml(stepLayout.text('copy','mockTitle'))}</h1><p class="mt-2 text-sm leading-7" style="color:var(--text-secondary)">اختر الاختبار، ثم اقرأ تعليماته قبل البدء.</p></div></div>
       <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <article class="subtle-box rounded-2xl p-5 space-y-4"><h2 class="font-bold text-lg">المحاكي الأساسي</h2><p class="text-sm leading-7" style="color:var(--text-secondary)">100 سؤال: 20 استماع، 40 قراءة، 40 قرامر. المدة 130 دقيقة.</p><button type="button" onclick="beginMockExamWithInstructions(100)" class="accent-btn rounded-xl px-6 py-3 text-sm font-bold">بدء الاختبار المحاكي</button></article>
-        <article class="subtle-box rounded-2xl p-5 space-y-4"><h2 class="font-bold text-lg">المحاكي الصغير</h2><p class="text-sm leading-7" style="color:var(--text-secondary)">50 سؤال: 10 استماع، 20 قراءة، 20 قرامر.</p><button type="button" onclick="beginMockExamWithInstructions(50)" class="elevated-box rounded-xl px-6 py-3 text-sm font-bold">بدء المحاكي الصغير</button></article>
+        <article class="subtle-box rounded-2xl p-5 space-y-4"><h2 class="font-bold text-lg">المحاكي الأساسي</h2><p class="text-sm leading-7" style="color:var(--text-secondary)">100 سؤال: 20 استماع، 40 قراءة، 40 قرامر. المدة 130 دقيقة.</p><button type="button" onclick="launchMockExam(100)" class="accent-btn rounded-xl px-6 py-3 text-sm font-bold">${fullSaved && !fullSaved.completed ? 'استكمال الاختبار المحاكي' : 'بدء الاختبار المحاكي'}</button>${fullSaved && !fullSaved.completed ? '<button type="button" onclick="startNewMockExam(100)" class="subtle-box rounded-xl px-4 py-2 text-sm">بدء اختبار جديد</button>' : ''}</article>
+        <article class="subtle-box rounded-2xl p-5 space-y-4"><h2 class="font-bold text-lg">المحاكي الصغير</h2><p class="text-sm leading-7" style="color:var(--text-secondary)">50 سؤال: 10 استماع، 20 قراءة، 20 قرامر.</p><button type="button" onclick="launchMockExam(50)" class="elevated-box rounded-xl px-6 py-3 text-sm font-bold">${smallSaved && !smallSaved.completed ? 'استكمال المحاكي الصغير' : 'بدء المحاكي الصغير'}</button>${smallSaved && !smallSaved.completed ? '<button type="button" onclick="startNewMockExam(50)" class="subtle-box rounded-xl px-4 py-2 text-sm">بدء اختبار جديد</button>' : ''}</article>
       </div>
       <p class="text-xs leading-6" style="color:var(--text-muted)">ملفات الاستماع المتاحة لا تحتوي مقاطع صوتية؛ سيظهر السؤال وخياراته حتى تضاف ملفات الصوت.</p>
     </section>`;
