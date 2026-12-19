@@ -1896,9 +1896,9 @@ function generateBalancedMockQuestions(totalCount = 100, pools = getMockQuestion
     originalQuestionId: q.originalQuestionId || q.id
   }));
   return [
-    ...tag(splitSection(listening, isSmall ? [10] : [10, 5, 5], 'listening'), 'listening'),
-    ...tag(splitSection(reading, isSmall ? [20] : [20, 10, 10], 'reading'), 'reading'),
-    ...tag(splitSection(grammar, isSmall ? [20] : [20, 10, 10], 'grammar'), 'grammar')
+    ...tag(splitSection(listening, [listeningCount], 'listening'), 'listening'),
+    ...tag(splitSection(reading, [readingCount], 'reading'), 'reading'),
+    ...tag(splitSection(grammar, [grammarCount], 'grammar'), 'grammar')
   ];
 }
 
@@ -6268,7 +6268,7 @@ function startMockExam(totalCount = 100, { newAttempt = false } = {}) {
     return;
   }
   const questions = !newAttempt && !saved?.completed && savedQuestions.length === total
-    ? restoreReadingContext(savedQuestions)
+    ? restoreReadingContext(savedQuestions).map(q => ({ ...q, examPart: 1 }))
     : generateFreshMockQuestions(total, previousQuestions);
 
   if (questions.length !== total) {
@@ -6281,11 +6281,18 @@ function startMockExam(totalCount = 100, { newAttempt = false } = {}) {
     title, lessonId: null, questions, progressKey,
     partDurations: total === 50
       ? { listening: [15], reading: [30], grammar: [20] }
-      : { listening: [15, 7.5, 7.5], reading: [30, 15, 15], grammar: [20, 10, 10] }
+      : { listening: [30], reading: [60], grammar: [40] }
   };
 
   if (!newAttempt && saved && !saved.completed && savedQuestions.length === total) {
-    startRunner({ ...config, resumeSession: saved });
+    const currentSection = questions[Math.min(saved.currentIndex || 0, questions.length - 1)]?.examSection;
+    const previousSections = currentSection === 'grammar' ? ['listening', 'reading'] : currentSection === 'reading' ? ['listening'] : [];
+    const earlierSeconds = previousSections.reduce((sum, section) => sum + (total === 50
+      ? { listening: 900, reading: 1800 }[section] : { listening: 1800, reading: 3600 }[section]), 0);
+    const sectionElapsed = savedQuestions.some(q => Number(q.examPart) > 1)
+      ? Math.max(0, (Number(saved.elapsedSeconds) || 0) - earlierSeconds)
+      : Number(saved.partElapsedSeconds) || 0;
+    startRunner({ ...config, resumeSession: { ...saved, partElapsedSeconds: Math.min(sectionElapsed, getMockPartDurationSeconds(questions[saved.currentIndex || 0])) } });
   } else {
     if (saved) clearRunnerProgress(progressKey);
     startRunner(config);
@@ -6509,13 +6516,13 @@ function startRunnerTimer(initialSeconds = 0) {
   stopRunnerTimer();
   runnerElapsedSeconds = Math.max(0, Number(initialSeconds) || 0);
   const epoch = performance.now() - runnerElapsedSeconds * 1000;
+  const sectionEpoch = performance.now() - (Number(runnerSession?.partElapsedSeconds) || 0) * 1000;
   updateRunnerElapsedUi();
   runnerTimerInterval = setInterval(() => {
     const previous = runnerElapsedSeconds;
-    runnerElapsedSeconds = runnerSession?.mode === 'mock_quiz' ? previous + 1 :
-      Math.max(previous, Math.floor((performance.now() - epoch) / 1000));
+    runnerElapsedSeconds = Math.max(previous, Math.floor((performance.now() - epoch) / 1000));
     if (runnerSession?.mode === 'mock_quiz') {
-      runnerSession.partElapsedSeconds = (Number(runnerSession.partElapsedSeconds) || 0) + 1;
+      runnerSession.partElapsedSeconds = Math.max(Number(runnerSession.partElapsedSeconds) || 0, Math.floor((performance.now() - sectionEpoch) / 1000));
       if (runnerElapsedSeconds % 30 === 0) {
         persistRunnerProgress(false, true);
         saveState();
@@ -6531,10 +6538,8 @@ function startRunnerTimer(initialSeconds = 0) {
 
 function getMockPartDurationSeconds(question) {
   const key = question?.examSection || 'listening';
-  const part = Math.max(1, Number(question?.examPart) || 1) - 1;
   if (Number(question?.examTotal) === 50) return ({ listening: 900, reading: 1800, grammar: 1200 }[key] || 900);
-  const durations = { listening: [900, 450, 450], reading: [1800, 900, 900], grammar: [1200, 600, 600] };
-  return durations[key]?.[part] || 600;
+  return ({ listening: 1800, reading: 3600, grammar: 2400 }[key] || 1800);
 }
 
 function formatMockClock(seconds) {
@@ -6958,7 +6963,7 @@ function renderMockExamQuestion() {
   if (!quizView.querySelector('[data-mock-runner-layout]')) {
     quizView.innerHTML = `<div data-mock-runner-layout class="max-w-7xl mx-auto space-y-4" dir="rtl">
       <header class="surface-card rounded-2xl p-4 sm:p-5 space-y-3">
-        <div class="flex flex-wrap items-center justify-between gap-3"><div><span id="runnerSectionBadge" class="accent-badge rounded-full px-3 py-1 text-xs font-bold"></span><h1 id="runnerQuizTitle" class="mt-2 text-xl sm:text-2xl font-extrabold"></h1></div><div class="flex items-center gap-4"><div class="text-center"><div class="text-[11px]" style="color:var(--text-muted)">الوقت المتبقي لهذا الجزء</div><strong id="runnerElapsedTimer" class="font-en text-xl" style="color:var(--accent-text)">00:00</strong></div><button id="runnerSaveExitBtn" type="button" onclick="openRunnerExitDialog()" class="elevated-box rounded-xl px-4 py-2.5 text-xs sm:text-sm font-bold">خروج</button></div></div>
+        <div class="flex flex-wrap items-center justify-between gap-3"><div><span id="runnerSectionBadge" class="accent-badge rounded-full px-3 py-1 text-xs font-bold"></span><h1 id="runnerQuizTitle" class="mt-2 text-xl sm:text-2xl font-extrabold"></h1></div><div class="flex items-center gap-4"><div class="text-center"><div class="text-[11px]" style="color:var(--text-muted)">الوقت المتبقي للقسم</div><strong id="runnerElapsedTimer" class="font-en text-xl" style="color:var(--accent-text)">00:00</strong></div><button id="runnerSaveExitBtn" type="button" onclick="openRunnerExitDialog()" class="elevated-box rounded-xl px-4 py-2.5 text-xs sm:text-sm font-bold">خروج</button></div></div>
         <div class="flex items-center justify-between text-xs"><span id="runnerCounterText"></span><span id="mockAnswerSummary" style="color:var(--text-secondary)"></span></div><div class="h-2 rounded-full subtle-box overflow-hidden"><div id="runnerProgressBar" class="h-full rounded-full accent-btn transition-all" style="width:0%"></div></div>
       </header>
       <div class="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_18rem] gap-4 items-start">
@@ -6983,9 +6988,7 @@ function renderMockExamQuestion() {
   const range = getMockSectionRange(q.examSection);
   const sectionIndex = questions.slice(0, idx).filter(x => x.examSection === q.examSection).length + 1;
   const sectionTotal = questions.filter(x => x.examSection === q.examSection).length;
-  const partQuestions = questions.filter(x => x.examSection === q.examSection && x.examPart === q.examPart);
-  const partIndex = partQuestions.indexOf(q) + 1;
-  const partName = `الجزء ${q.examPart} · السؤال ${partIndex} من ${partQuestions.length}`;
+  const partName = `السؤال ${sectionIndex} من ${sectionTotal}`;
   const title = document.getElementById('runnerQuizTitle');
   const badge = document.getElementById('runnerSectionBadge');
   if (title) title.textContent = 'الاختبار المحاكي';
@@ -7025,7 +7028,7 @@ function renderMockExamQuestion() {
     const flagged = flags.has(question.id);
     const isCurrent = questionIndex === idx;
     const outsideReviewQueue = isReviewing && !runnerSession.mockReviewQueue.includes(questionIndex);
-    const isOutsideCurrentPart = !isReviewing && (question.examSection !== q.examSection || question.examPart !== q.examPart);
+    const isOutsideCurrentPart = !isReviewing && question.examSection !== q.examSection;
     const isLockedPrevious = !isReviewing && q.examSection === 'listening' && questionIndex < idx;
     const cls = isCurrent ? 'accent-btn' : flagged ? 'bg-amber-300/25 border-amber-300/70 text-amber-200' : done ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-200' : 'subtle-box';
     return `<button type="button" ${(isLockedPrevious || outsideReviewQueue || isOutsideCurrentPart) ? 'disabled' : `onclick="jumpMockQuestion(${questionIndex})"`} aria-label="السؤال ${questionIndex + 1}${flagged ? ' للمراجعة' : ''}" class="${cls} border rounded-lg min-h-9 text-[11px] font-bold disabled:opacity-35">${questionIndex + 1}</button>`;
@@ -7072,7 +7075,7 @@ function jumpMockQuestion(index) {
     renderRunnerQuestion();
     return;
   }
-  if (target.examSection !== current.examSection || target.examPart !== current.examPart) return;
+  if (target.examSection !== current.examSection) return;
   if (current.examSection === 'listening' && index < runnerSession.currentIndex) return;
   runnerSession.currentIndex = index;
   persistRunnerProgress(false, true);
@@ -7153,13 +7156,11 @@ function advanceMockExamPart(timedOut = false) {
   const current = runnerSession.questions[runnerSession.currentIndex];
   let nextIndex = runnerSession.currentIndex + 1;
   if (timedOut) {
-    nextIndex = runnerSession.questions.findIndex((item, index) => index > runnerSession.currentIndex && item.examSection === current.examSection && item.examPart !== current.examPart);
-    if (nextIndex < 0) return showMockSectionCompletionDialog();
+    return showMockSectionCompletionDialog();
   }
   const next = runnerSession.questions[nextIndex];
   if (!next || next.examSection !== current.examSection) return showMockSectionCompletionDialog();
   runnerSession.currentIndex = nextIndex;
-  if (next.examSection !== current.examSection || next.examPart !== current.examPart) runnerSession.partElapsedSeconds = 0;
   persistRunnerProgress(false, true);
   saveState();
   renderRunnerQuestion();
