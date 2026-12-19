@@ -2493,13 +2493,21 @@ function positionLinksAboveSettings() {
   repairSidebarOnce();
 }
 
-function navigateTo(view) {
+function navigateTo(view, { recordHistory = true } = {}) {
+  const allViews = ['dashboard', 'plan', 'plans', 'mistakes', 'mocks', 'links', 'faq', 'feedback', 'profile', 'settings', 'hassani'];
+  if (!allViews.includes(view)) return;
+  const previousView = activeNav;
+  const mainApp = document.getElementById('mainApp');
+  if (recordHistory && !window.stepPreview && mainApp && !mainApp.classList.contains('hidden') && view !== previousView) {
+    const currentState = history.state && typeof history.state === 'object' ? history.state : {};
+    if (currentState.stepView !== previousView) history.replaceState({ ...currentState, stepView: previousView }, '');
+    history.pushState({ ...currentState, stepView: view }, '');
+  }
   ensureExtraViewsExist();
   ensureExtraNavButtonsExist();
   bindTopTitleToDashboard();
   activeNav = view;
 
-  const allViews = ['dashboard', 'plan', 'plans', 'mistakes', 'mocks', 'links', 'faq', 'feedback', 'profile', 'settings', 'hassani'];
   allViews.forEach(v => {
     const el = document.getElementById(`view-${v}`);
     if (el) {
@@ -2538,6 +2546,13 @@ function navigateTo(view) {
   applySectionFade();
   resetScrollToTop();
 }
+
+window.addEventListener('popstate', event => {
+  const view = event.state?.stepView;
+  if (view && !document.getElementById('mainApp')?.classList.contains('hidden')) {
+    navigateTo(view, { recordHistory: false });
+  }
+});
 
 function openSidebar() {
   orderSidebarCleanly();
