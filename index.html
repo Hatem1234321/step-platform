@@ -83,7 +83,7 @@
       font-size: clamp(1.9rem, 2.7vw, 2.4rem);
       line-height: 1.15;
     }
-    #examCountdownUnits:not([hidden]) { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    #examCountdownUnits:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1.35fr) repeat(3, minmax(0, 1fr)); align-items: end; }
     #examCountdownUnits [data-countdown-value] { font-variant-numeric: tabular-nums; }
     .listening-training-reveal { animation: listeningReveal .28s ease-out both; }
     .listening-training-category summary { list-style: none; }
@@ -570,19 +570,19 @@
             <div class="text-xs sm:text-sm font-medium" style="color: var(--text-muted);">المتبقي على الاختبار</div>
             <div id="examCountdownUnits" class="gap-1 mt-3" hidden>
               <div class="min-w-0 text-center">
-                <span data-countdown-value class="block text-xl sm:text-2xl font-bold" style="color: var(--accent-text);">00</span>
+                <span data-countdown-value class="block text-3xl sm:text-4xl font-bold leading-none" style="color: var(--accent-text);">00</span>
                 <span class="text-xs" style="color: var(--text-secondary);">يوم</span>
               </div>
               <div class="min-w-0 text-center">
-                <span data-countdown-value class="block text-xl sm:text-2xl font-bold" style="color: var(--accent-text);">00</span>
+                <span data-countdown-value class="block text-base sm:text-lg font-semibold leading-none" style="color: var(--accent-text);">00</span>
                 <span class="text-xs" style="color: var(--text-secondary);">ساعة</span>
               </div>
               <div class="min-w-0 text-center">
-                <span data-countdown-value class="block text-xl sm:text-2xl font-bold" style="color: var(--accent-text);">00</span>
+                <span data-countdown-value class="block text-base sm:text-lg font-semibold leading-none" style="color: var(--accent-text);">00</span>
                 <span class="text-xs" style="color: var(--text-secondary);">دقيقة</span>
               </div>
               <div class="min-w-0 text-center">
-                <span data-countdown-value class="block text-xl sm:text-2xl font-bold" style="color: var(--accent-text);">00</span>
+                <span data-countdown-value class="block text-base sm:text-lg font-semibold leading-none" style="color: var(--accent-text);">00</span>
                 <span class="text-xs" style="color: var(--text-secondary);">ثانية</span>
               </div>
             </div>
@@ -3126,7 +3126,7 @@
   <script defer src="js/grammar-training.js?v=grammarModels1"></script>
   <script defer src="js/reading-training.js?v=cloud20"></script>
   <script defer src="js/mock-results.js?v=grammarExplain2"></script>
-  <script defer src="js/app.js?v=timerListeningReview-examCountdown-profileExamTime-videoLoading"></script>
+  <script defer src="js/app.js?v=timerListeningReview-examCountdown-profileExamTime-videoLoading-countdownLayout"></script>
   <script defer src="js/welcome-studio.js?v=welcome-final"></script>
 
 <input type="file" id="directAvatarFileInput" accept="image/*" style="display: none;"><div id="unsolvedQuizConfirmModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75">

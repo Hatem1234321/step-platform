@@ -1198,20 +1198,16 @@ function renderExamCountdown(dateStr, time = state.profile?.examTime) {
   const countdown = document.getElementById('examCountdownUnits');
   const status = document.getElementById('daysRemainingLabel');
   if (countdown) {
+    const wasHidden = countdown.hidden;
     countdown.hidden = !values;
     if (values) {
-      const animate = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       countdown.querySelectorAll('[data-countdown-value]').forEach((element, index) => {
         const value = String(values[index]);
-        if (element.textContent === value) return;
-        element.textContent = value;
-        if (animate) {
-          element.animate?.(
-            [{ opacity: 0.55, transform: 'translateY(4px)' }, { opacity: 1, transform: 'translateY(0)' }],
-            { duration: 220, easing: 'ease-out' }
-          );
-        }
+        if (element.textContent !== value) element.textContent = value;
       });
+      if (wasHidden && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        countdown.animate?.([{ opacity: 0.75 }, { opacity: 1 }], { duration: 180, easing: 'ease-out' });
+      }
     }
   }
   if (status) {
