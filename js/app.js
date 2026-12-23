@@ -320,7 +320,7 @@ function updateCloudSyncStatus(status) {
   const el = document.getElementById('cloudSyncStatus');
   if (!el) return;
   const states = {
-    local: ['جلسة زائر مؤقتة، ينتهي التقدم عند تحديث الصفحة أو إغلاقها.', 'text-amber-300'],
+    local: ['موضع فيديو الشرح محفوظ على هذا المتصفح للزائر. بقية التقدّم مؤقت.', 'text-amber-300'],
     pending: ['جارٍ مزامنة التقدم سحابياً…', 'text-sky-300'],
     saved: ['التقدم محفوظ سحابياً لهذا الحساب', 'text-emerald-300'],
     error: ['لم يُحفظ آخر تغيير سحابيًا. أبقِ الصفحة مفتوحة وتحقق من الاتصال.', 'text-rose-300']
@@ -5039,18 +5039,42 @@ function toggleLessonAccordion(lessonId) {
   openExpandedLessonVideo();
 }
 
+function showLessonVideoPosition(video, seconds) {
+  if (video.note) video.note.textContent = seconds
+    ? 'آخر موضع مشاهدة داخل المنصة: ' + formatDurationArabic(seconds).clock
+    : 'يُحفظ موضعك عند المشاهدة داخل المنصة.';
+  if (video.link) {
+    const url = new URL(video.link.dataset.videoLink, location.href);
+    if (seconds) url.searchParams.set('t', seconds + 's');
+    video.link.href = url.href;
+  }
+}
+
 function saveLessonVideoPosition() {
   const video = activeLessonVideo;
-  if (!video?.started || video.owner !== state || video.userId !== currentUser?.id) return;
+  if (!video?.ready || video.owner !== state || video.userId !== currentUser?.id) return;
   const player = video.player;
-  const playingUrl = player.getVideoUrl();
-  if (!playingUrl || new URL(playingUrl, location.href).searchParams.get('v') !== video.videoId) return;
+  const status = player.getPlayerState();
+  if (![YT.PlayerState.PLAYING, YT.PlayerState.PAUSED, YT.PlayerState.BUFFERING, YT.PlayerState.ENDED].includes(status)) return;
+  const reportedId = player.getVideoData?.()?.video_id;
+  if (reportedId && reportedId !== video.videoId) return;
   const seconds = Math.floor(player.getCurrentTime());
   if (!Number.isSafeInteger(seconds) || seconds < 0) return;
-  const position = player.getPlayerState() === YT.PlayerState.ENDED ? 0 : seconds;
+  // Ignore the initial zero and stale samples while YouTube applies the opening seek.
+  if (video.restoreAt && (seconds === 0 || seconds < video.restoreAt - 3)) return;
+  video.restoreAt = 0;
+  const position = status === YT.PlayerState.ENDED ? 0 : seconds;
+  if (!position && status === YT.PlayerState.BUFFERING) return;
   if ((state.videoPositions[video.key] || 0) === position) return;
   if (position) state.videoPositions[video.key] = position;
   else delete state.videoPositions[video.key];
+  if (video.guestKey) {
+    try {
+      if (position) localStorage.setItem(video.guestKey, String(position));
+      else localStorage.removeItem(video.guestKey);
+    } catch { /* In-memory progress still works when browser storage is unavailable. */ }
+  }
+  showLessonVideoPosition(video, position);
   saveState();
 }
 
@@ -5067,20 +5091,26 @@ function closeLessonVideo() {
 function onYouTubeIframeAPIReady() {
   const video = activeLessonVideo;
   if (!video || video.player) return;
-  function trackPlayback(status) {
-    if (video !== activeLessonVideo) return;
-    clearInterval(video.timer);
-    if (status === YT.PlayerState.PLAYING) {
-      video.started = true;
-      video.timer = setInterval(saveLessonVideoPosition, 10000);
-    } else if (status === YT.PlayerState.PAUSED || status === YT.PlayerState.ENDED) {
-      saveLessonVideoPosition();
-    }
-  }
   video.player = new YT.Player(video.frame, {
     events: {
-      onReady: event => trackPlayback(event.target.getPlayerState()),
-      onStateChange: event => trackPlayback(event.data)
+      onReady({target}) {
+        if (video !== activeLessonVideo) return;
+        video.ready = true;
+        if (video.restoreAt) target.seekTo(video.restoreAt, true);
+        video.timer = setInterval(saveLessonVideoPosition, 5000);
+      },
+      onStateChange({data, target}) {
+        if (video !== activeLessonVideo || !video.ready) return;
+        if (data === YT.PlayerState.PLAYING && video.restoreAt && !video.retriedSeek &&
+            target.getCurrentTime() < video.restoreAt - 3) {
+          video.retriedSeek = true;
+          target.seekTo(video.restoreAt, true);
+        }
+        saveLessonVideoPosition();
+      },
+      onError() {
+        if (video === activeLessonVideo && video.note) video.note.textContent = 'تعذّر تشغيل الفيديو هنا. يمكنك فتحه في يوتيوب.';
+      }
     }
   });
 }
@@ -5090,16 +5120,29 @@ function openExpandedLessonVideo() {
   const template = document.querySelector('#planSectionList .accordion-drawer.is-open template[data-video-id]');
   if (!template) return;
   const videoId = template.dataset.videoId;
-  const key = template.closest('[data-lesson-card]').dataset.lessonCard + ':' + videoId;
+  const card = template.closest('[data-lesson-card]');
+  const key = card.dataset.lessonCard + ':' + videoId;
+  const guestKey = !currentUser && !window.stepPreview ? 'step-guest-video:' + key : null;
+  if (guestKey) {
+    try {
+      const saved = Number(localStorage.getItem(guestKey));
+      if (Number.isSafeInteger(saved) && saved > 0) state.videoPositions[key] = saved;
+    } catch { /* Use the position from this session. */ }
+  }
+  const restoreAt = state.videoPositions[key] || 0;
   const frame = template.content.firstElementChild.cloneNode(true);
   const url = new URL('https://www.youtube.com/embed/' + encodeURIComponent(videoId));
   url.searchParams.set('rel', '0');
   url.searchParams.set('enablejsapi', '1');
+  url.searchParams.set('playsinline', '1');
   if (location.origin !== 'null') url.searchParams.set('origin', location.origin);
-  if (state.videoPositions[key]) url.searchParams.set('start', state.videoPositions[key]);
+  if (restoreAt) url.searchParams.set('start', restoreAt);
   frame.src = url.href;
   template.after(frame);
-  activeLessonVideo = { frame, key, videoId, owner: state, userId: currentUser?.id };
+  activeLessonVideo = { frame, key, videoId, guestKey, restoreAt, owner: state, userId: currentUser?.id,
+    link: card.querySelector('[data-video-link]'), note: card.querySelector('[data-video-position]') };
+  if (activeLessonVideo.link) activeLessonVideo.link.onclick = saveLessonVideoPosition;
+  showLessonVideoPosition(activeLessonVideo, restoreAt);
   if (window.YT?.Player) onYouTubeIframeAPIReady();
   else if (!youtubeApiScript) {
     youtubeApiScript = document.createElement('script');
@@ -5107,6 +5150,7 @@ function openExpandedLessonVideo() {
     youtubeApiScript.onerror = () => {
       youtubeApiScript.remove();
       youtubeApiScript = null;
+      if (activeLessonVideo?.note) activeLessonVideo.note.textContent = 'تعذّر الاتصال بمشغّل يوتيوب لحفظ الموضع. أعد فتح الدرس للمحاولة.';
     };
     document.head.append(youtubeApiScript);
   }
@@ -5347,6 +5391,7 @@ function renderPlanSection() {
                   </div>
                   <a
                     href="${escapeHtml(item.videoUrl)}"
+                    ${item.videoId ? `data-video-link="${escapeHtml(item.videoUrl)}"` : ''}
                     target="_blank"
                     rel="noopener noreferrer"
                     class="elevated-box px-3.5 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 hover:opacity-90"
@@ -5365,7 +5410,7 @@ function renderPlanSection() {
                     referrerpolicy="strict-origin-when-cross-origin"
                     allowfullscreen
                   ></iframe></template>
-                </div>`:''}
+                </div><p data-video-position class="text-xs" style="color:var(--text-muted)"></p>`:''}
               </div>`:''}
 
               <div class="subtle-box rounded-xl p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
