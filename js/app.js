@@ -1166,46 +1166,54 @@ function syncAllExamDateInputs(dateStr) {
   });
 }
 
-function refreshExamCountdownAndWidgets(dateStr) {
-  const cleanDate = dateStr || state.profile?.examDate || '';
-  const days = calcDaysRemaining(cleanDate);
+function renderExamCountdown(dateStr) {
+  const target = Date.parse(`${dateStr}T09:00:00+03:00`);
+  const remainingMs = target - Date.now();
+  let numberText = '—';
+  let label = 'حدد تاريخ الاختبار';
+  let badgeText = 'حدد موعد الاختبار';
+
+  if (Number.isFinite(target)) {
+    if (remainingMs > 0) {
+      const totalSeconds = Math.ceil(remainingMs / 1000);
+      const days = Math.floor(totalSeconds / 86400);
+      const hours = Math.floor(totalSeconds / 3600) % 24;
+      const minutes = Math.floor(totalSeconds / 60) % 60;
+      const seconds = totalSeconds % 60;
+      const clock = [hours, minutes, seconds].map(value => String(value).padStart(2, '0')).join(':');
+
+      numberText = String(days);
+      label = `يوم · ${hours} ساعة · ${minutes} دقيقة · ${seconds} ثانية`;
+      badgeText = `باقي ${days} يوم · \u2066${clock}\u2069`;
+    } else {
+      const daysPassed = Math.max(0, -calcDaysRemaining(dateStr));
+      numberText = daysPassed ? String(daysPassed) : 'اليوم';
+      label = daysPassed ? 'يوم مضى على موعد الاختبار' : 'حان موعد الاختبار';
+      badgeText = daysPassed ? `مضى ${daysPassed} يوم` : label;
+    }
+  }
 
   const numEl = document.getElementById('daysRemainingNum');
   const lblEl = document.getElementById('daysRemainingLabel');
   const mobBadge = document.getElementById('mobileDaysBadge');
+  const topCountdownEl = document.getElementById('topbarExamCountdown') || document.getElementById('examCountdownBadge');
+  if (numEl) numEl.textContent = numberText;
+  if (lblEl) lblEl.textContent = label;
+  if (mobBadge) mobBadge.textContent = badgeText;
+  if (topCountdownEl) topCountdownEl.textContent = badgeText;
+}
+
+function refreshExamCountdownAndWidgets(dateStr) {
+  const cleanDate = dateStr || state.profile?.examDate || '';
+  const days = calcDaysRemaining(cleanDate);
   const examCaption = document.getElementById('examDateCaption');
   const sidebarDate = document.getElementById('sidebarExamDate');
-  const topCountdownEl = document.getElementById('topbarExamCountdown') || document.getElementById('examCountdownBadge');
 
-  let badgeText = 'غير محدد';
-  if (!cleanDate) {
-    if (numEl) numEl.textContent = '—';
-    if (lblEl) lblEl.textContent = 'حدد تاريخ الاختبار';
-    if (mobBadge) mobBadge.textContent = 'حدد موعد الاختبار';
-    badgeText = 'حدد موعد الاختبار';
-  } else if (days > 0) {
-    if (numEl) numEl.textContent = days;
-    if (lblEl) lblEl.textContent = days === 1 ? 'يوم متبقٍ' : 'أيام متبقية';
-    if (mobBadge) mobBadge.textContent = `باقي ${days} ${days === 1 ? 'يوم' : 'أيام'}`;
-    badgeText = `باقي ${days} ${days === 1 ? 'يوم' : 'أيام'}`;
-  } else if (days === 0) {
-    if (numEl) numEl.textContent = 'اليوم';
-    if (lblEl) lblEl.textContent = 'موعد الاختبار';
-    if (mobBadge) mobBadge.textContent = 'الاختبار اليوم';
-    badgeText = 'الاختبار اليوم';
-  } else {
-    const passed = Math.abs(days);
-    if (numEl) numEl.textContent = passed;
-    if (lblEl) lblEl.textContent = passed === 1 ? 'يوم مضى على التاريخ المحدد' : 'أيام مضت على التاريخ المحدد';
-    if (mobBadge) mobBadge.textContent = `مضى ${passed} ${passed === 1 ? 'يوم' : 'أيام'}`;
-    badgeText = `مضى ${passed} ${passed === 1 ? 'يوم' : 'أيام'}`;
-  }
-
-  if (topCountdownEl) {
-    topCountdownEl.textContent = badgeText;
-  }
+  renderExamCountdown(cleanDate);
   if (examCaption) {
-    examCaption.textContent = `تاريخ الاختبار: ${cleanDate || 'غير محدد'}`;
+    examCaption.textContent = cleanDate
+      ? `موعد الاختبار: ${cleanDate} · 9:00 صباحًا بتوقيت السعودية`
+      : 'تاريخ الاختبار: غير محدد';
   }
   if (sidebarDate) {
     sidebarDate.textContent = cleanDate || 'غير محدد';
@@ -5711,7 +5719,7 @@ function toggleLessonComplete(lessonId) {
   };
 
   let activeHassaniGroup = 'full';
-  let activeFullSectionTab = 'reading';
+  let activeFullSectionTab = 'grammar';
   let activeFrequentSubTab = 'grammar';
   let expandedHassaniModelId = null;
   let hassaniSearchQuery = '';
@@ -8311,6 +8319,7 @@ function resolvePlatformAssetUrl(assetPath) {
    ربط النماذج والأحداث عند تحميل الصفحة
 ===================================================================== */
 document.addEventListener('DOMContentLoaded', () => {
+  setInterval(() => renderExamCountdown(state.profile?.examDate || ''), 1000);
   document.getElementById('directChangeAvatarBtn')?.addEventListener('click', triggerAvatarFilePicker);
   document.getElementById('directDeleteAvatarBtn')?.addEventListener('click', removeUserAvatar);
   document.getElementById('directAvatarFileInput')?.addEventListener('change', handleAvatarUpload);
