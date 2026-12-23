@@ -1071,7 +1071,7 @@ function getDefaultState() {
     videoPositions: {},
     mockLastQuestionIds: {},
     mockExamResults: [],
-    profile: { name: '', examDate: defaultExam, plan: 'month', avatar: '' },
+    profile: { name: '', examDate: defaultExam, examTime: '09:00', plan: 'month', avatar: '' },
     appearance: { mode: 'dark', accent: DEFAULT_ACCENT_COLOR },
     customPlan: {
       active: false,
@@ -1158,7 +1158,7 @@ function generateVerificationCode() {
    تحديث تاريخ الاختبار والمؤقت والخطط والواجهة بشكل فوري وموحد
 ===================================================================== */
 function syncAllExamDateInputs(dateStr) {
-  ['examDateInput', 'profileExamDateInput', 'settingsDateInput'].forEach(id => {
+  ['examDateInput', 'profileExamDateInput'].forEach(id => {
     const el = document.getElementById(id);
     if (el && document.activeElement !== el && dateStr) {
       el.value = dateStr;
@@ -1166,11 +1166,15 @@ function syncAllExamDateInputs(dateStr) {
   });
 }
 
-function renderExamCountdown(dateStr) {
-  const target = Date.parse(`${dateStr}T09:00:00+03:00`);
+function normalizeExamTime(time) {
+  return /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time) ? time : '09:00';
+}
+
+function renderExamCountdown(dateStr, time = state.profile?.examTime) {
+  const target = Date.parse(`${dateStr}T${normalizeExamTime(time)}:00+03:00`);
   const remainingMs = target - Date.now();
-  let numberText = '—';
-  let label = 'حدد تاريخ الاختبار';
+  let values = null;
+  let label = 'حدد تاريخ الاختبار من الصفحة الشخصية';
   let badgeText = 'حدد موعد الاختبار';
 
   if (Number.isFinite(target)) {
@@ -1182,23 +1186,40 @@ function renderExamCountdown(dateStr) {
       const seconds = totalSeconds % 60;
       const clock = [hours, minutes, seconds].map(value => String(value).padStart(2, '0')).join(':');
 
-      numberText = String(days);
-      label = `يوم · ${hours} ساعة · ${minutes} دقيقة · ${seconds} ثانية`;
+      values = [days, ...clock.split(':')];
       badgeText = `باقي ${days} يوم · \u2066${clock}\u2069`;
     } else {
       const daysPassed = Math.max(0, -calcDaysRemaining(dateStr));
-      numberText = daysPassed ? String(daysPassed) : 'اليوم';
       label = daysPassed ? 'يوم مضى على موعد الاختبار' : 'حان موعد الاختبار';
       badgeText = daysPassed ? `مضى ${daysPassed} يوم` : label;
     }
   }
 
-  const numEl = document.getElementById('daysRemainingNum');
-  const lblEl = document.getElementById('daysRemainingLabel');
+  const countdown = document.getElementById('examCountdownUnits');
+  const status = document.getElementById('daysRemainingLabel');
+  if (countdown) {
+    countdown.hidden = !values;
+    if (values) {
+      const animate = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      countdown.querySelectorAll('[data-countdown-value]').forEach((element, index) => {
+        const value = String(values[index]);
+        if (element.textContent === value) return;
+        element.textContent = value;
+        if (animate) {
+          element.animate?.(
+            [{ opacity: 0.55, transform: 'translateY(4px)' }, { opacity: 1, transform: 'translateY(0)' }],
+            { duration: 220, easing: 'ease-out' }
+          );
+        }
+      });
+    }
+  }
+  if (status) {
+    status.hidden = Boolean(values);
+    if (!values) status.textContent = label;
+  }
   const mobBadge = document.getElementById('mobileDaysBadge');
   const topCountdownEl = document.getElementById('topbarExamCountdown') || document.getElementById('examCountdownBadge');
-  if (numEl) numEl.textContent = numberText;
-  if (lblEl) lblEl.textContent = label;
   if (mobBadge) mobBadge.textContent = badgeText;
   if (topCountdownEl) topCountdownEl.textContent = badgeText;
 }
@@ -1206,18 +1227,7 @@ function renderExamCountdown(dateStr) {
 function refreshExamCountdownAndWidgets(dateStr) {
   const cleanDate = dateStr || state.profile?.examDate || '';
   const days = calcDaysRemaining(cleanDate);
-  const examCaption = document.getElementById('examDateCaption');
-  const sidebarDate = document.getElementById('sidebarExamDate');
-
   renderExamCountdown(cleanDate);
-  if (examCaption) {
-    examCaption.textContent = cleanDate
-      ? `موعد الاختبار: ${cleanDate} · 9:00 صباحًا بتوقيت السعودية`
-      : 'تاريخ الاختبار: غير محدد';
-  }
-  if (sidebarDate) {
-    sidebarDate.textContent = cleanDate || 'غير محدد';
-  }
 
   document.querySelectorAll('[data-exam-date-display]').forEach(el => {
     el.textContent = cleanDate || 'غير محدد';
@@ -1233,7 +1243,8 @@ function applyExamDateChange(newDateStr, options = {}) {
 
   state.profile = {
     ...(state.profile || {}),
-    examDate: cleanDate
+    examDate: cleanDate,
+    examTime: normalizeExamTime(options.examTime ?? state.profile?.examTime)
   };
 
   if (options.planKey && options.planKey !== state.profile.plan) {
@@ -5166,11 +5177,17 @@ function saveLessonVideoPosition() {
   saveState();
 }
 
+function hideVideoPreparation(video) {
+  clearTimeout(video?.loadingTimeout);
+  video?.loadingPanel?.remove();
+}
+
 function closeLessonVideo() {
   const video = activeLessonVideo;
   if (!video) return;
   saveLessonVideoPosition();
   activeLessonVideo = null;
+  hideVideoPreparation(video);
   clearInterval(video.timer);
   video.player?.destroy();
   video.frame.remove();
@@ -5195,8 +5212,11 @@ function onYouTubeIframeAPIReady() {
           target.seekTo(video.restoreAt, true);
         }
         saveLessonVideoPosition();
+        if (!video.restoreAt && (data === YT.PlayerState.PLAYING || data === YT.PlayerState.PAUSED)) hideVideoPreparation(video);
       },
+      onAutoplayBlocked() { hideVideoPreparation(video); },
       onError() {
+        hideVideoPreparation(video);
         if (video === activeLessonVideo && video.note) video.note.textContent = 'تعذّر تشغيل الفيديو هنا. يمكنك فتحه في يوتيوب.';
       }
     }
@@ -5229,6 +5249,17 @@ function openExpandedLessonVideo() {
   template.after(frame);
   activeLessonVideo = { frame, key, videoId, guestKey, restoreAt, owner: state, userId: currentUser?.id,
     link: card.querySelector('[data-video-link]'), note: card.querySelector('[data-video-position]') };
+  if (restoreAt) {
+    const video = activeLessonVideo;
+    const panel = document.createElement('div');
+    panel.setAttribute('role', 'status');
+    panel.textContent = 'جار تحضير تقدمك...';
+    panel.style.cssText = 'position:absolute;inset:0;display:grid;place-items:center;background:var(--card-bg, #202237);color:var(--text-primary, white);font-weight:600';
+    template.parentElement.style.position = 'relative';
+    frame.after(panel);
+    video.loadingPanel = panel;
+    video.loadingTimeout = setTimeout(() => hideVideoPreparation(video), 12000);
+  }
   if (activeLessonVideo.link) activeLessonVideo.link.onclick = saveLessonVideoPosition;
   showLessonVideoPosition(activeLessonVideo, restoreAt);
   if (window.YT?.Player) onYouTubeIframeAPIReady();
@@ -5236,6 +5267,7 @@ function openExpandedLessonVideo() {
     youtubeApiScript = document.createElement('script');
     youtubeApiScript.src = 'https://www.youtube.com/iframe_api';
     youtubeApiScript.onerror = () => {
+      hideVideoPreparation(activeLessonVideo);
       youtubeApiScript.remove();
       youtubeApiScript = null;
       if (activeLessonVideo?.note) activeLessonVideo.note.textContent = 'تعذّر الاتصال بمشغّل يوتيوب لحفظ الموضع. أعد فتح الدرس للمحاولة.';
@@ -8062,6 +8094,7 @@ function removeUserAvatar() {
 function renderProfileSection() {
   const nameInp = document.getElementById('profileNameInput');
   const dateInp = document.getElementById('profileExamDateInput');
+  const timeInp = document.getElementById('profileExamTimeInput');
 
   const displayName = String(state.profile.name || '').trim();
   const profileNameHeading = document.getElementById('profileDisplayName');
@@ -8071,6 +8104,7 @@ function renderProfileSection() {
 
   if (nameInp) nameInp.value = state.profile.name || '';
   if (dateInp) dateInp.value = state.profile.examDate || '';
+  if (timeInp) timeInp.value = normalizeExamTime(state.profile.examTime);
 
   const allLessons = getCoreCurriculumLessons();
   const sLessons = document.getElementById('statLessonsDone');
@@ -8168,11 +8202,6 @@ function renderSettingsUI() {
   const settingsName = document.getElementById('settingsNameInput');
   if (settingsName && document.activeElement !== settingsName) {
     settingsName.value = state.profile.name || '';
-  }
-
-  const settingsDate = document.getElementById('settingsDateInput');
-  if (settingsDate && document.activeElement !== settingsDate) {
-    settingsDate.value = state.profile.examDate || '';
   }
 
   updateCloudSyncStatus(currentUser ? (cloudError?'error':hasPendingCloudWrite?'pending':'saved') : 'local');
@@ -8374,8 +8403,10 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     const dateVal = (document.getElementById('profileExamDateInput')?.value || '').trim();
 
+    const timeVal = document.getElementById('profileExamTimeInput')?.value;
     applyExamDateChange(dateVal, {
       name: nameVal,
+      examTime: timeVal,
       rerenderAll: true
     });
     showToast('تم حفظ بياناتك الشخصية.');
@@ -8389,26 +8420,9 @@ document.addEventListener('DOMContentLoaded', () => {
       document.getElementById('settingsNameInput').focus();
       return;
     }
-    const dateVal = (document.getElementById('settingsDateInput')?.value || '').trim();
-    if (!dateVal) {
-      showToast('حدد موعد الاختبار أولاً.');
-      document.getElementById('settingsDateInput')?.focus();
-      return;
-    }
-    applyExamDateChange(dateVal, { name: nameVal, rerenderAll: true });
+    applyExamDateChange(state.profile.examDate, { name: nameVal, rerenderAll: true });
     showToast('تم حفظ بياناتك الشخصية.');
   });
-
-  // تحديث تاريخ الاختبار من الإعدادات فوراً
-  const settingsDateEl = document.getElementById('settingsDateInput');
-  if (settingsDateEl) {
-    settingsDateEl.addEventListener('change', (e) => {
-      const val = e.target.value;
-      if (val && applyExamDateChange(val)) {
-        showToast('تم تحديث موعد الاختبار.');
-      }
-    });
-  }
 
   // منتقي الألوان في الإعدادات
   const accentPicker = document.getElementById('accentColorPicker');
@@ -8486,10 +8500,7 @@ function applyCustomDaysPlan() {
 
   // تحديث الحقول الموجودة في التطبيق وحفظها
   const profileDate = document.getElementById('profileExamDateInput');
-  const settingsDate = document.getElementById('settingsDateInput');
-
   if (profileDate) profileDate.value = newExamDate;
-  if (settingsDate) settingsDate.value = newExamDate;
 
   if (typeof state !== 'undefined' && state.profile) {
     state.profile.examDate = newExamDate;

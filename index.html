@@ -76,7 +76,6 @@
       padding: 1.4rem 1.6rem;
     }
 
-    #mainApp main #daysRemainingNum,
     #mainApp main #overallProgressText,
     #mainApp main #profileCompletedLessonsCount,
     #mainApp main #profileCompletedQuizzesCount,
@@ -84,6 +83,8 @@
       font-size: clamp(1.9rem, 2.7vw, 2.4rem);
       line-height: 1.15;
     }
+    #examCountdownUnits:not([hidden]) { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    #examCountdownUnits [data-countdown-value] { font-variant-numeric: tabular-nums; }
     .listening-training-reveal { animation: listeningReveal .28s ease-out both; }
     .listening-training-category summary { list-style: none; }
     .listening-training-category summary::-webkit-details-marker { display: none; }
@@ -529,12 +530,6 @@
           </button></nav>
       </div>
 
-      <div class="p-4 border-t" style="border-color: var(--border-color);">
-        <div class="subtle-box rounded-xl p-3">
-          <div class="text-xs" style="color: var(--text-muted);">موعد الاختبار</div>
-          <div id="sidebarExamDate" class="text-sm font-semibold mt-0.5">2027-01-14</div>
-        </div>
-      </div>
     </aside>
 
     <main class="min-w-0 p-4 sm:p-6 lg:p-8 max-w-6xl mx-auto w-full">
@@ -573,11 +568,25 @@
         <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div class="surface-card rounded-2xl p-5">
             <div class="text-xs sm:text-sm font-medium" style="color: var(--text-muted);">المتبقي على الاختبار</div>
-            <div class="flex items-baseline gap-2 mt-2">
-              <span id="daysRemainingNum" class="text-3xl font-bold" style="color: var(--accent-text);">—</span>
-              <span id="daysRemainingLabel" class="text-sm sm:text-base" style="color: var(--text-secondary);">حدد تاريخ الاختبار</span>
+            <div id="examCountdownUnits" class="gap-1 mt-3" hidden>
+              <div class="min-w-0 text-center">
+                <span data-countdown-value class="block text-xl sm:text-2xl font-bold" style="color: var(--accent-text);">00</span>
+                <span class="text-xs" style="color: var(--text-secondary);">يوم</span>
+              </div>
+              <div class="min-w-0 text-center">
+                <span data-countdown-value class="block text-xl sm:text-2xl font-bold" style="color: var(--accent-text);">00</span>
+                <span class="text-xs" style="color: var(--text-secondary);">ساعة</span>
+              </div>
+              <div class="min-w-0 text-center">
+                <span data-countdown-value class="block text-xl sm:text-2xl font-bold" style="color: var(--accent-text);">00</span>
+                <span class="text-xs" style="color: var(--text-secondary);">دقيقة</span>
+              </div>
+              <div class="min-w-0 text-center">
+                <span data-countdown-value class="block text-xl sm:text-2xl font-bold" style="color: var(--accent-text);">00</span>
+                <span class="text-xs" style="color: var(--text-secondary);">ثانية</span>
+              </div>
             </div>
-            <div id="examDateCaption" class="text-xs sm:text-sm mt-2" style="color: var(--text-muted);">تاريخ الاختبار: غير محدد</div>
+            <div id="daysRemainingLabel" class="mt-2 text-sm" style="color: var(--text-secondary);">حدد تاريخ الاختبار من الصفحة الشخصية</div>
           </div>
 
           <div class="surface-card rounded-2xl p-5 md:col-span-2">
@@ -2121,8 +2130,13 @@
             </div>
 
             <div class="min-w-0">
-              <label for="profileExamDateInput" class="block text-xs sm:text-sm mb-1" style="color: var(--text-muted);">موعد الاختبار</label>
+              <label for="profileExamDateInput" class="block text-xs sm:text-sm mb-1" style="color: var(--text-muted);">تاريخ الاختبار</label>
               <input id="profileExamDateInput" type="date" required="" class="w-full min-w-0 max-w-full rounded-xl px-3.5 py-2.5 text-sm outline-none subtle-box">
+            </div>
+
+            <div class="min-w-0">
+              <label for="profileExamTimeInput" class="block text-xs sm:text-sm mb-1" style="color: var(--text-muted);">وقت الاختبار بتوقيت السعودية</label>
+              <input id="profileExamTimeInput" type="time" value="09:00" required class="w-full min-w-0 max-w-full rounded-xl px-3.5 py-2.5 text-sm outline-none subtle-box">
             </div>
 
             <div class="sm:col-span-2 pt-1">
@@ -2184,7 +2198,6 @@
             <form id="settingsProfileForm" class="pt-4 border-t space-y-3.5" style="border-color: var(--border-color);">
               <div class="text-xs sm:text-sm font-bold" style="color: var(--text-secondary);">البيانات الشخصية</div>
               <div class="min-w-0"><label for="settingsNameInput" class="block text-xs sm:text-sm mb-1" style="color: var(--text-muted);">الاسم</label><input id="settingsNameInput" type="text" placeholder="الاسم اختياري" class="w-full min-w-0 max-w-full rounded-xl px-3.5 py-2.5 text-sm outline-none subtle-box" /></div>
-              <div class="min-w-0"><label for="settingsDateInput" class="block text-xs sm:text-sm mb-1" style="color: var(--text-muted);">موعد الاختبار</label><input id="settingsDateInput" type="date" required class="w-full min-w-0 max-w-full rounded-xl px-3.5 py-2.5 text-sm outline-none subtle-box" /></div>
               <button type="submit" class="accent-btn w-full py-3 px-4 rounded-xl text-sm font-semibold cursor-pointer">حفظ البيانات</button>
             </form>
           </div>
@@ -3113,7 +3126,7 @@
   <script defer src="js/grammar-training.js?v=grammarModels1"></script>
   <script defer src="js/reading-training.js?v=cloud20"></script>
   <script defer src="js/mock-results.js?v=grammarExplain2"></script>
-  <script defer src="js/app.js?v=timerListeningReview-examCountdown"></script>
+  <script defer src="js/app.js?v=timerListeningReview-examCountdown-profileExamTime"></script>
   <script defer src="js/welcome-studio.js?v=welcome-final"></script>
 
 <input type="file" id="directAvatarFileInput" accept="image/*" style="display: none;"><div id="unsolvedQuizConfirmModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75">
