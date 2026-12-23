@@ -1,0 +1,150 @@
+/* The app continues to own appearance preferences and answer-state colors. */
+html.dark:not([data-identity]) {
+  --bg-solid:color-mix(in srgb,var(--accent) 10%,#0c0d16)!important;
+  --bg-app:var(--bg-solid)!important;
+  --sidebar-bg:color-mix(in srgb,var(--accent) 14%,#11121d)!important;
+  --card-bg:color-mix(in srgb,var(--accent) 15%,#171823)!important;
+  --subtle-bg:color-mix(in srgb,var(--accent) 19%,#1c1d2c)!important;
+  --bg-surface:var(--card-bg)!important;
+  --bg-subtle:var(--subtle-bg)!important;
+  --ui-border:color-mix(in srgb,var(--accent) 30%,#373847)!important;
+  --border-color:var(--ui-border)!important;
+  --text-primary:#f5f5fd!important;
+  --text-secondary:#c8cadb!important;
+  --text-muted:#a8abbe!important;
+  --accent-text:color-mix(in srgb,var(--accent) 32%,#e5e7ff)!important;
+  --page-glow:none!important;
+}
+.study-mark {display:block;flex:none;width:40px;height:40px;object-fit:contain}
+#onboardingScreen .study-mark {width:37px;height:37px}
+#mainApp main :is(h1,h2),#quizRunnerView :is(h1,h2){text-wrap:pretty}
+#mainApp #sidebar {border-inline-end:1px solid var(--ui-border)!important}
+#sidebar nav .nav-btn {min-height:44px;border-radius:8px;border:1px solid transparent}
+#sidebar nav .nav-item-active {
+  box-shadow:inset -3px 0 var(--accent-text)!important;
+  background:var(--accent-soft)!important;color:var(--accent-text)!important;
+}
+#mainApp main :is(section[id^="view-"] > .surface-card, .step-welcome),
+#quizRunnerView :is(.practice > .surface-card,[data-mock-runner-layout] > header) {border-radius:14px}
+#mainApp main .step-welcome,
+#quizRunnerView :is(.practice > header,[data-mock-runner-layout] > header),
+#onboardingScreen > .surface-card:not(:has(#welcomeStep:not(.hidden))) {
+  position:relative;isolation:isolate;
+}
+#mainApp main .step-welcome {
+  min-height:145px;padding:clamp(19px,2.6vw,36px);
+  background:linear-gradient(112deg,var(--subtle-bg),var(--card-bg) 64%)!important;
+  border:1px solid var(--ui-border);
+}
+#mainApp main .step-welcome::before,
+#quizRunnerView :is(.practice > header,[data-mock-runner-layout] > header)::before,
+#onboardingScreen > .surface-card:not(:has(#welcomeStep:not(.hidden)))::before {
+  content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;border-radius:inherit;
+  background:url("../assets/study-lines.svg") left center / 47% auto no-repeat;
+  opacity:.22;mask-image:linear-gradient(90deg,#000,transparent 65%);
+}
+#mainApp main #greetingTitle {font-size:clamp(1.65rem,3vw,2.65rem);line-height:1.35}
+#mainApp main :is(#overallProgressText,#daysRemainingNum){font-variant-numeric:tabular-nums;color:var(--accent-text)}
+#quizRunnerView #runnerQuizTitle {display:flex;align-items:center;gap:10px;line-height:1.4}
+#quizRunnerView #runnerQuizTitle::before {content:"";flex:none;width:32px;height:32px;background:var(--wave-ink,#acb1ff);mask:var(--wave-mask,url("../assets/step-mark.svg")) center/contain no-repeat}
+#quizRunnerView .practice-track {overflow:hidden;background:var(--subtle-bg)}
+#quizRunnerView :is(.practice-track>div,#runnerProgressBar),
+#mainApp #overallProgressBar {background:linear-gradient(90deg,var(--accent),var(--accent-text))!important}
+#quizRunnerView #runnerQuestionStage {line-height:1.75}
+#runnerQuestionStage .study-question-text {font-size:clamp(1.2rem,1.8vw,1.65rem);line-height:1.55}
+#mainApp section[id^="view-"] :is(input,select,textarea),
+#onboardingScreen :is(input:not([type="radio"]),select,textarea) {border-radius:8px}
+:is(#onboardingScreen,#mainApp,#quizRunnerView) :focus-visible {outline:2px solid var(--accent-text);outline-offset:3px}
+@media(prefers-reduced-motion:no-preference) {
+  #mainApp section[id^="view-"].soft-section-fade,
+  #onboardingScreen :is(#authGateStep,#profileSetupStep):not(.hidden),
+  #quizRunnerView:not(.hidden) > div,
+  :is(#quizRunnerModal,#quizReportModal):not(.hidden) > div {
+    animation:study-surface-in .31s cubic-bezier(.2,.78,.22,1) backwards;
+  }
+  #mainApp section[id^="view-"].soft-section-fade > :nth-child(2),
+  #mainApp section[id^="view-"].soft-section-fade > :nth-child(3),
+  #mainApp section[id^="view-"].soft-section-fade > :nth-child(4) {
+    animation:study-surface-in .36s cubic-bezier(.2,.78,.22,1) backwards;
+  }
+  #mainApp section[id^="view-"].soft-section-fade > :nth-child(3) {animation-delay:45ms}
+  #mainApp section[id^="view-"].soft-section-fade > :nth-child(4) {animation-delay:75ms}
+  #mainApp main .step-welcome::before {animation:study-trace-in .85s ease-out backwards}
+  #quizRunnerView #runnerQuestionStage.question-enter {animation:study-surface-in .26s ease-out}
+  :is(#runnerProgressBar,#overallProgressBar) {transition:width .4s cubic-bezier(.2,.8,.24,1)}
+  :is(#sidebar,#mainApp main,#quizRunnerView,#authGateStep,#profileSetupStep) button:not(:disabled) {
+    transition:background-color .18s,border-color .18s,color .18s,translate .18s;
+  }
+  @media(hover:hover) {
+    #sidebar .nav-btn:hover {translate:-2px 0}
+    :is(#quizRunnerView,#mainApp main,#authGateStep,#profileSetupStep) :is(.accent-btn,.quiz-option):not(:disabled):hover {translate:0 -1px}
+  }
+  @keyframes study-surface-in {from {opacity:.25;transform:translateY(7px)} to {opacity:1;transform:none}}
+  @keyframes study-trace-in {from {opacity:0;background-position:-18px center} to {opacity:.22;background-position:left center}}
+}
+@media(prefers-reduced-motion:reduce) {
+  :is(#mainApp,#quizRunnerView,#onboardingScreen,#quizRunnerModal,#quizReportModal) *,
+  :is(#mainApp,#quizRunnerView,#onboardingScreen) ::before {animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:0s!important;scroll-behavior:auto!important}
+}
+@media(max-width:640px) {
+  .study-mark {width:32px;height:32px}
+  #mainApp main .step-welcome {min-height:0;padding:18px}
+  #mainApp main .step-welcome::before {background-size:65% auto;opacity:.14}
+}
+
+/* Both strokes inherit the selected ink. */
+.wave-library {position:absolute;pointer-events:none;overflow:hidden}
+.study-mark,.setting-mark {
+  color:var(--wave-ink,#acafc0);
+}
+#onboardingScreen .study-mark {width:31px;height:31px}
+#onboardingScreen:has(#welcomeStep:not(.hidden)) .study-mark {color:var(--wave-bright,#acafc0)}
+.setting-mark {width:48px;height:48px;flex:none}
+.setting-mark .wave-trace {display:none}
+.wave-setting {display:flex;align-items:center;gap:12px}
+.wave-loader {width:88px;height:88px;color:var(--wave-bright,#acafc0)}
+.wave-loader > use:first-child {opacity:.22}
+#platformLoading:not([hidden]) {background:var(--bg-solid,#10101d);font-size:1rem;gap:.8rem}
+html[data-reference-palette].dark:not([data-identity]) {
+  --bg-solid:#10101d!important;--text-primary:#f3f3f5!important;--accent-text:#acafc0!important;
+}
+html[data-reference-palette] #onboardingScreen:has(#welcomeStep:not(.hidden)) {
+  --night:#10101d;--ink-light:#f3f3f5;--lilac:#acafc0;--study-muted:#bfc0d0;--rule:#303140;
+}
+html[data-reference-palette] #welcomeStep .welcome-actions .accent-btn {background:#333965!important;color:#f3f3f5!important}
+@media(prefers-reduced-motion:no-preference) {
+  .wave-loader .wave-trace {animation:s-wave-load 1.8s ease-in-out infinite}
+  .setting-mark,.study-mark {transition:color .22s ease-out}
+  @keyframes s-wave-load {0%{clip-path:inset(0 0 100%);opacity:1}72%,85%{clip-path:inset(0);opacity:1}100%{clip-path:inset(0);opacity:0}}
+}
+
+/* Welcome composition and study journey. */
+#welcomeStep .welcome-hero {
+  grid-template-columns:1.15fr 1fr;gap:clamp(24px,5vw,78px);min-height:490px;
+  padding:clamp(40px,7vw,100px) 0;border-bottom:1px solid var(--rule);
+}
+#welcomeStep .welcome-intro {width:100%;text-align:start}
+#welcomeStep #welcomeTitle {font-size:clamp(2.5rem,5.3vw,5rem);line-height:1.23}
+#welcomeStep .welcome-intro > p {margin:20px 0 24px;max-width:34rem}
+#welcomeStep .welcome-actions {justify-content:flex-start}
+#welcomeStep #studyWave {mask-image:linear-gradient(90deg,#000 8%,#000a 34%,transparent 66%);opacity:.52}
+.welcome-journey {width:100%;max-width:350px;justify-self:center}
+.welcome-journey ol {list-style:none;margin:0;padding:0 24px 0 0;border-inline-start:1px solid var(--lilac)}
+.welcome-journey li {position:relative;padding:12px 0 16px}
+.welcome-journey li::before {content:"";position:absolute;inset-inline-start:-29px;top:22px;width:9px;height:9px;border-radius:50%;background:var(--lilac)}
+.welcome-journey strong,.welcome-journey span {display:block}
+.welcome-journey strong {font-size:clamp(1.18rem,2vw,1.52rem)}
+.welcome-journey span {color:var(--study-muted);font-size:.95rem}
+#welcomeStep #welcomeTracks {padding-top:32px}
+@media(max-width:760px) {
+  #welcomeStep .welcome-hero {grid-template-columns:1fr;min-height:0;padding:34px 0 25px}
+  #welcomeStep #welcomeTitle {font-size:clamp(1.95rem,8vw,3.4rem)}
+  .welcome-journey {justify-self:start}
+  #welcomeStep #studyWave {mask-image:linear-gradient(0deg,#000,transparent 65%)}
+}
+@media(prefers-reduced-motion:no-preference) {
+  .welcome-journey li {animation:study-arrive .66s cubic-bezier(.16,.8,.22,1) backwards}
+  .welcome-journey li:nth-child(1) {animation-delay:.12s}
+  .welcome-journey li:nth-child(2) {animation-delay:.21s}
+  .welcome-journey li:nth-child(3) {animation-delay:.30s}
+}

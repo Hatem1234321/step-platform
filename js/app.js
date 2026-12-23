@@ -1661,6 +1661,29 @@ function applySectionFade() {
 
 function stabilizeSidebarSurface() {}
 
+let lastWavePalette = '';
+function applyWavePalette(accent, mode) {
+  const key = accent + mode;
+  if (key === lastWavePalette) return;
+  lastWavePalette = key;
+  const { h, s, l } = hexToHsl(accent);
+  const chroma = Math.min(92, s * 1.65);
+  const useReference = accent.toLowerCase() === DEFAULT_ACCENT_COLOR.toLowerCase();
+  document.documentElement.toggleAttribute('data-reference-palette', useReference);
+  const bright = useReference ? '#acafc0' : hslToHex(h, chroma, Math.min(85, 65 + l * .22));
+  const deep = useReference ? '#414766' : hslToHex(h, chroma, 37);
+  const ink = mode === 'dark' ? bright : deep;
+  const root = document.documentElement.style;
+  root.setProperty('--wave-ink', ink);
+  root.setProperty('--wave-bright', bright);
+  const shape = document.getElementById('step-wave-shape').outerHTML;
+  const svgStart = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96"';
+  const icon = svgStart+' color="'+deep+'"><style>@media(prefers-color-scheme:dark){svg{color:'+bright+'}}</style>'+shape+'</svg>';
+  document.querySelector('link[rel="icon"]').href = 'data:image/svg+xml,' + encodeURIComponent(icon);
+  const symbol = svgStart+' color="'+ink+'">'+shape+'</svg>';
+  root.setProperty('--study-symbol', 'url("data:image/svg+xml,'+encodeURIComponent(symbol)+'")');
+}
+
 function applyAppearance() {
   const mode = state.appearance.mode === 'light' ? 'light' : 'dark';
   const root = document.documentElement.style;
@@ -1668,6 +1691,7 @@ function applyAppearance() {
 
   const p = getPalette();
 
+  applyWavePalette(state.appearance.accent || DEFAULT_ACCENT_COLOR, mode);
   root.setProperty('--accent', p.accent);
   root.setProperty('--accent-hover', p.accentHover);
   root.setProperty('--accent-text', p.text);
@@ -2488,6 +2512,7 @@ function repairSidebarOnce() {
         }
       }
 
+      btn.classList.toggle('nav-item-active', item.key === activeNav);
       btn.classList.remove('flex-wrap', 'w-max', 'w-fit', 'inline-flex');
       btn.classList.add('w-full', 'min-w-0', 'max-w-full', 'overflow-hidden', 'shrink-0');
       btn.style.width = '100%';
@@ -7122,6 +7147,15 @@ function getMockSectionRange(sectionKey) {
   return indices.length ? { start: indices[0], end: indices.at(-1) } : null;
 }
 
+function animateStudyQuestion(stage, questionId) {
+  if (stage.dataset.studyQuestion === String(questionId)) return;
+  stage.dataset.studyQuestion = String(questionId);
+  stage.classList.remove('question-enter');
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  void stage.offsetWidth;
+  stage.classList.add('question-enter');
+}
+
 function renderMockExamQuestion() {
   const quizView = document.getElementById('quizRunnerView');
   if (!quizView || !runnerSession) return;
@@ -7169,6 +7203,7 @@ function renderMockExamQuestion() {
   renderMockExamClock();
   const stage = document.getElementById('runnerQuestionStage');
   const chosen = runnerSession.answers[q.id];
+  animateStudyQuestion(stage, q.id);
   const audioKey = String(q.passageId || q.pieceName || q.audio || q.id);
   runnerSession.playedAudioKeys = runnerSession.playedAudioKeys || [];
   const shouldPlayAudio = Boolean(q.audio) && !runnerSession.playedAudioKeys.includes(audioKey);
@@ -7386,6 +7421,7 @@ function renderRunnerQuestion() {
   if (!stage) return;
 
   const pieceTitle = document.getElementById('runnerPieceTitle');
+  animateStudyQuestion(stage, q.id);
   if (pieceTitle) {
     pieceTitle.dataset.passageId=q.passageId||'';
     pieceTitle.textContent = pieceName ? (q.section === 'listening' ? 'المقطع: ' : 'القطعة: ') + pieceName : '';
@@ -7399,7 +7435,7 @@ function renderRunnerQuestion() {
       ${renderPassageScan(q)}
       ${q.passageIntro ? `<div class="subtle-box rounded-xl p-3 text-sm leading-7 whitespace-pre-line" dir="auto">${escapeHtml(q.passageIntro)}</div>` : ''}
       ${q.passage ? `<div class="subtle-box rounded-xl p-4 text-sm leading-7 font-en whitespace-pre-line" dir="auto">${escapeHtml(q.passage)}</div>` : ''}
-      <div class="${/^[ء-ي]/.test(q.prompt) ? 'text-right' : 'font-en'} text-base sm:text-lg font-bold leading-relaxed whitespace-pre-line" dir="auto">${renderPromptWithLines(q)}</div>
+      <div class="study-question-text ${/^[ء-ي]/.test(q.prompt) ? 'text-right' : 'font-en'} font-bold whitespace-pre-line" dir="auto">${renderPromptWithLines(q)}</div>
       ${q.image ? `
         <figure class="quiz-reference-figure">
           <img data-quiz-image="${escapeHtml(q.image)}" alt="${escapeHtml(q.imageAlt || 'شكل توضيحي مرتبط بالسؤال')}" loading="eager" decoding="async">
