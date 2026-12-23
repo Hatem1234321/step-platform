@@ -2968,14 +2968,26 @@ function ensureQuizReportModal() {
   document.body.appendChild(modal);
 }
 
+function formatElapsedClock(totalSeconds) {
+  const safe = Math.max(0, Math.floor(Number(totalSeconds) || 0));
+  const hours = Math.floor(safe / 3600);
+  const mins = Math.floor(safe / 60) % 60;
+  const parts = hours ? [hours, mins, safe % 60] : [mins, safe % 60];
+  return parts.map(part => String(part).padStart(2, '0')).join(':');
+}
+
 function formatDurationArabic(totalSeconds) {
-  const safe = Math.max(0, Number(totalSeconds) || 0);
-  const mins = Math.floor(safe / 60);
+  const safe = Math.max(0, Math.floor(Number(totalSeconds) || 0));
+  const hours = Math.floor(safe / 3600);
+  const mins = Math.floor(safe / 60) % 60;
   const secs = safe % 60;
-  const clock = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+  const clock = formatElapsedClock(safe);
 
   let readable = '';
-  if (mins > 0 && secs > 0) {
+  if (hours > 0) {
+    const hourText = hours === 1 ? 'ساعة واحدة' : hours === 2 ? 'ساعتان' : `${hours} ${hours <= 10 ? 'ساعات' : 'ساعة'}`;
+    readable = safe % 3600 ? `${hourText} و${formatDurationArabic(safe % 3600).readable}` : hourText;
+  } else if (mins > 0 && secs > 0) {
     readable = `${mins} ${mins === 1 ? 'دقيقة' : 'دقائق'} و${secs} ${secs === 1 ? 'ثانية' : 'ثوانٍ'}`;
   } else if (mins > 0) {
     readable = `${mins} ${mins === 1 ? 'دقيقة' : 'دقائق'}`;
@@ -6550,13 +6562,19 @@ function startMockExam(totalCount = 100, { newAttempt = false } = {}) {
 
   if (resumed) {
     const currentSection = questions[Math.min(saved.currentIndex || 0, questions.length - 1)]?.examSection;
+    const listeningIds = new Set(questions.filter(q => q.examSection === 'listening').map(q => q.id));
+    const resumeSession = {
+      ...resumed.saved,
+      flaggedIds: (resumed.saved.flaggedIds || []).filter(id => !listeningIds.has(id)),
+      ...(currentSection === 'listening' ? { mockReviewQueue: null, mockReviewCursor: 0 } : {})
+    };
     const previousSections = currentSection === 'grammar' ? ['listening', 'reading'] : currentSection === 'reading' ? ['listening'] : [];
     const earlierSeconds = previousSections.reduce((sum, section) => sum + (total === 50
       ? { listening: 900, reading: 1800 }[section] : { listening: 1800, reading: 3600 }[section]), 0);
     const sectionElapsed = savedQuestions.some(q => Number(q.examPart) > 1)
       ? Math.max(0, (Number(saved.elapsedSeconds) || 0) - earlierSeconds)
       : Number(saved.partElapsedSeconds) || 0;
-    startRunner({ ...config, resumeSession: { ...resumed.saved, partElapsedSeconds: Math.min(sectionElapsed, getMockPartDurationSeconds(questions[saved.currentIndex || 0])) } });
+    startRunner({ ...config, resumeSession: { ...resumeSession, partElapsedSeconds: Math.min(sectionElapsed, getMockPartDurationSeconds(questions[saved.currentIndex || 0])) } });
   } else {
     if (saved) clearRunnerProgress(progressKey);
     startRunner(config);
@@ -6609,7 +6627,7 @@ function beginMockExamWithInstructions(totalCount = 100) {
   overlay.innerHTML = `<section role="dialog" aria-modal="true" dir="rtl" class="surface-card w-full max-w-xl rounded-3xl p-5 sm:p-7 space-y-5 shadow-2xl border" style="border-color:var(--border-color)">
     <span class="accent-badge rounded-full px-3 py-1 text-xs font-bold">تعليمات الاختبار</span>
     <h2 class="text-xl font-extrabold">${total === 50 ? 'المحاكي الصغير' : 'الاختبار المحاكي'}</h2>
-    <p class="text-sm leading-7" style="color:var(--text-secondary)">يتقدم الاختبار بالترتيب: Listening ثم Reading ثم Grammar. تتغير الأسئلة في كل محاولة جديدة. أجب أو تخطّ السؤال، ويمكنك تعليمه للمراجعة. احفظ تقدمك عند الخروج لتستكمل لاحقاً.</p>
+    <p class="text-sm leading-7" style="color:var(--text-secondary)">يتقدم الاختبار بالترتيب: Listening ثم Reading ثم Grammar. تتغير الأسئلة في كل محاولة جديدة. يمكنك تعليم الأسئلة ومراجعتها في قسمي القراءة والقواعد. احفظ تقدمك عند الخروج لتستكمل لاحقاً.</p>
     <div class="subtle-box rounded-xl p-4 text-sm leading-7">${total === 50 ? '50 سؤالاً: 10 Listening، و20 Reading، و20 Grammar.' : '100 سؤال: 20 Listening، و40 Reading، و40 Grammar. زمن الأجزاء 130 دقيقة.'}</div>
     <div class="flex flex-wrap gap-2"><button type="button" data-mock-instructions-start class="accent-btn rounded-xl px-5 py-3 text-sm font-bold">بدء الاختبار</button><button type="button" data-mock-instructions-close class="subtle-box rounded-xl px-5 py-3 text-sm font-semibold">رجوع</button></div>
   </section>`;
@@ -6636,7 +6654,7 @@ function showMockListeningInstructions() {
   overlay.innerHTML = `<section role="dialog" aria-modal="true" dir="rtl" class="surface-card w-full max-w-xl rounded-3xl p-5 sm:p-7 space-y-4 shadow-2xl border" style="border-color:var(--border-color)">
     <span class="rounded-full px-3 py-1 text-xs font-bold bg-amber-400/15 text-amber-200">تعليمات قسم الاستماع</span>
     <h2 class="text-xl font-extrabold">${isSmall ? '10' : '20'} سؤالاً · ${isSmall ? '15' : '30'} دقيقة</h2>
-    <p class="text-sm leading-7" style="color:var(--text-secondary)">تأكد من إجابتك قبل الانتقال. بعد مغادرة قسم الاستماع لن تعود إليه إلا في نافذة المراجعة التي تظهر قبل الانتقال لقسم القراءة. ملفات المصدر الحالية لا تتضمن صوتاً، لذلك ستظهر الأسئلة وخياراتها النصية.</p>
+    <p class="text-sm leading-7" style="color:var(--text-secondary)">تأكد من إجابتك قبل الانتقال. لا تتاح مراجعة الأسئلة أو تعليمها في قسم الاستماع. ملفات المصدر الحالية لا تتضمن صوتاً، لذلك ستظهر الأسئلة وخياراتها النصية.</p>
     <button type="button" data-start-listening-section class="accent-btn rounded-xl px-5 py-3 text-sm font-bold">بدء قسم الاستماع</button>
   </section>`;
   document.body.appendChild(overlay);
@@ -6771,9 +6789,7 @@ function stopRunnerTimer() {
 function updateRunnerElapsedUi() {
   const timerEl = document.getElementById('runnerElapsedTimer');
   if (!timerEl) return;
-  const mins = Math.floor(runnerElapsedSeconds / 60);
-  const secs = runnerElapsedSeconds % 60;
-  timerEl.textContent = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+  timerEl.textContent = formatElapsedClock(runnerElapsedSeconds);
 }
 
 function startRunnerTimer(initialSeconds = 0) {
@@ -6806,18 +6822,11 @@ function getMockPartDurationSeconds(question) {
   return ({ listening: 1800, reading: 3600, grammar: 2400 }[key] || 1800);
 }
 
-function formatMockClock(seconds) {
-  const safe = Math.max(0, Number(seconds) || 0);
-  const mins = Math.floor(safe / 60);
-  const secs = safe % 60;
-  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
-}
-
 function renderMockExamClock() {
   if (!runnerSession || runnerSession.mode !== 'mock_quiz') return;
   const el = document.getElementById('runnerElapsedTimer');
   const q = runnerSession.questions[runnerSession.mockReviewQueue?.length ? runnerSession.mockReviewQueue[runnerSession.mockReviewCursor || 0] : runnerSession.currentIndex];
-  if (el) el.textContent = formatMockClock(getMockPartDurationSeconds(q) - (runnerSession.partElapsedSeconds || 0));
+  if (el) el.textContent = formatElapsedClock(getMockPartDurationSeconds(q) - (runnerSession.partElapsedSeconds || 0));
 }
 
 // Keep intervening untitled additions in place without assigning a guessed passage.
@@ -7327,6 +7336,7 @@ function renderMockExamQuestion() {
   if (next) next.textContent = idx === questions.length - 1 ? 'إنهاء الاختبار' : 'حفظ والتالي';
   const flagBtn = document.getElementById('mockFlagBtn');
   if (flagBtn) {
+    flagBtn.hidden = q.examSection === 'listening';
     flagBtn.textContent = flags.has(q.id) ? '⚑ إزالة علامة المراجعة' : '⚑ تعليم السؤال للمراجعة';
     flagBtn.classList.toggle('bg-amber-300/20', flags.has(q.id));
     flagBtn.classList.toggle('border-amber-300/60', flags.has(q.id));
@@ -7370,7 +7380,9 @@ function jumpMockQuestion(index) {
 function toggleMockQuestionFlag() {
   if (!runnerSession || runnerSession.mode !== 'mock_quiz') return;
   const displayIndex = runnerSession.mockReviewQueue?.length ? runnerSession.mockReviewQueue[runnerSession.mockReviewCursor || 0] : runnerSession.currentIndex;
-  const id = runnerSession.questions[displayIndex].id;
+  const question = runnerSession.questions[displayIndex];
+  if (!question || question.examSection === 'listening') return;
+  const id = question.id;
   const flags = new Set(runnerSession.flaggedIds || []);
   flags.has(id) ? flags.delete(id) : flags.add(id);
   runnerSession.flaggedIds = [...flags];
@@ -7383,6 +7395,7 @@ function showMockSectionCompletionDialog() {
   if (!runnerSession || runnerSession.mode !== 'mock_quiz') return;
   stopRunnerTimer();
   const q = runnerSession.questions[runnerSession.currentIndex];
+  const canReview = q.examSection !== 'listening';
   const range = getMockSectionRange(q.examSection);
   const sectionQuestions = runnerSession.questions.map((item, index) => ({ item, index })).filter(row => row.item.examSection === q.examSection);
   const unanswered = sectionQuestions.filter(row => runnerSession.answers[row.item.id] === undefined);
@@ -7396,12 +7409,12 @@ function showMockSectionCompletionDialog() {
   overlay.style.cssText = 'background:rgba(3,7,18,.78);backdrop-filter:blur(7px)';
   overlay.innerHTML = `<section role="dialog" aria-modal="true" dir="rtl" class="surface-card w-full max-w-xl rounded-3xl p-5 sm:p-7 space-y-4 shadow-2xl border" style="border-color:var(--border-color)">
     <span class="accent-badge rounded-full px-3 py-1 text-xs font-bold">اكتمل قسم ${sectionNames[q.examSection]}</span>
-    <h2 class="text-xl font-extrabold">راجع إجاباتك قبل الانتقال</h2>
-    <p class="text-sm leading-7" style="color:var(--text-secondary)">بعد الانتقال إلى ${hasNext ? 'القسم التالي' : 'إنهاء الاختبار'} لن تتمكن من العودة إلى قسم ${sectionNames[q.examSection]}.</p>
+    ${canReview ? `<h2 class="text-xl font-extrabold">راجع إجاباتك قبل الانتقال</h2>
+    <p class="text-sm leading-7" style="color:var(--text-secondary)">بعد الانتقال إلى ${hasNext ? 'القسم التالي' : 'إنهاء الاختبار'} لن تتمكن من العودة إلى قسم ${sectionNames[q.examSection]}.</p>` : ''}
     <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-      <button type="button" data-mock-review="unanswered" class="subtle-box rounded-xl p-3 text-sm font-bold" ${unanswered.length ? '' : 'disabled'}>مراجعة الأسئلة غير المحلولة (${unanswered.length})</button>
+      ${canReview ? `<button type="button" data-mock-review="unanswered" class="subtle-box rounded-xl p-3 text-sm font-bold" ${unanswered.length ? '' : 'disabled'}>مراجعة الأسئلة غير المحلولة (${unanswered.length})</button>
       <button type="button" data-mock-review="flagged" class="subtle-box rounded-xl p-3 text-sm font-bold" ${flagged.length ? '' : 'disabled'}>مراجعة الأسئلة المعلّمة (${flagged.length})</button>
-      <button type="button" data-mock-review="all" class="subtle-box rounded-xl p-3 text-sm font-bold">مراجعة جميع الأسئلة (${sectionQuestions.length})</button>
+      <button type="button" data-mock-review="all" class="subtle-box rounded-xl p-3 text-sm font-bold">مراجعة جميع الأسئلة (${sectionQuestions.length})</button>` : ''}
       <button type="button" data-mock-continue class="accent-btn rounded-xl p-3 text-sm font-bold">${hasNext ? 'الانتقال إلى القسم التالي' : 'إنهاء الاختبار'}</button>
     </div>
   </section>`;
@@ -7423,7 +7436,7 @@ function showMockSectionCompletionDialog() {
       return;
     }
     const kind = button.dataset.mockReview;
-    if (!kind) return;
+    if (!canReview || !kind) return;
     const queue = kind === 'all' ? sectionQuestions : kind === 'unanswered' ? unanswered : flagged;
     if (!queue.length) return;
     runnerSession.mockReviewQueue = queue.map(row => row.index);
