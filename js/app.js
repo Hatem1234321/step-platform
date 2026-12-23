@@ -147,6 +147,8 @@ if(!window.stepPreview){
   }
 }
 
+let checkingInitialSession = Boolean(sbClient);
+
 function getPlanDisplayName(planKey) {
   if (typeof PLAN_LABELS !== 'undefined' && PLAN_LABELS && PLAN_LABELS[planKey]) {
     return PLAN_LABELS[planKey];
@@ -438,6 +440,7 @@ async function applyCloudProgressToPlatform(user){
   if(!user?.id||user.id!==currentUser?.id)return false;
   const sequence=++accountLoadSequence;
   isSyncingFromCloud=true;
+  syncScreens({scrollTop:false});
   const result=await loadCloudProgress(user.id);
   if(sequence!==accountLoadSequence||currentUser?.id!==user.id)return false;
   isSyncingFromCloud=false;
@@ -511,7 +514,6 @@ function prepareAccountLoad(user) {
   forceAuthGateScreen = true;
   hasPendingCloudWrite = false;
   updateAuthUI(user);
-  syncScreens({ scrollTop: false });
 }
 async function signInWithGoogle() {
   if (!sbClient) {
@@ -1026,14 +1028,22 @@ async function initAuthAndCloudSync() {
       prepareAccountLoad(session.user);applyCloudProgressToPlatform(session.user);
     },0);
   });
+  let session;
   try{
     const {data,error}=await sbClient.auth.getSession();
     if(error)throw error;
-    if(data.session?.user&&!currentUser&&!authWorking){
-      prepareAccountLoad(data.session.user);
-      await applyCloudProgressToPlatform(data.session.user);
-    }
-  }catch{setAuthInlineError('تعذر التحقق من الجلسة. تحقق من اتصالك ثم سجّل الدخول.')}
+    session=data.session;
+  }catch{
+    authFormSelected=true;
+    setAuthInlineError('تعذر التحقق من الجلسة. تحقق من اتصالك ثم سجّل الدخول.');
+  }
+  checkingInitialSession=false;
+  if(session?.user&&!currentUser&&!authWorking){
+    prepareAccountLoad(session.user);
+    await applyCloudProgressToPlatform(session.user);
+  }else{
+    syncScreens({scrollTop:false});
+  }
 }
 
 function getDefaultState() {
@@ -1639,6 +1649,32 @@ function applySectionFade() {
 
 function stabilizeSidebarSurface() {}
 
+let lastWavePalette = '';
+function applyWavePalette(accent, mode) {
+  const key = accent + mode;
+  if (key === lastWavePalette) return;
+  lastWavePalette = key;
+  const { h, s, l } = hexToHsl(accent);
+  const chroma = Math.min(92, s * 1.65);
+  const useReference = accent.toLowerCase() === DEFAULT_ACCENT_COLOR.toLowerCase();
+  document.documentElement.toggleAttribute('data-reference-palette', useReference);
+  const bright = useReference ? '#acafc0' : hslToHex(h, chroma, Math.min(85, 65 + l * .22));
+  const deep = useReference ? '#414766' : hslToHex(h, chroma, 37);
+  const ink = mode === 'dark' ? bright : deep;
+  const root = document.documentElement.style;
+  root.setProperty('--wave-ink', ink);
+  root.setProperty('--wave-bright', bright);
+  const face = mode === 'light' && !useReference ? ink : bright;
+  const fold = useReference ? '#333965' : hslToHex(h, chroma, mode === 'light' ? 68 : 37);
+  root.setProperty('--mark-face', face);
+  root.setProperty('--mark-fold', fold);
+  const shape = document.getElementById('step-wave-shape').outerHTML;
+  const symbol = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" style="--mark-face:'+face+';--mark-fold:'+fold+'">'+shape+'</svg>';
+  const iconUrl = 'data:image/svg+xml,' + encodeURIComponent(symbol);
+  document.querySelector('link[rel="icon"]').href = iconUrl;
+  root.setProperty('--study-symbol', 'url("'+iconUrl+'")');
+}
+
 function applyAppearance() {
   const mode = state.appearance.mode === 'light' ? 'light' : 'dark';
   const root = document.documentElement.style;
@@ -1646,6 +1682,7 @@ function applyAppearance() {
 
   const p = getPalette();
 
+  applyWavePalette(state.appearance.accent || DEFAULT_ACCENT_COLOR, mode);
   root.setProperty('--accent', p.accent);
   root.setProperty('--accent-hover', p.accentHover);
   root.setProperty('--accent-text', p.text);
@@ -2050,6 +2087,14 @@ function syncScreens(options = {}) {
   const onboarding = document.getElementById('onboardingScreen');
   const mainApp = document.getElementById('mainApp');
   if (!onboarding || !mainApp) return;
+
+  const loading = checkingInitialSession || isSyncingFromCloud;
+  document.getElementById('platformLoading').hidden = !loading;
+  if (loading) {
+    onboarding.classList.add('hidden');
+    mainApp.classList.add('hidden');
+    return;
+  }
 
   syncAllExamDateInputs(state.profile?.examDate || '');
   refreshExamCountdownAndWidgets(state.profile?.examDate || '');
@@ -5464,6 +5509,7 @@ function toggleLessonComplete(lessonId) {
       registerCentralModelItem(model);
     }
 
+    rebuildGrammarPractice(data.grammar);
     return data;
   }
   let HASSANI_MODELS = buildModels();
@@ -6610,7 +6656,7 @@ function getRunnerProgressKey(config) {
     return 'hassani-pdf-v1:' + scope;
   }
   if (config && config.modelId) return 'model:' + config.modelId;
-  if (config && config.lessonId) return 'lesson:' + config.lessonId;
+  if (config?.lessonId) return (config.questions?.[0]?.modelPractice ? 'lesson:models1:' : 'lesson:') + config.lessonId;
   return (config && config.mode || 'quiz') + ':' + (config && config.section || 'general') + ':' + encodeURIComponent(config && config.title || 'session');
 }
 
@@ -6957,6 +7003,15 @@ function getMockSectionRange(sectionKey) {
   return indices.length ? { start: indices[0], end: indices.at(-1) } : null;
 }
 
+function animateStudyQuestion(stage, questionId) {
+  if (stage.dataset.studyQuestion === String(questionId)) return;
+  stage.dataset.studyQuestion = String(questionId);
+  stage.classList.remove('question-enter');
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  void stage.offsetWidth;
+  stage.classList.add('question-enter');
+}
+
 function renderMockExamQuestion() {
   const quizView = document.getElementById('quizRunnerView');
   if (!quizView || !runnerSession) return;
@@ -7004,6 +7059,7 @@ function renderMockExamQuestion() {
   renderMockExamClock();
   const stage = document.getElementById('runnerQuestionStage');
   const chosen = runnerSession.answers[q.id];
+  animateStudyQuestion(stage, q.id);
   const audioKey = String(q.passageId || q.pieceName || q.audio || q.id);
   runnerSession.playedAudioKeys = runnerSession.playedAudioKeys || [];
   const shouldPlayAudio = Boolean(q.audio) && !runnerSession.playedAudioKeys.includes(audioKey);
@@ -7221,6 +7277,7 @@ function renderRunnerQuestion() {
   if (!stage) return;
 
   const pieceTitle = document.getElementById('runnerPieceTitle');
+  animateStudyQuestion(stage, q.id);
   if (pieceTitle) {
     pieceTitle.dataset.passageId=q.passageId||'';
     pieceTitle.textContent = pieceName ? (q.section === 'listening' ? 'المقطع: ' : 'القطعة: ') + pieceName : '';
@@ -7234,7 +7291,7 @@ function renderRunnerQuestion() {
       ${renderPassageScan(q)}
       ${q.passageIntro ? `<div class="subtle-box rounded-xl p-3 text-sm leading-7 whitespace-pre-line" dir="auto">${escapeHtml(q.passageIntro)}</div>` : ''}
       ${q.passage ? `<div class="subtle-box rounded-xl p-4 text-sm leading-7 font-en whitespace-pre-line" dir="auto">${escapeHtml(q.passage)}</div>` : ''}
-      <div class="${/^[ء-ي]/.test(q.prompt) ? 'text-right' : 'font-en'} text-base sm:text-lg font-bold leading-relaxed whitespace-pre-line" dir="auto">${renderPromptWithLines(q)}</div>
+      <div class="study-question-text ${/^[ء-ي]/.test(q.prompt) ? 'text-right' : 'font-en'} font-bold whitespace-pre-line" dir="auto">${renderPromptWithLines(q)}</div>
       ${q.image ? `
         <figure class="quiz-reference-figure">
           <img data-quiz-image="${escapeHtml(q.image)}" alt="${escapeHtml(q.imageAlt || 'شكل توضيحي مرتبط بالسؤال')}" loading="eager" decoding="async">
@@ -7350,7 +7407,7 @@ function selectRunnerOption(optionIdx) {
       originalQuestionId,
       modelId,
       modelTitle,
-      source: modelTitle || q.source || runnerSession.title,
+      source: q.modelPractice ? q.source : modelTitle || q.source || runnerSession.title,
       sourceType: runnerSession.mode === 'hassani_quiz' ? 'hassani_model' : (q.sourceType || 'unit')
     };
     const mistakeSection = q.mistakeBucket || (mistakeQuestion.sourceType === 'hassani_model'
