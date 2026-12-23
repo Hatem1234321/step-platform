@@ -5719,7 +5719,7 @@ function toggleLessonComplete(lessonId) {
   };
 
   let activeHassaniGroup = 'full';
-  let activeFullSectionTab = 'grammar';
+  let activeFullSectionTab = 'reading';
   let activeFrequentSubTab = 'grammar';
   let expandedHassaniModelId = null;
   let hassaniSearchQuery = '';
