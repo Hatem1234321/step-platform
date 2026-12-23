@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&amp;family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=welcome12">
+  <link rel="stylesheet" href="css/style.css?v=study5">
   <style>
     #platformLoading:not([hidden]) {
       min-height: 100vh;
@@ -307,19 +307,51 @@
 
       <section id="welcomeStep" aria-labelledby="welcomeTitle">
         <div class="welcome-hero">
-          <h1 id="welcomeTitle" tabindex="-1">استعدّ لاختبار <bdi>STEP</bdi></h1>
-          <p>أنشئ خطة تناسب موعد اختبارك. في مرحلة التأسيس، راجع شروحات القراءة والاستماع والقواعد. ثم طبّق ما تعلّمته في نماذج التدريب، وجرّب محاكي STEP وراجع أخطاءك.</p>
-          <div class="welcome-actions">
-            <button type="button" onclick="openWelcomeAuth('signup')" class="accent-btn">إنشاء حساب</button>
-            <button type="button" onclick="openWelcomeAuth('login')" class="subtle-box">تسجيل الدخول</button>
+          <canvas id="studyWave" aria-hidden="true"></canvas>
+          <div class="welcome-intro">
+            <h1 id="welcomeTitle" tabindex="-1">استعدّ لاختبار <bdi lang="en">STEP</bdi></h1>
+            <p>ابنِ خطتك حسب موعد اختبارك، وتدرّب على المهارات الثلاث. بعدها جرّب المحاكي وراجع أخطاءك.</p>
+            <div class="welcome-actions">
+              <button type="button" onclick="openWelcomeAuth('signup')" class="accent-btn">إنشاء حساب</button>
+              <button type="button" onclick="openWelcomeAuth('login')" class="subtle-box">تسجيل الدخول</button>
+              <button type="button" onclick="proceedToProfileSetup()" class="welcome-guest">الدخول كزائر</button>
+            </div>
           </div>
-          <button type="button" onclick="proceedToProfileSetup()" class="welcome-guest">استكشف المنصة كزائر ←</button>
         </div>
-        <div id="welcomeTracks" class="welcome-tracks">
-          <article><div class="track-art book-art" aria-hidden="true"><i></i><i></i></div><h2>فهم المقروء</h2><p>تدرّب على تحديد الفكرة الرئيسة وفهم تفاصيل القطعة.</p></article>
-          <article><div class="track-art sound-art" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><h2>فهم المسموع</h2><p>تدرّب على فهم المقاطع الصوتية والإجابة عن أسئلتها.</p></article>
-          <article><div class="track-art type-art" aria-hidden="true">Aa<span>.</span></div><h2>القواعد</h2><p>تدرّب على تطبيق القواعد باختيار الإجابة الصحيحة.</p></article>
-        </div>
+        <section class="practice-strip" aria-labelledby="sampleTitle">
+          <header class="practice-nav">
+            <h2 id="sampleTitle">تدرّب على القواعد</h2>
+            <div class="lesson-switch" role="group" aria-label="اختر زمن الجملة">
+              <button type="button" aria-pressed="true" data-tense="present">المضارع البسيط</button>
+              <button type="button" aria-pressed="false" data-tense="past">الماضي البسيط</button>
+              <button type="button" aria-pressed="false" data-tense="future">المستقبل البسيط</button>
+            </div>
+          </header>
+          <fieldset class="practice-example" aria-labelledby="sampleTitle sampleSentence">
+            <div class="study-line">
+              <h3 id="tenseName" lang="en" dir="ltr">Present simple</h3>
+              <p id="sampleSentence" lang="en" dir="ltr"><span id="sampleLead">Maha</span> <span id="sampleWord" aria-label="blank">____</span> <span id="sampleTail">to class every morning.</span></p>
+            </div>
+            <div class="study-response">
+              <p class="choice-prompt">اختر الكلمة المناسبة</p>
+              <div class="sample-options" dir="ltr" lang="en">
+                <label><input type="radio" name="sampleVerb" value="go"><span>go</span></label>
+                <label><input type="radio" name="sampleVerb" value="goes"><span>goes</span></label>
+                <label><input type="radio" name="sampleVerb" value="going"><span>going</span></label>
+              </div>
+              <p id="sampleFeedback" role="status"></p>
+              <details class="study-note"><summary>شرح الإجابة</summary><p id="answerReason"></p></details>
+            </div>
+          </fieldset>
+        </section>
+        <section id="welcomeTracks" aria-labelledby="tracksTitle">
+          <h2 id="tracksTitle">مهارات التدريب</h2>
+          <dl class="track-list">
+            <div><dt>فهم المقروء</dt><dd>حدّد الفكرة الرئيسة واستخرج التفاصيل من النص.</dd><dd lang="en">Reading</dd></div>
+            <div><dt>فهم المسموع</dt><dd>استمع إلى المقطع وأجب عن أسئلة الفهم.</dd><dd lang="en">Listening</dd></div>
+            <div><dt>القواعد</dt><dd>اختر الصيغة الصحيحة لإكمال الجملة.</dd><dd lang="en">Grammar</dd></div>
+          </dl>
+        </section>
         <footer id="welcomeFooter" class="mt-8 pt-2"></footer>
       </section>
 
@@ -3125,6 +3157,7 @@
   <script defer src="js/reading-training.js?v=cloud20"></script>
   <script defer src="js/mock-results.js?v=launch18c"></script>
   <script defer src="js/app.js?v=videoResume2"></script>
+  <script defer src="js/welcome-studio.js?v=study5"></script>
 
 <input type="file" id="directAvatarFileInput" accept="image/*" style="display: none;"><div id="unsolvedQuizConfirmModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75">
     <div id="unsolvedQuizConfirmBox" style="background-color: #111827; color: #f8fafc; border: 1px solid rgba(251, 191, 36, 0.45);" class="w-full max-w-md rounded-2xl p-6 space-y-5 shadow-2xl">
