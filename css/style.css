@@ -570,116 +570,105 @@ html:not(.dark) .quiz-option-status--correct{color:#396c60}
 #authEmailInput::placeholder,#authPasswordInput::placeholder{text-align:right}
 
 /* Full-width introduction before account selection. */
-.welcome-nav {display:none}
-#onboardingScreen.hidden {display:none!important}
+.welcome-nav { display:none }
 #onboardingScreen:has(#welcomeStep:not(.hidden)) {
-  --night:color-mix(in srgb,var(--accent,#4347b6) 10%,#0c0d16);
-  --ink-light:color-mix(in srgb,var(--accent,#4347b6) 5%,white);
-  --lilac:color-mix(in srgb,var(--accent,#4347b6) 36%,#edefff);
-  --study-muted:color-mix(in srgb,var(--accent,#4347b6) 18%,#d3d5e1);
-  --rule:color-mix(in srgb,var(--accent,#4347b6) 29%,#353644);
-  display:block; background:var(--night)!important; color:var(--ink-light); padding:0 clamp(18px,5vw,78px) 38px;
+  display:block;
+  padding:clamp(14px,3vw,48px);
+  background:
+    radial-gradient(circle 270px at 4% 30%, color-mix(in srgb, var(--accent) 7%, transparent) 0 97%, color-mix(in srgb, var(--accent) 32%, transparent) 98%, transparent 99%),
+    radial-gradient(circle 340px at 96% 64%, color-mix(in srgb, var(--accent) 6%, transparent) 0 97%, color-mix(in srgb, var(--accent) 29%, transparent) 98%, transparent 99%),
+    radial-gradient(ellipse 440px 520px at 0% 30%, color-mix(in srgb, var(--accent) 18%, transparent), transparent 78%),
+    radial-gradient(ellipse 460px 510px at 100% 59%, color-mix(in srgb, var(--accent) 17%, transparent), transparent 78%),
+    radial-gradient(ellipse 580px 350px at 51% 95%, color-mix(in srgb, var(--accent) 8%, transparent), transparent 80%) !important;
 }
+#onboardingScreen.hidden {display:none!important}
 #onboardingScreen:has(#welcomeStep:not(.hidden)) > .surface-card {
-  max-width:1230px; margin:auto; padding:0; border:0!important; background:transparent!important; box-shadow:none;
+  max-width:1180px; margin:auto; padding:clamp(12px,2.2vw,28px); border:0 !important; background:transparent!important; box-shadow:none;
 }
-#onboardingScreen:has(#welcomeStep:not(.hidden)) > div > div:first-child {padding:12px 0;border-bottom:1px solid var(--rule)}
-#onboardingScreen:has(#welcomeStep:not(.hidden)) .accent-badge {padding:0;background:transparent!important;border:0!important;color:var(--ink-light)!important;font-size:1rem}
-#onboardingScreen:has(#welcomeStep:not(.hidden)) .accent-badge > span:first-child {width:31px;height:31px}
-#onboardingScreen:has(#welcomeStep:not(.hidden)) .welcome-nav {display:inline-flex;align-items:center;gap:8px;min-height:44px;color:var(--study-muted)}
-#welcomeStep {margin-top:0}
-.welcome-hero {position:relative;isolation:isolate;display:grid;place-items:center;padding:clamp(34px,4.6vw,65px) 0;min-height:270px}
-#studyWave {
-  position:absolute;inset:0;z-index:-1;width:100%;height:100%;pointer-events:none;color:var(--lilac);
-  mask-image:linear-gradient(90deg,#000 0%,#000 10%,transparent 33%,transparent 67%,#000 90%,#000 100%);
+#onboardingScreen:has(#welcomeStep:not(.hidden)) > div > div:first-child {
+  position:sticky; top:0; z-index:30;
+  width:100vw; box-sizing:border-box; margin-inline:calc(50% - 50vw); padding:13px calc(50vw - 50% + 19px);
+  border:0;
+  border-radius:0;
+  background:linear-gradient(90deg, color-mix(in srgb, var(--bg-solid) 78%, var(--accent)), color-mix(in srgb, var(--bg-solid) 66%, var(--accent)), color-mix(in srgb, var(--bg-solid) 78%, var(--accent))) !important;
+  box-shadow:0 1px 0 color-mix(in srgb, var(--accent) 45%, transparent);
+
 }
-.welcome-intro {max-width:45rem;text-align:center}
-#welcomeTitle {font-size:clamp(2.45rem,5.2vw,5rem);line-height:1.22;font-weight:700;color:var(--ink-light)}
-#welcomeTitle bdi {display:inline-block;color:var(--lilac);font:800 1.07em/1 Arial,sans-serif;letter-spacing:-.06em}
-.welcome-intro > p {margin:14px auto 19px;max-width:35rem;color:var(--study-muted);line-height:1.85;font-size:1.02rem}
-.welcome-actions {display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:8px}
-#welcomeStep .welcome-actions button {padding:10px 19px;min-height:44px;border-radius:8px;font-weight:650}
-#welcomeStep .welcome-actions .accent-btn {background:var(--accent,#4347b6)!important;color:var(--on-accent,#fff)!important}
-#welcomeStep .welcome-actions .subtle-box {background:transparent!important;color:var(--ink-light)!important;border:1px solid #686980!important}
-#welcomeStep .welcome-actions .welcome-guest {color:var(--study-muted);padding-inline:6px;text-decoration:underline;text-underline-offset:5px}
-.practice-strip {border-block:1px solid var(--rule)}
-.practice-nav {display:flex;align-items:center;justify-content:space-between;gap:16px;border-bottom:1px solid var(--rule)}
-#sampleTitle,#tracksTitle {font-size:clamp(1.25rem,2.1vw,1.7rem);font-weight:700}
-.lesson-switch {display:grid;position:relative;grid-template-columns:repeat(3,1fr)}
-.lesson-switch button {min-height:55px;padding:6px 14px;color:var(--study-muted)}
-.lesson-switch button[aria-pressed=true] {color:var(--lilac)}
-.lesson-switch::after {content:"";position:absolute;right:0;bottom:-1px;width:33.333%;height:3px;background:var(--lilac)}
-.lesson-switch:has([data-tense=past][aria-pressed=true])::after {transform:translateX(-100%)}
-.lesson-switch:has([data-tense=future][aria-pressed=true])::after {transform:translateX(-200%)}
-.practice-example {display:grid;grid-template-columns:2fr 1fr;direction:ltr;gap:clamp(25px,5vw,74px);min-width:0;padding:clamp(25px,3vw,44px) 0}
-.study-line {align-self:center;min-width:0}
-#tenseName {color:var(--lilac);font:500 .95rem/1.5 Consolas,monospace;margin-bottom:10px}
-#sampleSentence {font:600 clamp(2.3rem,3.7vw,3.65rem)/1.18 Arial,sans-serif;letter-spacing:-.025em;color:var(--ink-light);max-width:25ch}
-#sampleWord {position:relative;display:inline-block;text-align:center;min-width:3ch;color:var(--lilac);white-space:nowrap}
-[data-result=correct] #sampleWord::after {content:"";position:absolute;inset:auto 0 -.035em;height:.07em;background:var(--lilac);transform-origin:left}
-[data-result=retry] #sampleWord {text-decoration:line-through;text-decoration-thickness:.055em}
-.study-response {direction:rtl;border-inline-end:1px solid var(--rule);padding-inline-end:clamp(16px,3vw,45px);color:var(--study-muted);display:grid;align-content:center}
-.choice-prompt {font-weight:600;color:var(--ink-light);margin-bottom:12px}
-.sample-options {display:flex;gap:6px}
-.sample-options label {flex:1;display:flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:5px 9px;border:1px solid #65667f;border-radius:7px;font:500 16px Arial,sans-serif;cursor:pointer;color:var(--ink-light)}
-.sample-options label:has(:checked) {border-color:var(--lilac);background:var(--accent-soft,#262647)}
-.sample-options input {width:14px;height:14px;accent-color:var(--accent-text,#a4a7ea)}
-#sampleFeedback {font-size:.94rem;line-height:1.65}
-#sampleFeedback:not(:empty) {margin-top:9px}
-.study-note {margin-top:6px;font-size:.93rem}
-.study-note summary {display:list-item;width:fit-content;padding:10px 0;min-height:44px;cursor:pointer;color:var(--lilac)}
-#answerReason {line-height:1.7;margin-block:0 6px}
-#welcomeStep :focus-visible {outline:3px solid var(--lilac);outline-offset:3px}
-#welcomeTracks {padding:24px 0 6px}
-.track-list {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px;margin:16px 0}
-.track-list > div {display:grid;grid-template-columns:1fr auto;gap:5px 12px;border-inline-start:2px solid var(--rule);padding-inline-start:15px}
-.track-list dt {font-weight:700}
-.track-list dd {grid-column:1/-1;grid-row:2;color:var(--study-muted);line-height:1.7;font-size:.94rem}
-.track-list dd[lang] {grid-column:2;grid-row:1;color:var(--lilac);font:500 .85rem/1.7 Consolas,monospace}
-#welcomeFooter {color:var(--text-primary,#f5f6fa)}
-@media(max-width:760px) {
-  .welcome-hero {padding:36px 0;min-height:0}
-  #studyWave {mask-image:linear-gradient(90deg,#0009,transparent 15% 85%,#0009)}
-  .welcome-intro {width:90%}
-  .practice-example {grid-template-columns:1fr;gap:16px}
-  .study-response {border:0;padding:0}
-  .sample-options {max-width:360px;width:100%;justify-self:start}
-  .practice-nav {align-items:flex-start;flex-direction:column;gap:3px;padding-top:16px}
-  .lesson-switch {width:100%}
-  .lesson-switch button {min-height:45px}
-  .track-list {grid-template-columns:1fr;gap:13px}
+#welcomeStep {
+  position:relative;
+  isolation:isolate;
 }
-@media(max-width:460px) {
-  #welcomeTitle {font-size:clamp(1.9rem,7.7vw,2.5rem)}
-  .welcome-intro {width:100%}
-  .welcome-intro > p {font-size:.95rem}
-  #welcomeStep .welcome-actions button {padding-inline:12px}
-  .lesson-switch button {padding:4px;font-size:.9rem}
-  #sampleSentence {font-size:clamp(1.8rem,7.9vw,2.3rem)}
+#welcomeStep::before {
+  content:"";
+  position:absolute;
+  z-index:-1;
+  top:-20px;
+  bottom:0;
+  left:50%;
+  width:100vw;
+  transform:translateX(-50%);
+  pointer-events:none;
+  background:
+    radial-gradient(circle 210px at 8% 62%, color-mix(in srgb, var(--accent) 5%, transparent) 0 98%, color-mix(in srgb, var(--accent) 31%, transparent) 99.3%, transparent 100%),
+    radial-gradient(circle 270px at 91% 70%, color-mix(in srgb, var(--accent) 5%, transparent) 0 98%, color-mix(in srgb, var(--accent) 29%, transparent) 99.3%, transparent 100%),
+    radial-gradient(circle 160px at 47% 94%, color-mix(in srgb, var(--accent) 4%, transparent) 0 98%, color-mix(in srgb, var(--accent) 26%, transparent) 99.3%, transparent 100%),
+    radial-gradient(ellipse 350px 280px at 10% 22%, color-mix(in srgb, var(--accent) 18%, transparent), transparent 74%),
+    radial-gradient(ellipse 390px 320px at 91% 38%, color-mix(in srgb, var(--accent) 15%, transparent), transparent 76%),
+    radial-gradient(ellipse 290px 230px at 28% 78%, color-mix(in srgb, var(--accent) 10%, transparent), transparent 76%),
+    linear-gradient(135deg, transparent 49.8%, color-mix(in srgb, var(--accent) 5%, transparent) 50%, transparent 50.2%),
+    radial-gradient(circle at 50% 55%, color-mix(in srgb, var(--accent) 9%, transparent) 0 1px, transparent 1.6px);
+  background-size:auto,auto,auto,auto,auto,auto,94px 94px,30px 30px;
+  mask-image:linear-gradient(to bottom, #000 0%, #000 82%, transparent 100%);
 }
-@media(prefers-reduced-motion:no-preference) {
-  #onboardingScreen:has(#welcomeStep:not(.hidden)) :is([data-brand-login],.welcome-nav),
-  #welcomeTitle,.welcome-intro > p,.welcome-actions > button,#sampleTitle,.lesson-switch > button,
-  #tenseName,#sampleSentence,.choice-prompt,.sample-options label,.study-note,#tracksTitle,.track-list > div,#welcomeFooter {
-    animation:study-arrive .52s cubic-bezier(.16,.8,.22,1) both;
-    animation-delay:var(--study-delay,0ms);
-  }
-  #welcomeTitle {--study-delay:55ms}
-  .welcome-intro > p,.lesson-switch > button:nth-child(1) {--study-delay:110ms}
-  .welcome-actions > button:nth-child(1),.lesson-switch > button:nth-child(2),.track-list > div:nth-child(1) {--study-delay:170ms}
-  .welcome-actions > button:nth-child(2),.lesson-switch > button:nth-child(3),.track-list > div:nth-child(2),#tenseName {--study-delay:215ms}
-  .welcome-actions > button:nth-child(3),#sampleSentence,.track-list > div:nth-child(3) {--study-delay:260ms}
-  .choice-prompt,.sample-options label:nth-child(1) {--study-delay:280ms}
-  .sample-options label:nth-child(2) {--study-delay:320ms}
-  .sample-options label:nth-child(3),.study-note {--study-delay:360ms}
-  .lesson-switch::after {transition:transform .38s cubic-bezier(.16,.8,.25,1)}
-  .welcome-actions button,.sample-options label,.lesson-switch button,.welcome-nav {transition:color .18s,background-color .18s,border-color .18s,translate .18s}
-  .study-note[open] p,#sampleFeedback:not(:empty) {animation:study-arrive .27s ease-out both}
-  [data-result=correct] #sampleWord::after {animation:study-mark .4s ease-out both}
-  @media(hover:hover) {.welcome-actions button:hover,.sample-options label:hover,.welcome-nav:hover {translate:0 -2px}.lesson-switch button:hover {background:var(--accent-soft)}}
-  @keyframes study-arrive {from {opacity:0;transform:translateY(8px)} to {opacity:1;transform:none}}
-  @keyframes study-mark {from {transform:scaleX(0)} to {transform:scaleX(1)}}
+#welcomeStep::after {
+  content:"";
+  position:absolute;
+  z-index:-1;
+  top:38px;
+  right:4%;
+  width:clamp(170px,23vw,315px);
+  aspect-ratio:1;
+  border:2px solid color-mix(in srgb, var(--accent) 36%, transparent);
+  border-radius:50%;
+  box-shadow:0 0 0 38px color-mix(in srgb, var(--accent) 4%, transparent), 0 0 0 78px color-mix(in srgb, var(--accent) 3%, transparent);
+  pointer-events:none;
 }
+#onboardingScreen:has(#welcomeStep:not(.hidden)) .welcome-nav {display:inline-flex; align-items:center; gap:7px; padding:7px 12px; border-radius:10px; background:var(--pri-bg); color:var(--text-primary); font-size:.86rem; font-weight:600}
+.welcome-hero {text-align:center; padding:clamp(48px,8vh,94px) 12px clamp(42px,6vh,72px); position:relative}
+.welcome-hero::before {
+  content:"";
+  position:absolute;
+  left:3%;
+  top:16%;
+  width:clamp(110px,16vw,210px);
+  aspect-ratio:1;
+  border:2px solid color-mix(in srgb, var(--accent) 30%, transparent);
+  border-radius:28%;
+  transform:rotate(24deg);
+  box-shadow:0 0 0 28px color-mix(in srgb, var(--accent) 3%, transparent);
+  pointer-events:none;
+}
+#welcomeTitle {font-size:clamp(1.9rem,3.6vw,3rem); font-weight:700; line-height:1.35}
+#welcomeTitle bdi {color:#948ade}
+.welcome-hero > p {max-width:620px; margin:10px auto 18px; line-height:1.95; color:var(--text-secondary)}
+.welcome-actions {display:flex; justify-content:center;gap:10px}
+.welcome-actions button {min-width:120px; border-radius:12px; padding:10px 16px; font-size:.9rem; font-weight:700}
+.welcome-guest {margin-top:16px; font-size:.88rem; text-decoration:underline; text-underline-offset:4px}
+.welcome-tracks {display:grid; grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.welcome-tracks article {overflow:hidden; border-radius:20px; border:1px solid var(--border-color,#44465b);padding-bottom:22px;background:var(--card-bg)}
+.welcome-tracks h2 {font-size:1.15rem; font-weight:700;margin:18px 20px 4px}
+.welcome-tracks p {margin:0 20px;color:var(--text-secondary);line-height:1.8}
+.track-art {height:clamp(90px,10vw,124px);display:flex;align-items:center;justify-content:center;direction:ltr}
+.book-art {background:linear-gradient(125deg,#333057,#63599a);perspective:200px}
+.book-art i {width:42px;height:56px;border:6px solid #e1dcff;background:repeating-linear-gradient(#e1dcff 0 7px,#978cb8 8px 9px);transform:skewY(12deg);border-radius:5px}
+.book-art i+i {transform:skewY(-12deg)}
+.sound-art {background:linear-gradient(125deg,#303958,#505e85);gap:5px}
+.sound-art i {width:6px;border-radius:6px;height:22px;background:#d4dcfa}
+.sound-art i:nth-child(even){height:44px}.sound-art i:nth-child(3n){height:48px}.sound-art i:nth-child(5){height:58px}
+.type-art {background:linear-gradient(125deg,#39324f,#635779);color:#e7dff5;font:bold italic 54px Georgia,serif}.type-art span{color:#beb0dc}
+@media(max-width:700px){.welcome-tracks{grid-template-columns:1fr}.track-art{height:100px}.welcome-hero{padding:52px 0 42px}.welcome-tracks article{padding-bottom:16px}#welcomeStep::after{top:40px;right:-70px;opacity:.55}.welcome-hero::before{left:-65px;top:31%;opacity:.55}}
+
+
 @media (prefers-reduced-motion: no-preference) {
   #onboardingScreen > .surface-card:has(#authGateStep:not(.hidden)) {
     animation: welcome-form-enter 230ms ease-out;
@@ -689,3 +678,22 @@ html:not(.dark) .quiz-option-status--correct{color:#396c60}
     to { opacity: 1; transform: translateY(0); }
   }
 }
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .welcome-tracks article { transition: transform 180ms ease-out, border-color 180ms; }
+  .welcome-tracks article:hover { transform: translateY(-4px); border-color: #827bb0; }
+  .book-art i { transition: transform 220ms ease-out; }
+  .welcome-tracks article:hover .book-art i { transform: skewY(5deg); }
+  .welcome-tracks article:hover .book-art i + i { transform: skewY(-5deg); }
+  .welcome-tracks article:hover .sound-art i { animation: welcome-wave 560ms ease-in-out 2 alternate; }
+  .welcome-tracks article:hover .sound-art i:nth-child(even) { animation-delay: 100ms; }
+  @keyframes welcome-wave { 50% { transform: scaleY(.55); } }
+  .type-art span { transition: transform 220ms ease-out; }
+  .welcome-tracks article:hover .type-art span { transform: translate(3px,-5px); }
+}
+
+#onboardingScreen:has(#welcomeStep:not(.hidden)) {padding-top:0}
+#onboardingScreen:has(#welcomeStep:not(.hidden)) > .surface-card {padding-top:0;overflow:visible}
+/* Let the viewport handle vertical scrolling for sticky navigation. */
+html:has(#welcomeStep:not(.hidden)),
+body:has(#welcomeStep:not(.hidden)),
+#onboardingScreen:has(#welcomeStep:not(.hidden)) { overflow-x:clip !important; }

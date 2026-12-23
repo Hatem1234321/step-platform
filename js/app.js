@@ -3161,12 +3161,40 @@ function calcDaysRemaining(dateStr) {
   return Math.round((targetUtc - todayUtc) / (1000 * 60 * 60 * 24));
 }
 
-function calcOverallProgress() {
-  const all = getCoreCurriculumLessons();
-  const total = all.length * 2;
+function getPlanTaskProgress() {
+  const cp = state.customPlan;
+  const lessonsDone = new Set(state.completedLessons);
+  if (!cp?.active) {
+    const items = getPlanLessons(state.profile?.plan || 'month');
+    return { items, total: items.length, done: items.filter(item => lessonsDone.has(item.id)).length };
+  }
+
+  const lessonMap = new Map(getAllCurriculumLessonsCatalog().map(item => [item.id, item]));
+  const modelMap = new Map(getAllHassaniModelsCatalog().map(item => [item.id, item]));
+  const modelsDone = new Set(state.completedHassaniModels || []);
+  const days = Math.max(1, Math.min(90, parseInt(cp.days, 10) || 15));
+  const byDay = {};
+  let total = 0, done = 0;
+  // Each scheduled occurrence counts once, even if marked complete both locally and globally.
+  for (let day = 1; day <= days; day++) {
+    const sel = getDayPlanSelections(day);
+    const lessonIds = [...new Set(sel.lessonIds)].filter(id => lessonMap.has(id));
+    const modelIds = [...new Set(sel.modelIds)].filter(id => modelMap.has(id));
+    const tasks = Array.isArray(cp.dailyTasks?.[day]) ? cp.dailyTasks[day].filter(Boolean) : [];
+    const completedLessons = new Set(lessonIds.filter(id => lessonsDone.has(id) || sel.completedLessonIds.includes(id)));
+    const completedModels = new Set(modelIds.filter(id => modelsDone.has(id) || sel.completedModelIds.includes(id)));
+    const totalItems = lessonIds.length + modelIds.length + tasks.length;
+    const doneItems = completedLessons.size + completedModels.size + tasks.filter(task => task.done).length;
+    byDay[day] = { lessonIds, modelIds, tasks, completedLessons, completedModels, totalItems, doneItems };
+    total += totalItems;
+    done += doneItems;
+  }
+  return { total, done, byDay, lessonMap, modelMap };
+}
+
+function calcOverallProgress({ done, total } = getPlanTaskProgress()) {
   if (!total) return 0;
-  const done = state.completedLessons.length + state.completedQuizzes.length;
-  return Math.min(100, Math.round((done / total) * 100));
+  return done === total ? 100 : Math.min(99, Math.round(100 * done / total));
 }
 
 /* =====================================================================
@@ -4447,7 +4475,7 @@ function renderPlansSection() {
                   ${daySel.modelIds.map(mid => {
                     const mObj = modelMap.get(mid);
                     if (!mObj) return '';
-                    const isDone = daySel.completedModelIds.includes(mid);
+                    const isDone = daySel.completedModelIds.includes(mid) || (state.completedHassaniModels || []).includes(mid);
                     return `
                       <div class="elevated-box rounded-xl p-3 flex items-center justify-between gap-2">
                         <div class="min-w-0 space-y-0.5">
@@ -4806,41 +4834,33 @@ function renderDashboard() {
 
   refreshExamCountdownAndWidgets(state.profile.examDate || '');
 
-  const pct = calcOverallProgress();
-  const allLessons = getCoreCurriculumLessons();
+  const progress = getPlanTaskProgress();
+  const pct = calcOverallProgress(progress);
   const progText = document.getElementById('overallProgressText');
   const progBar = document.getElementById('overallProgressBar');
   const progBreak = document.getElementById('progressBreakdown');
   if (progText) progText.textContent = `${pct}%`;
   if (progBar) progBar.style.width = `${pct}%`;
   if (progBreak) {
-    progBreak.innerHTML = `
-      <span>الدروس المنجزة: <strong class="text-emerald-300">${state.completedLessons.length} / ${allLessons.length}</strong></span>
-      <span>كويزات الوحدات المنجزة: <strong>${state.completedQuizzes.length} / ${allLessons.length}</strong></span>
-    `;
+    progBreak.textContent = progress.total
+      ? `مهام الخطة المنجزة ${progress.done} من ${progress.total}`
+      : 'لم تُضف مهام إلى خطتك بعد';
   }
 
   const badgeEl = document.getElementById('todayTasksBadge');
   const tasksListEl = document.getElementById('todayTasksList');
 
   if (isCustomActive) {
-    const totalDays = Math.max(1, Math.min(90, parseInt(cp.days, 10) || 15));
-    if (selectedCustomPlanDay > totalDays) selectedCustomPlanDay = 1;
-
-    const daySel = getDayPlanSelections(selectedCustomPlanDay);
-    const dayTasks = Array.isArray(cp.dailyTasks?.[String(selectedCustomPlanDay)])
-      ? cp.dailyTasks[String(selectedCustomPlanDay)]
-      : [];
-
-    const lessonMap = new Map(getAllCurriculumLessonsCatalog().map(l => [l.id, l]));
-    const modelMap = new Map(getAllHassaniModelsCatalog().map(m => [m.id, m]));
-
+    if (!progress.byDay[selectedCustomPlanDay]) selectedCustomPlanDay = 1;
+    const { lessonMap, modelMap } = progress;
+    const daySel = progress.byDay[selectedCustomPlanDay];
+    const { tasks: dayTasks, totalItems, doneItems } = daySel;
     const cardsHtml = [];
 
     daySel.lessonIds.forEach(lid => {
       const lObj = lessonMap.get(lid);
       if (!lObj) return;
-      const isDone = daySel.completedLessonIds.includes(lid) || state.completedLessons.includes(lid);
+      const isDone = daySel.completedLessons.has(lid);
       const vis = getCompletedLessonVisuals(isDone);
       cardsHtml.push(`
         <div data-completed-lesson="${isDone ? '1' : '0'}" style="${vis.cardStyle}" class="subtle-box rounded-xl p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 transition">
@@ -4876,7 +4896,7 @@ function renderDashboard() {
     daySel.modelIds.forEach(mid => {
       const mObj = modelMap.get(mid);
       if (!mObj) return;
-      const isDone = daySel.completedModelIds.includes(mid) || (state.completedHassaniModels || []).includes(mid);
+      const isDone = daySel.completedModels.has(mid);
       const vis = getCompletedLessonVisuals(isDone);
       cardsHtml.push(`
         <div data-completed-lesson="${isDone ? '1' : '0'}" style="${vis.cardStyle}" class="subtle-box rounded-xl p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 transition">
@@ -4930,15 +4950,6 @@ function renderDashboard() {
       `);
     });
 
-    const totalItems =
-      daySel.lessonIds.length +
-      daySel.modelIds.length +
-      dayTasks.length;
-
-    const doneItems =
-      daySel.lessonIds.filter(id => daySel.completedLessonIds.includes(id) || state.completedLessons.includes(id)).length +
-      daySel.modelIds.filter(id => daySel.completedModelIds.includes(id) || (state.completedHassaniModels || []).includes(id)).length +
-      dayTasks.filter(t => Boolean(t.done)).length;
 
     if (badgeEl) {
       badgeEl.textContent = totalItems
@@ -4966,8 +4977,8 @@ function renderDashboard() {
         `;
     }
   } else {
-    const todayItems = getPlanLessons(currentPlan);
-    const doneToday = todayItems.filter(item => state.completedLessons.includes(item.id)).length;
+    const todayItems = progress.items;
+    const doneToday = progress.done;
     if (badgeEl) badgeEl.textContent = `${doneToday} من ${todayItems.length} منجز`;
 
     if (tasksListEl) {
