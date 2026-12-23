@@ -296,6 +296,9 @@ function sanitizeStateObject(rawState) {
     activePlanSection: ['quick', 'grammar', 'reading', 'listening'].includes(parsed.activePlanSection) ? parsed.activePlanSection : 'grammar',
     activeUnitsView: parsed.activeUnitsView === 'all' ? 'all' : 'plan',
     runnerProgress: parsed.runnerProgress && typeof parsed.runnerProgress === 'object' && !Array.isArray(parsed.runnerProgress) ? parsed.runnerProgress : {},
+    videoPositions: Object.fromEntries(Object.entries(parsed.videoPositions || {}).filter(
+      ([, seconds]) => Number.isSafeInteger(seconds) && seconds > 0
+    )),
     mockLastQuestionIds: parsed.mockLastQuestionIds && typeof parsed.mockLastQuestionIds === 'object' && !Array.isArray(parsed.mockLastQuestionIds) ? parsed.mockLastQuestionIds : {},
     mockExamResults: Array.isArray(parsed.mockExamResults) ? parsed.mockExamResults.slice(0, 30) : [],
     profile: mergedProfile,
@@ -405,8 +408,12 @@ function flushPending(){
   if(hasPendingCloudWrite&&canSync(currentUser?.id))saveProgressToCloud(state);
 }
 window.addEventListener('online',flushPending);
-document.addEventListener('visibilitychange',()=>{if(document.hidden)flushPending()});
-window.addEventListener('pagehide',flushPending);
+function flushPageProgress() {
+  saveLessonVideoPosition();
+  flushPending();
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)flushPageProgress()});
+window.addEventListener('pagehide',flushPageProgress);
 
 async function loadCloudProgress(userId) {
   if (!sbClient || !userId) return { progress: null, error: new Error('No active cloud account') };
@@ -500,6 +507,7 @@ function prepareAccountLoad(user) {
   if (!user?.id) return;
   const isNewAccount = currentUser?.id !== user.id;
   if (isNewAccount) {
+    closeLessonVideo();
     clearTimeout(cloudSyncTimer);loadedAccountId=null;++cloudVersion;
     window.resetReportReceipts?.();
   }
@@ -668,6 +676,7 @@ async function signOutUser(){
   authWorking=true;
   const id=currentUser?.id;
   try{
+    saveLessonVideoPosition();
     if(id&&hasPendingCloudWrite&&!(await saveProgressToCloud(state,id))){
       if(!confirm('تعذّر حفظ آخر تعديل. هل تريد تسجيل الخروج وفقد التغييرات غير المحفوظة؟'))return;
     }
@@ -1059,6 +1068,7 @@ function getDefaultState() {
     activePlanSection: 'grammar',
     activeUnitsView: 'plan',
     runnerProgress: {},
+    videoPositions: {},
     mockLastQuestionIds: {},
     mockExamResults: [],
     profile: { name: '', examDate: defaultExam, plan: 'month', avatar: '' },
@@ -1093,6 +1103,8 @@ let activeReadingTraining = false;
 let activeGrammarTraining = false;
 let activeListeningUnitsTab = 'strategies';
 let expandedLessonId = null;
+let activeLessonVideo = null;
+let youtubeApiScript = null;
 let activeMistakeTab = 'grammar';
 let activeHassaniMistakeSection = 'reading';
 let currentResetCode = '';
@@ -1649,32 +1661,6 @@ function applySectionFade() {
 
 function stabilizeSidebarSurface() {}
 
-let lastWavePalette = '';
-function applyWavePalette(accent, mode) {
-  const key = accent + mode;
-  if (key === lastWavePalette) return;
-  lastWavePalette = key;
-  const { h, s, l } = hexToHsl(accent);
-  const chroma = Math.min(92, s * 1.65);
-  const useReference = accent.toLowerCase() === DEFAULT_ACCENT_COLOR.toLowerCase();
-  document.documentElement.toggleAttribute('data-reference-palette', useReference);
-  const bright = useReference ? '#acafc0' : hslToHex(h, chroma, Math.min(85, 65 + l * .22));
-  const deep = useReference ? '#414766' : hslToHex(h, chroma, 37);
-  const ink = mode === 'dark' ? bright : deep;
-  const root = document.documentElement.style;
-  root.setProperty('--wave-ink', ink);
-  root.setProperty('--wave-bright', bright);
-  const face = mode === 'light' && !useReference ? ink : bright;
-  const fold = useReference ? '#333965' : hslToHex(h, chroma, mode === 'light' ? 68 : 37);
-  root.setProperty('--mark-face', face);
-  root.setProperty('--mark-fold', fold);
-  const shape = document.getElementById('step-wave-shape').outerHTML;
-  const symbol = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" style="--mark-face:'+face+';--mark-fold:'+fold+'">'+shape+'</svg>';
-  const iconUrl = 'data:image/svg+xml,' + encodeURIComponent(symbol);
-  document.querySelector('link[rel="icon"]').href = iconUrl;
-  root.setProperty('--study-symbol', 'url("'+iconUrl+'")');
-}
-
 function applyAppearance() {
   const mode = state.appearance.mode === 'light' ? 'light' : 'dark';
   const root = document.documentElement.style;
@@ -1682,7 +1668,6 @@ function applyAppearance() {
 
   const p = getPalette();
 
-  applyWavePalette(state.appearance.accent || DEFAULT_ACCENT_COLOR, mode);
   root.setProperty('--accent', p.accent);
   root.setProperty('--accent-hover', p.accentHover);
   root.setProperty('--accent-text', p.text);
@@ -2544,6 +2529,7 @@ function navigateTo(view, { recordHistory = true } = {}) {
   const allViews = ['dashboard', 'plan', 'plans', 'mistakes', 'mocks', 'links', 'faq', 'feedback', 'profile', 'settings', 'hassani'];
   if (!allViews.includes(view)) return;
   const previousView = activeNav;
+  if (view !== 'plan') closeLessonVideo();
   const mainApp = document.getElementById('mainApp');
   if (recordHistory && !window.stepPreview && mainApp && !mainApp.classList.contains('hidden') && view !== previousView) {
     const currentState = history.state && typeof history.state === 'object' ? history.state : {};
@@ -5036,6 +5022,7 @@ function switchPlanSection(section) {
   renderPlanSection();
 }
 function toggleLessonAccordion(lessonId) {
+  closeLessonVideo();
   const nextId = expandedLessonId === lessonId ? null : lessonId;
   expandedLessonId = nextId;
 
@@ -5049,6 +5036,80 @@ function toggleLessonAccordion(lessonId) {
     if (drawer) drawer.classList.toggle('is-open', isOpen);
     if (chevron) chevron.classList.toggle('is-open-chevron', isOpen);
   });
+  openExpandedLessonVideo();
+}
+
+function saveLessonVideoPosition() {
+  const video = activeLessonVideo;
+  if (!video?.started || video.owner !== state || video.userId !== currentUser?.id) return;
+  const player = video.player;
+  const playingUrl = player.getVideoUrl();
+  if (!playingUrl || new URL(playingUrl, location.href).searchParams.get('v') !== video.videoId) return;
+  const seconds = Math.floor(player.getCurrentTime());
+  if (!Number.isSafeInteger(seconds) || seconds < 0) return;
+  const position = player.getPlayerState() === YT.PlayerState.ENDED ? 0 : seconds;
+  if ((state.videoPositions[video.key] || 0) === position) return;
+  if (position) state.videoPositions[video.key] = position;
+  else delete state.videoPositions[video.key];
+  saveState();
+}
+
+function closeLessonVideo() {
+  const video = activeLessonVideo;
+  if (!video) return;
+  saveLessonVideoPosition();
+  activeLessonVideo = null;
+  clearInterval(video.timer);
+  video.player?.destroy();
+  video.frame.remove();
+}
+
+function onYouTubeIframeAPIReady() {
+  const video = activeLessonVideo;
+  if (!video || video.player) return;
+  function trackPlayback(status) {
+    if (video !== activeLessonVideo) return;
+    clearInterval(video.timer);
+    if (status === YT.PlayerState.PLAYING) {
+      video.started = true;
+      video.timer = setInterval(saveLessonVideoPosition, 10000);
+    } else if (status === YT.PlayerState.PAUSED || status === YT.PlayerState.ENDED) {
+      saveLessonVideoPosition();
+    }
+  }
+  video.player = new YT.Player(video.frame, {
+    events: {
+      onReady: event => trackPlayback(event.target.getPlayerState()),
+      onStateChange: event => trackPlayback(event.data)
+    }
+  });
+}
+
+function openExpandedLessonVideo() {
+  if (activeNav !== 'plan' || runnerSession) return;
+  const template = document.querySelector('#planSectionList .accordion-drawer.is-open template[data-video-id]');
+  if (!template) return;
+  const videoId = template.dataset.videoId;
+  const key = template.closest('[data-lesson-card]').dataset.lessonCard + ':' + videoId;
+  const frame = template.content.firstElementChild.cloneNode(true);
+  const url = new URL('https://www.youtube.com/embed/' + encodeURIComponent(videoId));
+  url.searchParams.set('rel', '0');
+  url.searchParams.set('enablejsapi', '1');
+  if (location.origin !== 'null') url.searchParams.set('origin', location.origin);
+  if (state.videoPositions[key]) url.searchParams.set('start', state.videoPositions[key]);
+  frame.src = url.href;
+  template.after(frame);
+  activeLessonVideo = { frame, key, videoId, owner: state, userId: currentUser?.id };
+  if (window.YT?.Player) onYouTubeIframeAPIReady();
+  else if (!youtubeApiScript) {
+    youtubeApiScript = document.createElement('script');
+    youtubeApiScript.src = 'https://www.youtube.com/iframe_api';
+    youtubeApiScript.onerror = () => {
+      youtubeApiScript.remove();
+      youtubeApiScript = null;
+    };
+    document.head.append(youtubeApiScript);
+  }
 }
 
 function markAudioListened(lessonId) {
@@ -5113,6 +5174,7 @@ function renderListeningTrainingLinks(container) {
 }
 
 function renderPlanSection() {
+  closeLessonVideo();
   if (['quick', 'grammar', 'reading', 'listening'].includes(state.activePlanSection)) {
     activePlanSection = state.activePlanSection;
   } else if (!['quick', 'grammar', 'reading', 'listening'].includes(activePlanSection)) {
@@ -5295,15 +5357,14 @@ function renderPlanSection() {
                 </div>
 
                 ${item.videoId?`<div class="rounded-xl overflow-hidden aspect-video elevated-box">
-                  <iframe
+                  <template data-video-id="${escapeHtml(item.videoId)}"><iframe
                     class="w-full h-full"
-                    src="https://www.youtube.com/embed/${item.videoId}?rel=0"
                     title="${escapeHtml(item.title)}"
                     frameborder="0"
                     allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
                     referrerpolicy="strict-origin-when-cross-origin"
                     allowfullscreen
-                  ></iframe>
+                  ></iframe></template>
                 </div>`:''}
               </div>`:''}
 
@@ -5345,6 +5406,7 @@ function renderPlanSection() {
     `;
   }).join('');
 
+  openExpandedLessonVideo();
   applySectionFade();
 }
 
@@ -6804,6 +6866,7 @@ function ensureQuizRunnerView(forMock = false) {
 }
 
 function startRunner(config) {
+  closeLessonVideo();
   // Keep the exact state from before this attempt so "exit without saving" can
   // undo answer effects that are otherwise autosaved as the quiz is answered.
   runnerExitCheckpoint={userId:currentUser?.id||null,state:structuredClone(state)};
@@ -7003,15 +7066,6 @@ function getMockSectionRange(sectionKey) {
   return indices.length ? { start: indices[0], end: indices.at(-1) } : null;
 }
 
-function animateStudyQuestion(stage, questionId) {
-  if (stage.dataset.studyQuestion === String(questionId)) return;
-  stage.dataset.studyQuestion = String(questionId);
-  stage.classList.remove('question-enter');
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  void stage.offsetWidth;
-  stage.classList.add('question-enter');
-}
-
 function renderMockExamQuestion() {
   const quizView = document.getElementById('quizRunnerView');
   if (!quizView || !runnerSession) return;
@@ -7059,7 +7113,6 @@ function renderMockExamQuestion() {
   renderMockExamClock();
   const stage = document.getElementById('runnerQuestionStage');
   const chosen = runnerSession.answers[q.id];
-  animateStudyQuestion(stage, q.id);
   const audioKey = String(q.passageId || q.pieceName || q.audio || q.id);
   runnerSession.playedAudioKeys = runnerSession.playedAudioKeys || [];
   const shouldPlayAudio = Boolean(q.audio) && !runnerSession.playedAudioKeys.includes(audioKey);
@@ -7277,7 +7330,6 @@ function renderRunnerQuestion() {
   if (!stage) return;
 
   const pieceTitle = document.getElementById('runnerPieceTitle');
-  animateStudyQuestion(stage, q.id);
   if (pieceTitle) {
     pieceTitle.dataset.passageId=q.passageId||'';
     pieceTitle.textContent = pieceName ? (q.section === 'listening' ? 'المقطع: ' : 'القطعة: ') + pieceName : '';
@@ -7291,7 +7343,7 @@ function renderRunnerQuestion() {
       ${renderPassageScan(q)}
       ${q.passageIntro ? `<div class="subtle-box rounded-xl p-3 text-sm leading-7 whitespace-pre-line" dir="auto">${escapeHtml(q.passageIntro)}</div>` : ''}
       ${q.passage ? `<div class="subtle-box rounded-xl p-4 text-sm leading-7 font-en whitespace-pre-line" dir="auto">${escapeHtml(q.passage)}</div>` : ''}
-      <div class="study-question-text ${/^[ء-ي]/.test(q.prompt) ? 'text-right' : 'font-en'} font-bold whitespace-pre-line" dir="auto">${renderPromptWithLines(q)}</div>
+      <div class="${/^[ء-ي]/.test(q.prompt) ? 'text-right' : 'font-en'} text-base sm:text-lg font-bold leading-relaxed whitespace-pre-line" dir="auto">${renderPromptWithLines(q)}</div>
       ${q.image ? `
         <figure class="quiz-reference-figure">
           <img data-quiz-image="${escapeHtml(q.image)}" alt="${escapeHtml(q.imageAlt || 'شكل توضيحي مرتبط بالسؤال')}" loading="eager" decoding="async">

@@ -1,13 +1,13 @@
-<!DOCTYPE html><html data-reference-palette lang="ar" dir="rtl" class="dark" style="--accent: #4347b6; --accent-hover: #5a5ec2; --accent-text: #9fa2e4; --accent-soft: hsla(238, 46.18473895582329%, 52%, 0.22); --accent-border: hsla(238, 46.18473895582329%, 62%, 0.45); --on-accent: #ffffff; --text-secondary: #c7c8db; --text-muted: #9595b2; --border-color: hsla(238, 46.18473895582329%, 48%, 0.28); --bg-solid: hsla(238, 46.18473895582329%, 7%, 1); --page-glow: radial-gradient(960px 560px at 85% -10%, hsla(238, 46.18473895582329%, 45%, 0.42), transparent 64%), radial-gradient(760px 520px at 0% 10%, hsla(238, 46.18473895582329%, 36%, 0.26), transparent 62%), linear-gradient(180deg, hsla(238, 45%, 11%, 1) 0%, hsla(238, 45%, 6%, 1) 100%); --sidebar-bg: hsla(238, 44%, 8%, 1); --card-bg: hsla(238, 36%, 11%, 1); --subtle-bg: hsla(238, 34%, 15%, 1); --ui-border: hsla(238, 46.18473895582329%, 48%, 0.28); --pri-bg: #4347b6; --pri-hover: #5a5ec2; --sec-bg: hsla(238, 46.18473895582329%, 55%, 0.11); --sec-hover: hsla(238, 46.18473895582329%, 55%, 0.19); --sec-text: #e1e2f4; --soft: hsla(238, 46.18473895582329%, 52%, 0.22); --soft-border: hsla(238, 46.18473895582329%, 62%, 0.45); --fade-card-bg: hsla(238, 36%, 11%, 1); --fade-subtle-bg: hsla(238, 34%, 15%, 1); --fade-border: hsla(238, 46.18473895582329%, 48%, 0.28);"><head>
+<!DOCTYPE html><html lang="ar" dir="rtl" class="dark" style="--accent: #4347b6; --accent-hover: #5a5ec2; --accent-text: #9fa2e4; --accent-soft: hsla(238, 46.18473895582329%, 52%, 0.22); --accent-border: hsla(238, 46.18473895582329%, 62%, 0.45); --on-accent: #ffffff; --text-secondary: #c7c8db; --text-muted: #9595b2; --border-color: hsla(238, 46.18473895582329%, 48%, 0.28); --bg-solid: hsla(238, 46.18473895582329%, 7%, 1); --page-glow: radial-gradient(960px 560px at 85% -10%, hsla(238, 46.18473895582329%, 45%, 0.42), transparent 64%), radial-gradient(760px 520px at 0% 10%, hsla(238, 46.18473895582329%, 36%, 0.26), transparent 62%), linear-gradient(180deg, hsla(238, 45%, 11%, 1) 0%, hsla(238, 45%, 6%, 1) 100%); --sidebar-bg: hsla(238, 44%, 8%, 1); --card-bg: hsla(238, 36%, 11%, 1); --subtle-bg: hsla(238, 34%, 15%, 1); --ui-border: hsla(238, 46.18473895582329%, 48%, 0.28); --pri-bg: #4347b6; --pri-hover: #5a5ec2; --sec-bg: hsla(238, 46.18473895582329%, 55%, 0.11); --sec-hover: hsla(238, 46.18473895582329%, 55%, 0.19); --sec-text: #e1e2f4; --soft: hsla(238, 46.18473895582329%, 52%, 0.22); --soft-border: hsla(238, 46.18473895582329%, 62%, 0.45); --fade-card-bg: hsla(238, 36%, 11%, 1); --fade-subtle-bg: hsla(238, 34%, 15%, 1); --fade-border: hsla(238, 46.18473895582329%, 48%, 0.28);"><head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>منصة مذاكرة ستيب — STEP Prep</title>
-  <link rel="icon" type="image/svg+xml" href="assets/step-mark.svg">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='stepGrad' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%23565ad1'/%3E%3Cstop offset='100%25' stop-color='%2335389c'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='url(%23stepGrad)'/%3E%3Cpath d='M43 18H28a6 6 0 0 0-6 6v2a6 6 0 0 0 6 6h8a6 6 0 0 1 6 6v2a6 6 0 0 1-6 6H21' fill='none' stroke='%23ffffff' stroke-width='5.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='46' cy='18' r='3.5' fill='%23c7d2fe'/%3E%3C/svg%3E">
   <script defer src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&amp;family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=rounded-s1">
+  <link rel="stylesheet" href="css/style.css?v=welcome12">
   <style>
     #platformLoading:not([hidden]) {
       min-height: 100vh;
@@ -17,6 +17,19 @@
       justify-items: center;
       gap: 0.75rem;
       color: var(--text-secondary);
+    }
+    #platformLoading::before {
+      content: "";
+      width: 2rem;
+      height: 2rem;
+      border: 3px solid var(--accent-border);
+      border-top-color: var(--accent-text);
+      border-radius: 50%;
+      animation: platform-loading-spin 0.85s linear infinite;
+    }
+    @keyframes platform-loading-spin { to { transform: rotate(1turn); } }
+    @media (prefers-reduced-motion: reduce) {
+      #platformLoading::before { animation: none; }
     }
     *, *::before, *::after {
       box-sizing: border-box;
@@ -266,14 +279,9 @@
     }
   </style>
   <link rel="stylesheet" href="css/identities.css?v=pieces5">
-  <link rel="stylesheet" href="css/study-platform.css?v=rounded-s1">
 </head>
 <body class="min-h-screen overflow-x-hidden selection:bg-teal-500/20">
-  <svg class="wave-library" aria-hidden="true" width="0" height="0"><defs><g id="step-wave-shape">
-  <path fill="var(--mark-face, #acafc0)" d="M16 5h64a10 10 0 0 1 10 10v6a3 3 0 0 1-3 3H30a2.5 2.5 0 0 0-2.5 2.5v11A2.5 2.5 0 0 0 30 40h50a10 10 0 0 1 10 10v31a10 10 0 0 1-10 10H16A10 10 0 0 1 6 81v-6a3 3 0 0 1 3-3h58a2.5 2.5 0 0 0 2.5-2.5v-10A2.5 2.5 0 0 0 67 57H16A10 10 0 0 1 6 47V15A10 10 0 0 1 16 5Z"/>
-  <path fill="var(--mark-fold, #333965)" d="M57 40h23a10 10 0 0 1 10 10v22H67a2.5 2.5 0 0 0 2.5-2.5v-10A2.5 2.5 0 0 0 67 57H40Z"/>
-</g></defs></svg>
-  <div id="platformLoading" role="status"><svg class="wave-loader" viewBox="0 0 96 96" aria-hidden="true" focusable="false"><use href="#step-wave-shape"/><use class="wave-trace" href="#step-wave-shape"/></svg>جارٍ تحميل المنصة…</div>
+  <div id="platformLoading" role="status">جارٍ تحميل المنصة…</div>
 
   <div id="toast" class="fixed bottom-5 left-5 z-50 max-w-sm rounded-xl px-4 py-3 text-sm font-medium shadow-xl surface-card view-enter hidden">
     <span id="toastMessage">تمت إعادة اللون الافتراضي للمنصة.</span>
@@ -286,7 +294,12 @@
     <div class="w-full max-w-xl surface-card rounded-2xl p-6 sm:p-8 shadow-sm view-enter space-y-6">
       <div class="flex items-center justify-between gap-2">
         <span class="accent-badge text-xs font-semibold px-3 py-1 rounded-full inline-flex items-center gap-2">
-          <svg class="study-mark" viewBox="0 0 96 96" aria-hidden="true" focusable="false"><use href="#step-wave-shape"/></svg>
+          <span class="inline-flex items-center justify-center w-6 h-6 rounded-lg shrink-0" style="background: linear-gradient(135deg, var(--accent, #4347b6), var(--pri-bg, #35389c)); box-shadow: 0 4px 14px rgba(67, 71, 182, 0.35);">
+            <svg class="w-3.5 h-3.5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M16.5 6.5H10a2.5 2.5 0 0 0-2.5 2.5v.5A2.5 2.5 0 0 0 10 12h4a2.5 2.5 0 0 1 2.5 2.5v.5a2.5 2.5 0 0 1-2.5 2.5H7.5"></path>
+              <circle cx="17.5" cy="6.5" r="1.4" fill="currentColor" stroke="none"></circle>
+            </svg>
+          </span>
           <span data-brand-login>منصة مذاكرة ستيب</span>
         </span>
         <a class="welcome-nav" href="https://t.me/iihatem49" target="_blank" rel="noopener noreferrer" aria-label="تواصل معي على تلجرام"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="currentColor"><path d="M21.4 3.7 2.9 10.8c-1.3.5-1.3 1.2-.2 1.5l4.8 1.5 1.8 5.5c.2.7.1 1 .8 1 .5 0 .7-.2 1-.5l2.4-2.3 4.9 3.6c.9.5 1.5.3 1.7-.9L23 5c.3-1.5-.6-2.2-1.6-1.3ZM8.2 13.5l10.9-6.9c.5-.3 1-.1.6.3l-9 8.1-.3 3.2-2.2-4.7Z"/></svg> تواصل معي</a>
@@ -294,32 +307,19 @@
 
       <section id="welcomeStep" aria-labelledby="welcomeTitle">
         <div class="welcome-hero">
-          <canvas id="studyWave" aria-hidden="true"></canvas>
-          <div class="welcome-intro">
-            <h1 id="welcomeTitle" tabindex="-1">استعدّ لاختبار <bdi lang="en">STEP</bdi><br>بخطّة تناسبك.</h1>
-            <p>حدّد موعد اختبارك، ووزّع مذاكرتك بين القراءة والاستماع والقواعد. تابع تقدّمك وراجع أخطاءك بعد المحاكاة.</p>
-            <div class="welcome-actions">
-              <button type="button" onclick="openWelcomeAuth('signup')" class="accent-btn">إنشاء حساب</button>
-              <button type="button" onclick="openWelcomeAuth('login')" class="subtle-box">تسجيل الدخول</button>
-              <button type="button" onclick="proceedToProfileSetup()" class="welcome-guest">الدخول كزائر</button>
-            </div>
+          <h1 id="welcomeTitle" tabindex="-1">استعدّ لاختبار <bdi>STEP</bdi></h1>
+          <p>أنشئ خطة تناسب موعد اختبارك. في مرحلة التأسيس، راجع شروحات القراءة والاستماع والقواعد. ثم طبّق ما تعلّمته في نماذج التدريب، وجرّب محاكي STEP وراجع أخطاءك.</p>
+          <div class="welcome-actions">
+            <button type="button" onclick="openWelcomeAuth('signup')" class="accent-btn">إنشاء حساب</button>
+            <button type="button" onclick="openWelcomeAuth('login')" class="subtle-box">تسجيل الدخول</button>
           </div>
-          <div class="welcome-journey">
-            <ol aria-label="مسار المذاكرة">
-              <li><strong>خطّة يومية</strong><span>حسب موعد اختبارك</span></li>
-              <li><strong>تدريب على المهارات</strong><span>القراءة والاستماع والقواعد</span></li>
-              <li><strong>محاكاة ومراجعة</strong><span>جرّب الاختبار وراجع أخطاءك</span></li>
-            </ol>
-          </div>
+          <button type="button" onclick="proceedToProfileSetup()" class="welcome-guest">استكشف المنصة كزائر ←</button>
         </div>
-        <section id="welcomeTracks" aria-labelledby="tracksTitle">
-          <h2 id="tracksTitle">مهارات التدريب</h2>
-          <dl class="track-list">
-            <div><dt>فهم المقروء</dt><dd>حدّد الفكرة الرئيسة واستخرج التفاصيل من النص.</dd><dd lang="en">Reading</dd></div>
-            <div><dt>فهم المسموع</dt><dd>استمع إلى المقطع وأجب عن أسئلة الفهم.</dd><dd lang="en">Listening</dd></div>
-            <div><dt>القواعد</dt><dd>اختر الصيغة الصحيحة لإكمال الجملة.</dd><dd lang="en">Grammar</dd></div>
-          </dl>
-        </section>
+        <div id="welcomeTracks" class="welcome-tracks">
+          <article><div class="track-art book-art" aria-hidden="true"><i></i><i></i></div><h2>فهم المقروء</h2><p>تدرّب على تحديد الفكرة الرئيسة وفهم تفاصيل القطعة.</p></article>
+          <article><div class="track-art sound-art" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><h2>فهم المسموع</h2><p>تدرّب على فهم المقاطع الصوتية والإجابة عن أسئلتها.</p></article>
+          <article><div class="track-art type-art" aria-hidden="true">Aa<span>.</span></div><h2>القواعد</h2><p>تدرّب على تطبيق القواعد باختيار الإجابة الصحيحة.</p></article>
+        </div>
         <footer id="welcomeFooter" class="mt-8 pt-2"></footer>
       </section>
 
@@ -433,7 +433,12 @@
         </button>
         <button type="button" data-app-back onclick="goBackInApp()" class="hidden p-2 rounded-lg subtle-box cursor-pointer" aria-label="الرجوع للصفحة السابقة" title="رجوع">←</button>
         <span class="inline-flex items-center gap-2 font-bold text-base">
-          <svg class="study-mark" viewBox="0 0 96 96" aria-hidden="true" focusable="false"><use href="#step-wave-shape"/></svg>
+          <span class="inline-flex items-center justify-center w-9 h-9 rounded-xl shrink-0" style="background: linear-gradient(135deg, var(--accent, #4347b6), var(--pri-bg, #35389c)); box-shadow: 0 4px 14px rgba(67, 71, 182, 0.35);">
+            <svg class="w-5 h-5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M16.5 6.5H10a2.5 2.5 0 0 0-2.5 2.5v.5A2.5 2.5 0 0 0 10 12h4a2.5 2.5 0 0 1 2.5 2.5v.5a2.5 2.5 0 0 1-2.5 2.5H7.5"></path>
+              <circle cx="17.5" cy="6.5" r="1.4" fill="currentColor" stroke="none"></circle>
+            </svg>
+          </span>
           <span data-home-bound="1" class="cursor-pointer" title="العودة إلى الصفحة الرئيسية">منصة ستيب <span data-platform-beta="1" class="font-en text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full accent-badge align-middle mr-1.5">BETA</span></span>
         </span>
       </div>
@@ -452,7 +457,12 @@
       <div class="p-4">
         <div class="flex items-center justify-between px-2 py-3 mb-4 border-b" style="border-color: var(--border-color);">
           <div class="flex items-center gap-2.5">
-            <svg class="study-mark" viewBox="0 0 96 96" aria-hidden="true" focusable="false"><use href="#step-wave-shape"/></svg>
+            <span class="inline-flex items-center justify-center w-9 h-9 rounded-xl shrink-0" style="background: linear-gradient(135deg, var(--accent, #4347b6), var(--pri-bg, #35389c)); box-shadow: 0 4px 14px rgba(67, 71, 182, 0.35);">
+              <svg class="w-5 h-5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M16.5 6.5H10a2.5 2.5 0 0 0-2.5 2.5v.5A2.5 2.5 0 0 0 10 12h4a2.5 2.5 0 0 1 2.5 2.5v.5a2.5 2.5 0 0 1-2.5 2.5H7.5"></path>
+                <circle cx="17.5" cy="6.5" r="1.4" fill="currentColor" stroke="none"></circle>
+              </svg>
+            </span>
             <div>
               <div class="font-bold text-lg leading-tight cursor-pointer" data-home-bound="1" title="العودة إلى الصفحة الرئيسية">منصة ستيب <span data-platform-beta="1" class="font-en text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full accent-badge align-middle mr-1.5">BETA</span></div>
               <div class="text-xs mt-0.5" style="color: var(--text-muted);">قرامر • ريدنق • استماع</div>
@@ -717,7 +727,7 @@
                 </div>
 
                 <div class="rounded-xl overflow-hidden aspect-video elevated-box">
-                  <iframe class="w-full h-full" src="https://www.youtube.com/embed/ZoVzGv7ujuk?rel=0" title="حروف الجر" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen=""></iframe>
+                  <template data-video-id="ZoVzGv7ujuk"><iframe class="w-full h-full" title="حروف الجر" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen=""></iframe></template>
                 </div>
               </div>
 
@@ -793,7 +803,7 @@
                 </div>
 
                 <div class="rounded-xl overflow-hidden aspect-video elevated-box">
-                  <iframe class="w-full h-full" src="https://www.youtube.com/embed/sVawf3vK1xE?rel=0" title="الأسماء المعدودة والغير معدودة - أدوات التعريف - أهم محددات الكمية" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen=""></iframe>
+                  <template data-video-id="sVawf3vK1xE"><iframe class="w-full h-full" title="الأسماء المعدودة والغير معدودة - أدوات التعريف - أهم محددات الكمية" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen=""></iframe></template>
                 </div>
               </div>
 
@@ -869,7 +879,7 @@
                 </div>
 
                 <div class="rounded-xl overflow-hidden aspect-video elevated-box">
-                  <iframe class="w-full h-full" src="https://www.youtube.com/embed/DYzPlTMnht8?rel=0" title="المقارنة" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen=""></iframe>
+                  <template data-video-id="DYzPlTMnht8"><iframe class="w-full h-full" title="المقارنة" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen=""></iframe></template>
                 </div>
               </div>
 
@@ -945,7 +955,7 @@
                 </div>
 
                 <div class="rounded-xl overflow-hidden aspect-video elevated-box">
-                  <iframe class="w-full h-full" src="https://www.youtube.com/embed/14_fOZUTZXs?rel=0" title="الضمائر" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen=""></iframe>
+                  <template data-video-id="14_fOZUTZXs"><iframe class="w-full h-full" title="الضمائر" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen=""></iframe></template>
                 </div>
               </div>
 
@@ -1021,7 +1031,7 @@
                 </div>
 
                 <div class="rounded-xl overflow-hidden aspect-video elevated-box">
-                  <iframe class="w-full h-full" src="https://www.youtube.com/embed/eN9DSTobyIA?rel=0" title="تصريفات الأفعال البسيطة" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen=""></iframe>
+                  <template data-video-id="eN9DSTobyIA"><iframe class="w-full h-full" title="تصريفات الأفعال البسيطة" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen=""></iframe></template>
                 </div>
               </div>
 
@@ -1097,7 +1107,7 @@
                 </div>
 
                 <div class="rounded-xl overflow-hidden aspect-video elevated-box">
-                  <iframe class="w-full h-full" src="https://www.youtube.com/embed/0_I_5FS0gak?rel=0" title="تصريفات الأفعال المستمرة" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen=""></iframe>
+                  <template data-video-id="0_I_5FS0gak"><iframe class="w-full h-full" title="تصريفات الأفعال المستمرة" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen=""></iframe></template>
                 </div>
               </div>
 
@@ -1173,7 +1183,7 @@
                 </div>
 
                 <div class="rounded-xl overflow-hidden aspect-video elevated-box">
-                  <iframe class="w-full h-full" src="https://www.youtube.com/embed/XzIE7ysliWY?rel=0" title="قاعدة مصدر الفعل" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen=""></iframe>
+                  <template data-video-id="XzIE7ysliWY"><iframe class="w-full h-full" title="قاعدة مصدر الفعل" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen=""></iframe></template>
                 </div>
               </div>
 
@@ -1249,7 +1259,7 @@
                 </div>
 
                 <div class="rounded-xl overflow-hidden aspect-video elevated-box">
-                  <iframe class="w-full h-full" src="https://www.youtube.com/embed/6uo5YSxttro?rel=0" title="ماهو التصريف الثالث" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen=""></iframe>
+                  <template data-video-id="6uo5YSxttro"><iframe class="w-full h-full" title="ماهو التصريف الثالث" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen=""></iframe></template>
                 </div>
               </div>
 
@@ -1325,7 +1335,7 @@
                 </div>
 
                 <div class="rounded-xl overflow-hidden aspect-video elevated-box">
-                  <iframe class="w-full h-full" src="https://www.youtube.com/embed/QEyFr9mtnpY?rel=0" title="تصريفات الأفعال التامة" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen=""></iframe>
+                  <template data-video-id="QEyFr9mtnpY"><iframe class="w-full h-full" title="تصريفات الأفعال التامة" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen=""></iframe></template>
                 </div>
               </div>
 
@@ -1401,7 +1411,7 @@
                 </div>
 
                 <div class="rounded-xl overflow-hidden aspect-video elevated-box">
-                  <iframe class="w-full h-full" src="https://www.youtube.com/embed/IPZbB6Ev_Ys?rel=0" title="تصريفات الأفعال التامة المستمرة" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen=""></iframe>
+                  <template data-video-id="IPZbB6Ev_Ys"><iframe class="w-full h-full" title="تصريفات الأفعال التامة المستمرة" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen=""></iframe></template>
                 </div>
               </div>
 
@@ -1477,7 +1487,7 @@
                 </div>
 
                 <div class="rounded-xl overflow-hidden aspect-video elevated-box">
-                  <iframe class="w-full h-full" src="https://www.youtube.com/embed/IoYvLJeAFAY?rel=0" title="الكلمات الدلالية" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen=""></iframe>
+                  <template data-video-id="IoYvLJeAFAY"><iframe class="w-full h-full" title="الكلمات الدلالية" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen=""></iframe></template>
                 </div>
               </div>
 
@@ -1553,7 +1563,7 @@
                 </div>
 
                 <div class="rounded-xl overflow-hidden aspect-video elevated-box">
-                  <iframe class="w-full h-full" src="https://www.youtube.com/embed/TLkC72-0BrU?rel=0" title="الروابط الزمنية" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen=""></iframe>
+                  <template data-video-id="TLkC72-0BrU"><iframe class="w-full h-full" title="الروابط الزمنية" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen=""></iframe></template>
                 </div>
               </div>
 
@@ -1629,7 +1639,7 @@
                 </div>
 
                 <div class="rounded-xl overflow-hidden aspect-video elevated-box">
-                  <iframe class="w-full h-full" src="https://www.youtube.com/embed/JpjHie-8P6c?rel=0" title="الجملة الشرطية بإستخدام if" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen=""></iframe>
+                  <template data-video-id="JpjHie-8P6c"><iframe class="w-full h-full" title="الجملة الشرطية بإستخدام if" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen=""></iframe></template>
                 </div>
               </div>
 
@@ -1705,7 +1715,7 @@
                 </div>
 
                 <div class="rounded-xl overflow-hidden aspect-video elevated-box">
-                  <iframe class="w-full h-full" src="https://www.youtube.com/embed/Aap8HZh7S48?rel=0" title="ضمائر الوصل والإستفهام" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen=""></iframe>
+                  <template data-video-id="Aap8HZh7S48"><iframe class="w-full h-full" title="ضمائر الوصل والإستفهام" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen=""></iframe></template>
                 </div>
               </div>
 
@@ -1781,7 +1791,7 @@
                 </div>
 
                 <div class="rounded-xl overflow-hidden aspect-video elevated-box">
-                  <iframe class="w-full h-full" src="https://www.youtube.com/embed/qmmiHJQkbqA?rel=0" title="الأفعال الناقصة (المساعدة)" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen=""></iframe>
+                  <template data-video-id="qmmiHJQkbqA"><iframe class="w-full h-full" title="الأفعال الناقصة (المساعدة)" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen=""></iframe></template>
                 </div>
               </div>
 
@@ -1857,7 +1867,7 @@
                 </div>
 
                 <div class="rounded-xl overflow-hidden aspect-video elevated-box">
-                  <iframe class="w-full h-full" src="https://www.youtube.com/embed/GcDywa82KPE?rel=0" title="المبني للمجهول" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen=""></iframe>
+                  <template data-video-id="GcDywa82KPE"><iframe class="w-full h-full" title="المبني للمجهول" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen=""></iframe></template>
                 </div>
               </div>
 
@@ -1933,7 +1943,7 @@
                 </div>
 
                 <div class="rounded-xl overflow-hidden aspect-video elevated-box">
-                  <iframe class="w-full h-full" src="https://www.youtube.com/embed/MbJJVTg6kUA?rel=0" title="قاعدة الحروف الكبيرة" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen=""></iframe>
+                  <template data-video-id="MbJJVTg6kUA"><iframe class="w-full h-full" title="قاعدة الحروف الكبيرة" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen=""></iframe></template>
                 </div>
               </div>
 
@@ -2009,7 +2019,7 @@
                 </div>
 
                 <div class="rounded-xl overflow-hidden aspect-video elevated-box">
-                  <iframe class="w-full h-full" src="https://www.youtube.com/embed/ckZApAP03hU?rel=0" title="علامات الترقيم" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen=""></iframe>
+                  <template data-video-id="ckZApAP03hU"><iframe class="w-full h-full" title="علامات الترقيم" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen=""></iframe></template>
                 </div>
               </div>
 
@@ -2163,7 +2173,7 @@
             </div>
 
             <div class="pt-4 border-t space-y-3" style="border-color:var(--border-color)">
-              <div class="wave-setting"><svg class="setting-mark" viewBox="0 0 96 96" aria-hidden="true" focusable="false"><use href="#step-wave-shape"/><use class="wave-trace" href="#step-wave-shape"/></svg><div><h3 class="text-sm font-bold">لون المنصة</h3><p class="text-xs mt-1" style="color:var(--text-muted)">اختر لون الشعار والأزرار والعناصر.</p></div></div>
+              <div><h3 class="text-sm font-bold">لون المنصة</h3><p class="text-xs mt-1" style="color:var(--text-muted)">اختر لوناً جاهزاً أو خصص لون الأزرار والعناصر.</p></div>
               <div class="flex flex-wrap gap-2" id="colorPresets">
                 <button type="button" class="accent-swatch-btn" data-swatch="#34395f" aria-label="بنفسجي داكن" title="بنفسجي داكن" style="background:#34395f"></button>
                 <button type="button" class="accent-swatch-btn" data-swatch="#304765" aria-label="أزرق هادئ" title="أزرق هادئ" style="background:#304765"></button>
@@ -3106,7 +3116,7 @@
   <script defer src="js/grammar-lines.js?v=pieces5"></script>
   <script defer src="js/layout-defaults.js?v=launch18c"></script>
   <script defer src="js/layout.js?v=launch18c"></script>
-  <script defer src="js/content-updates.js?v=f18e698d697c"></script>
+  <script defer src="js/content-updates.js?v=launch18c"></script>
   <script defer src="js/content-sync.js?v=cloud20"></script>
   <script defer src="js/preview.js?v=cloud20"></script>
   <script defer src="js/feedback.js?v=cloud20"></script>
@@ -3114,8 +3124,7 @@
   <script defer src="js/grammar-training.js?v=grammarModels1"></script>
   <script defer src="js/reading-training.js?v=cloud20"></script>
   <script defer src="js/mock-results.js?v=launch18c"></script>
-  <script defer src="js/app.js?v=rounded-s1"></script>
-  <script defer src="js/welcome-studio.js?v=welcome-final"></script>
+  <script defer src="js/app.js?v=videoProgress1"></script>
 
 <input type="file" id="directAvatarFileInput" accept="image/*" style="display: none;"><div id="unsolvedQuizConfirmModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75">
     <div id="unsolvedQuizConfirmBox" style="background-color: #111827; color: #f8fafc; border: 1px solid rgba(251, 191, 36, 0.45);" class="w-full max-w-md rounded-2xl p-6 space-y-5 shadow-2xl">
