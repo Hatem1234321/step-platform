@@ -1,4 +1,19 @@
 // Locally published models are also the fallback when the cloud is unavailable.
+const publishedGrammarQuestions = new Map(window.STEP_QUESTION_MODELS.grammar.flatMap(
+  model => model.questions.map(question => [question.id, question])
+));
+
+// Older attempts and developer updates may still contain a source note in this field.
+function grammarExplanationFor(question, original = publishedGrammarQuestions.get(question.originalQuestionId || question.id)) {
+  const saved = question.explanation;
+  if (saved && !/^الإجابة (?:مسطّرة في المصدر|مذكورة في المصدر|واردة في ملف الأكثر تكرارًا)\.?$/.test(saved)) return saved;
+  const correct = question.correctIndex ?? question.correct;
+  if (original?.prompt === question.prompt && original.correctIndex === correct &&
+      original.options.length === question.options.length &&
+      original.options.every((option, index) => option === question.options[index])) return original.explanation;
+  return '';
+}
+
 (() => {
   const original = { ...window.STEP_QUESTION_MODELS, reading:window.HASSANI_READING_QUIZZES };
   const units = Object.fromEntries(Object.entries(UNITS_BY_SECTION).map(([k,list])=>[k,list.slice()]));

@@ -107,6 +107,7 @@ function snapshotMockAnswers(questions, answers) {
   return questions.map(q => ({
     id:q.originalQuestionId || q.id, section:q.examSection, prompt:q.prompt, options:[...q.options],
     selected:answers[q.id] ?? null, correct:q.correctIndex, image:q.image || undefined,
+    ...(q.examSection === 'grammar' ? { explanation: grammarExplanationFor(q) } : {}),
     promptUnderlines:q.promptUnderlines, passageImage:q.passageImage || undefined
   }));
 }
@@ -116,7 +117,7 @@ function openAnswerReview(result) {
   const rows = result.review.map((q,i) => ({q, number:i+1,
     status:q.selected == null ? 'skipped' : q.selected === q.correct ? 'correct' : 'wrong'}));
   const bank = window.HASSANI_MODELS_DATA;
-  const originals = new Map([...bank.reading,...bank.frequent,...bank.listening]
+  const originals = new Map([...bank.reading,...bank.frequent,...bank.listening,...bank.grammar]
     .flatMap(m=>m.questions.map(q=>[q.id,q])));
   const dialog = document.createElement('dialog');
   dialog.className = 'exam-result surface-card exam-review';
@@ -140,6 +141,7 @@ function openAnswerReview(result) {
     list.innerHTML = visible.map(({q,number,status})=>{
       const labels = {correct:'صحيحة',wrong:'خاطئة',skipped:'متروكة'};
       const original = originals.get(q.id);
+      const explanation = q.section === 'grammar' ? grammarExplanationFor(q, original) : '';
       const same = original?.prompt === q.prompt;
       const context = same && original.passage?.trim() ?
         `<details><summary>عرض القطعة</summary><p dir="auto">${escapeHtml(original.passage)}</p></details>` : renderPassageScan(q);
@@ -154,6 +156,7 @@ function openAnswerReview(result) {
         ${q.options.map((option,i)=>`<div class="review-option ${i===q.correct?'right':i===q.selected?'miss':''}">
           <span dir="auto">${escapeHtml(option)}</span>
           ${i===q.correct ? `<small>${i===q.selected?'إجابتك الصحيحة':'الإجابة الصحيحة'}</small>` : i===q.selected?'<small>إجابتك</small>':''}</div>`).join('')}
+        ${explanation ? `<p dir="rtl"><strong>شرح الإجابة</strong> · ${escapeHtml(explanation)}</p>` : ''}
         </article>`;
     }).join('') || '<p>لا توجد أسئلة تطابق اختيارك.</p>';
     list.scrollTop = 0;

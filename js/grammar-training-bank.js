@@ -43,9 +43,6 @@ function rebuildGrammarPractice(models) {
     });
   }
 
-  // Normalize blank lengths and typography only for duplicate detection.
-  const normalize = text => text.toLowerCase().replace(/[’‘]/g, "'")
-    .replace(/[.…_–—-]{2,}/g, '_').replace(/\s+/g, '');
   function mix(groups, limit = Infinity) {
     const seen = new Set(), result = [];
     const rows = Math.max(...groups.map(group => group.length));
@@ -53,7 +50,7 @@ function rebuildGrammarPractice(models) {
       for (const group of groups) {
         const q = group[i];
         if (!q) continue;
-        const key = normalize(q.prompt) + '|' + normalize(q.options[q.correctIndex]);
+        const key = quizQuestionKey(q);
         if (seen.has(key)) continue;
         seen.add(key);
         result.push(q);

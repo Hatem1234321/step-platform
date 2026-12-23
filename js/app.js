@@ -1830,6 +1830,38 @@ function normalizeMockQuestionKey(value) {
     .trim();
 }
 
+function quizQuestionKey(question) {
+  const section = question.examSection || question.section || '';
+  const normalize = value => String(value ?? '').normalize('NFKC').toLowerCase()
+    .replace(/['’‘`]/g, '')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+  const [firstLine, body] = String(question.prompt || '').trim().split(/\n(.*)/s);
+  const prompt = normalize(question.prompt)
+    .replace(/\bcapatalization\b/g, 'capitalization')
+    .replace(/\bpunctiuation\b|\bpunctution\b/g, 'punctuation');
+  // Short instructions can be identical across exercises whose sentences are all in the options.
+  const instructionOnly = !body?.trim() && /^(?:(?:in )?which|choose|select|to which)\b/i.test(firstLine);
+  const correctText = normalize(question.options?.[question.correctIndex]);
+  if (section === 'grammar' && instructionOnly && correctText.split(' ').length >= 5) {
+    const task = /\bcapitalization\b/.test(prompt) ? 'capitalization'
+      : /\bpunctuation\b/.test(prompt) ? 'punctuation' : 'sentence';
+    return JSON.stringify([section, task, correctText]);
+  }
+  const needsOptions = instructionOnly || section !== 'grammar' || /^(?:i don ?t know|i have no idea) where$/.test(prompt);
+  const options = needsOptions ? (question.options || []).map(normalize).sort().join('|') : '';
+  return JSON.stringify([section, prompt, options]);
+}
+
+function uniqueQuizQuestions(questions, seen = new Set()) {
+  return questions.filter(question => {
+    const key = quizQuestionKey(question);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
 function getMockQuestionPools() {
   const bank = window.HASSANI_MODELS_DATA || {};
   const valid = q => Array.isArray(q.options) && q.options.length === 4 &&
@@ -1886,21 +1918,21 @@ function generateBalancedMockQuestions(totalCount = 100, pools = getMockQuestion
   const readingCount = isSmall ? 20 : 40;
   const grammarCount = isSmall ? 20 : 40;
   const frequentTotal = total / 10;
-  const frequentReading = selectMockReading(pools.frequent.reading, isSmall ? 2 : 4);
+  const frequentReading = selectMockReading(uniqueQuizQuestions(pools.frequent.reading), isSmall ? 2 : 4);
+  const readingKeys = new Set(frequentReading.map(quizQuestionKey));
   const reading = [
-    ...selectMockReading(pools.basic.reading.filter(q => !frequentReading.some(f => f.ref === q.id)), readingCount - frequentReading.length),
+    ...selectMockReading(uniqueQuizQuestions(pools.basic.reading.filter(q => !frequentReading.some(f => f.ref === q.id)), readingKeys), readingCount - frequentReading.length),
     ...frequentReading
   ];
   const frequentListeningCount = isSmall ? 1 : 2;
   const frequentGrammarCount = frequentTotal - frequentReading.length - frequentListeningCount;
-  const listening = [
-    ...pickRandomSample(pools.basic.listening, listeningCount - frequentListeningCount),
-    ...pickRandomSample(pools.frequent.listening, frequentListeningCount)
-  ];
-  const grammar = [
-    ...pickRandomSample(pools.basic.grammar, grammarCount - frequentGrammarCount),
-    ...pickRandomSample(pools.frequent.grammar, frequentGrammarCount)
-  ];
+  const sampleSection = (section, count, frequentCount) => {
+    const frequent = pickRandomSample(uniqueQuizQuestions(pools.frequent[section]), frequentCount);
+    const used = new Set(frequent.map(quizQuestionKey));
+    return [...pickRandomSample(uniqueQuizQuestions(pools.basic[section], used), count - frequentCount), ...frequent];
+  };
+  const listening = sampleSection('listening', listeningCount, frequentListeningCount);
+  const grammar = sampleSection('grammar', grammarCount, frequentGrammarCount);
   if (listening.length !== listeningCount || reading.length !== readingCount || grammar.length !== grammarCount) return [];
   const shuffleQuestionGroups = (questions, section) => {
     if (section === 'grammar') return pickRandomSample(questions, questions.length);
@@ -5572,6 +5604,7 @@ function toggleLessonComplete(lessonId) {
           const passage = entry.passages?.[q.passageId];
           return {
             ...q, section: key, modelId: id, modelTitle: title, source,
+            ...(key === 'grammar' ? { explanation: grammarExplanationFor(q) } : {}),
             pieceName: passage?.title || q.pieceName,
             passageIntro: passage?.intro || q.passageIntro,
             passage: passage?.text || q.passage
@@ -6411,19 +6444,22 @@ function getMockExamProgressKey(totalCount = 100) {
   return `mock-exam-v3:listening-reading-grammar:${totalCount}`;
 }
 
-function mockQuestionIdentity(question) {
-  return `${question.modelId || ''}::${question.originalQuestionId || question.id}`;
-}
-
 function generateFreshMockQuestions(total, previousQuestions = []) {
-  const previous = new Set(previousQuestions.map(q => typeof q === 'string' ? q : mockQuestionIdentity(q)));
+  const previous = new Set(previousQuestions.map(q => typeof q === 'string' ? q : quizQuestionKey(q)));
   const pools = getMockQuestionPools();
+  if (previous.size) {
+    const fresh = Object.fromEntries(Object.entries(pools).map(([source, sections]) => [source,
+      Object.fromEntries(Object.entries(sections).map(([section, questions]) =>
+        [section, questions.filter(q => !previous.has(quizQuestionKey(q)))]))]));
+    const candidate = generateBalancedMockQuestions(total, fresh);
+    if (candidate.length === total) return candidate;
+  }
   let best = [];
   let bestOverlap = Infinity;
   for (let attempt = 0; attempt < 8; attempt++) {
     const candidate = generateBalancedMockQuestions(total, pools);
     if (candidate.length !== total) return candidate;
-    const overlap = candidate.reduce((count, q) => count + Number(previous.has(mockQuestionIdentity(q))), 0);
+    const overlap = candidate.reduce((count, q) => count + Number(previous.has(quizQuestionKey(q))), 0);
     if (overlap < bestOverlap) { best = candidate; bestOverlap = overlap; }
     if (overlap === 0) break;
   }
@@ -6445,6 +6481,43 @@ function restoreReadingContext(questions) {
   });
 }
 
+function restoreMockQuestions(saved) {
+  const questions = restoreReadingContext(saved.mockQuestions);
+  const used = new Set(questions.map(quizQuestionKey));
+  if (used.size === questions.length) return { questions, saved };
+
+  const pools = getMockQuestionPools();
+  const seen = new Set();
+  const answers = { ...saved.answers };
+  const flagged = new Set(saved.flaggedIds || []);
+  const keptIds = new Set(uniqueQuizQuestions(questions).map(q => q.id));
+  const restored = questions.map(question => {
+    const key = quizQuestionKey(question);
+    if (!seen.has(key)) {
+      seen.add(key);
+      return question;
+    }
+    const section = question.examSection;
+    const source = question.isFrequent ? 'frequent' : 'basic';
+    const candidates = pools[source][section].filter(q => !used.has(quizQuestionKey(q)));
+    const matchingPassage = candidates.find(q => q.modelId === question.modelId && q.passageId && q.passageId === question.passageId);
+    const replacement = matchingPassage || pickRandomSample(candidates, 1)[0];
+    if (!replacement) return question;
+    if (!keptIds.has(question.id)) {
+      delete answers[question.id];
+      flagged.delete(question.id);
+    }
+    used.add(quizQuestionKey(replacement));
+    return {
+      ...replacement, examSection: section, examPart: question.examPart, examTotal: question.examTotal,
+      sourceType: replacement.sourceType || 'unit', originalQuestionId: replacement.id,
+      id: `${section}:${replacement.modelId || 'bank'}:${replacement.id}`
+    };
+  });
+  return { questions: restored, saved: { ...saved, answers, flaggedIds: [...flagged],
+    questionOrder: restored.map(q => `${q.modelId || ''}::${q.id}`) } };
+}
+
 function startMockExam(totalCount = 100, { newAttempt = false } = {}) {
   const total = Number(totalCount) === 50 ? 50 : 100;
   const title = `${total === 50 ? 'المحاكي الصغير' : 'الاختبار المحاكي'} — Listening · Reading · Grammar`;
@@ -6456,8 +6529,10 @@ function startMockExam(totalCount = 100, { newAttempt = false } = {}) {
     showToast('تقدم هذا المحاكي محفوظ، لكن تعذر تحميل أسئلته. حاول تحديث الصفحة.');
     return;
   }
-  const questions = !newAttempt && !saved?.completed && savedQuestions.length === total
-    ? restoreReadingContext(savedQuestions).map(q => ({ ...q, examPart: 1 }))
+  const resumed = !newAttempt && !saved?.completed && savedQuestions.length === total
+    ? restoreMockQuestions(saved) : null;
+  const questions = resumed
+    ? resumed.questions.map(q => ({ ...q, examPart: 1 }))
     : generateFreshMockQuestions(total, previousQuestions);
 
   if (questions.length !== total) {
@@ -6473,7 +6548,7 @@ function startMockExam(totalCount = 100, { newAttempt = false } = {}) {
       : { listening: [30], reading: [60], grammar: [40] }
   };
 
-  if (!newAttempt && saved && !saved.completed && savedQuestions.length === total) {
+  if (resumed) {
     const currentSection = questions[Math.min(saved.currentIndex || 0, questions.length - 1)]?.examSection;
     const previousSections = currentSection === 'grammar' ? ['listening', 'reading'] : currentSection === 'reading' ? ['listening'] : [];
     const earlierSeconds = previousSections.reduce((sum, section) => sum + (total === 50
@@ -6481,12 +6556,12 @@ function startMockExam(totalCount = 100, { newAttempt = false } = {}) {
     const sectionElapsed = savedQuestions.some(q => Number(q.examPart) > 1)
       ? Math.max(0, (Number(saved.elapsedSeconds) || 0) - earlierSeconds)
       : Number(saved.partElapsedSeconds) || 0;
-    startRunner({ ...config, resumeSession: { ...saved, partElapsedSeconds: Math.min(sectionElapsed, getMockPartDurationSeconds(questions[saved.currentIndex || 0])) } });
+    startRunner({ ...config, resumeSession: { ...resumed.saved, partElapsedSeconds: Math.min(sectionElapsed, getMockPartDurationSeconds(questions[saved.currentIndex || 0])) } });
   } else {
     if (saved) clearRunnerProgress(progressKey);
     startRunner(config);
     state.mockLastQuestionIds ||= {};
-    state.mockLastQuestionIds[total] = questions.map(mockQuestionIdentity);
+    state.mockLastQuestionIds[total] = questions.map(quizQuestionKey);
     saveState();
   }
 }
@@ -6977,6 +7052,18 @@ function startRunner(config) {
       runnerQuestions = [...restored, ...runnerQuestions.filter(q => !restoredKeys.has(questionKey(q)))];
     }
   }
+  if (config.mode !== 'mock_quiz') {
+    const current = runnerQuestions.find(q => `${q.modelId || ''}::${q.id}` === savedOrder?.[config.resumeSession.currentIndex]);
+    const savedAnswers = config.resumeSession?.answers || {};
+    const answered = runnerQuestions.filter(q => Object.hasOwn(savedAnswers, q.id) &&
+      q.editRevision === config.resumeSession.editRevisions?.[q.id]);
+    const keep = new Set(uniqueQuizQuestions([...answered, ...runnerQuestions]));
+    runnerQuestions = [...new Set(runnerQuestions.filter(q => keep.has(q)))];
+    if (current) {
+      const position = runnerQuestions.findIndex(q => quizQuestionKey(q) === quizQuestionKey(current));
+      config = { ...config, resumeSession: { ...config.resumeSession, currentIndex: Math.max(0, position) } };
+    }
+  }
   const questionOrder = runnerQuestions.map(q => `${q.modelId || ''}::${q.id}`);
   if (config.resumeSession) {
     let currentIndex = Number(config.resumeSession.currentIndex) || 0;
@@ -7000,9 +7087,6 @@ function startRunner(config) {
         if (index >= 0 && index === question.options.lastIndexOf(oldText)) answers[question.id] = index;
         else delete answers[question.id];
       }
-      const priorPosition = savedOrder?.[currentIndex];
-      const newPosition = priorPosition ? questionOrder.indexOf(priorPosition) : -1;
-      if (newPosition >= 0) currentIndex = newPosition;
     }
     runnerSession = {
       ...config.resumeSession,
@@ -7488,7 +7572,8 @@ function renderRunnerQuestion() {
         <div class="text-xs font-bold">
           ${!isGradable ? 'لا يحدد الملف إجابة صحيحة لهذا السؤال؛ لن يدخل في الدرجة أو بنك الأخطاء.' : isCorrect ? 'إجابة صحيحة — أحسنت!' : 'إجابة غير صحيحة — تم حفظ السؤال تلقائياً في بنك الأخطاء'}
         </div>
-        <p class="text-sm leading-relaxed" dir="auto">${escapeHtml(q.explanation)}</p>
+        ${q.section === 'grammar' ? '<strong class="text-xs">شرح الإجابة</strong>' : ''}
+        <p class="text-sm leading-relaxed" dir="${q.section === 'grammar' ? 'rtl' : 'auto'}">${escapeHtml(q.section === 'grammar' ? grammarExplanationFor(q) : q.explanation)}</p>
       </div>
     ` : ''}
   `;
@@ -7843,7 +7928,7 @@ function renderMistakesSection() {
           </div>
         </div>
 
-        <p class="text-xs leading-relaxed" style="color: var(--text-secondary);">${escapeHtml(m.explanation || '')}</p>
+        <p class="text-xs leading-relaxed" style="color: var(--text-secondary);">${escapeHtml(m.section === 'grammar' ? grammarExplanationFor(m) : m.explanation || '')}</p>
       </div>
     `;
   }).join('');
