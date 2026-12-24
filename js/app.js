@@ -2765,7 +2765,6 @@ function siteFooterHtml() {
   const tgIcon = getTelegramIconSvg('w-4 h-4');
   return `
     <div class="surface-card rounded-2xl p-5 sm:p-6 space-y-4 text-center">
-      <div class="font-bold text-sm sm:text-base">إعداد وتطوير: حاتم</div>
 
       <div class="flex flex-wrap items-center justify-center gap-3">
         <a
@@ -5197,11 +5196,12 @@ function onYouTubeIframeAPIReady() {
       onReady({target}) {
         if (video !== activeLessonVideo) return;
         video.ready = true;
-        if (video.restoreAt) target.seekTo(video.restoreAt, true);
+
         video.timer = setInterval(saveLessonVideoPosition, 5000);
       },
       onStateChange({data, target}) {
         if (video !== activeLessonVideo || !video.ready) return;
+        if (data === YT.PlayerState.PLAYING && video.restoreAt && !video.loadingPanel) showVideoPreparation(video);
         if (data === YT.PlayerState.PLAYING && video.restoreAt && !video.retriedSeek &&
             target.getCurrentTime() < video.restoreAt - 3) {
           video.retriedSeek = true;
@@ -5218,6 +5218,24 @@ function onYouTubeIframeAPIReady() {
     }
   });
 }
+
+function showVideoPreparation(video) {
+    const panel = document.createElement('div');
+    panel.setAttribute('role', 'status');
+    panel.setAttribute('aria-label', 'جار تحضير تقدمك');
+    panel.innerHTML = 'جار تحضير تقدمك<span class="video-loading-dots" aria-hidden="true"><i>.</i><i>.</i><i>.</i></span>';
+    if (!document.getElementById('video-loading-style')) {
+      const style = document.createElement('style');
+      style.id = 'video-loading-style';
+      style.textContent = '.video-loading-dots{display:inline-flex;direction:ltr}.video-loading-dots i{font-style:normal;animation:video-dot 1.2s infinite}.video-loading-dots i:nth-child(2){animation-delay:.2s}.video-loading-dots i:nth-child(3){animation-delay:.4s}@keyframes video-dot{0%,60%,100%{opacity:.25}30%{opacity:1}}@media(prefers-reduced-motion:reduce){.video-loading-dots i{animation:none}}';
+      document.head.append(style);
+    }
+    panel.style.cssText = 'position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:var(--card-bg, #202237);color:var(--text-primary, white);font-weight:600';
+    video.frame.parentElement.style.position = 'relative';
+    video.frame.after(panel);
+    video.loadingPanel = panel;
+    video.loadingTimeout = setTimeout(() => hideVideoPreparation(video), 12000);
+  }
 
 function openExpandedLessonVideo() {
   if (activeNav !== 'plan' || runnerSession) return;
@@ -5245,17 +5263,6 @@ function openExpandedLessonVideo() {
   template.after(frame);
   activeLessonVideo = { frame, key, videoId, guestKey, restoreAt, owner: state, userId: currentUser?.id,
     link: card.querySelector('[data-video-link]'), note: card.querySelector('[data-video-position]') };
-  if (restoreAt) {
-    const video = activeLessonVideo;
-    const panel = document.createElement('div');
-    panel.setAttribute('role', 'status');
-    panel.textContent = 'جار تحضير تقدمك...';
-    panel.style.cssText = 'position:absolute;inset:0;display:grid;place-items:center;background:var(--card-bg, #202237);color:var(--text-primary, white);font-weight:600';
-    template.parentElement.style.position = 'relative';
-    frame.after(panel);
-    video.loadingPanel = panel;
-    video.loadingTimeout = setTimeout(() => hideVideoPreparation(video), 12000);
-  }
   if (activeLessonVideo.link) activeLessonVideo.link.onclick = saveLessonVideoPosition;
   showLessonVideoPosition(activeLessonVideo, restoreAt);
   if (window.YT?.Player) onYouTubeIframeAPIReady();
