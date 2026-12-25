@@ -2765,6 +2765,7 @@ function siteFooterHtml() {
   const tgIcon = getTelegramIconSvg('w-4 h-4');
   return `
     <div class="surface-card rounded-2xl p-5 sm:p-6 space-y-4 text-center">
+      <div class="font-bold text-sm sm:text-base">إعداد وتطوير: حاتم</div>
 
       <div class="flex flex-wrap items-center justify-center gap-3">
         <a
