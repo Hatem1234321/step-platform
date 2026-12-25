@@ -18,7 +18,7 @@
     const n = Math.min(48, at.length - 1), pts = Array.from({ length: n + 1 }, (_, i) => at[Math.round(i / n * (at.length - 1))]); pts[n] = 1;
     return { duration: Math.round(t * 1000), easing: CSS.supports('transition-timing-function', 'linear(0,1)') ? `linear(${pts.map(p => p.toFixed(4)).join(',')})` : 'cubic-bezier(.2,.88,.22,1)' };
   };
-  const snap = spring(460, 34), soft = spring(250, 25), pop = spring(520, 21);
+  const snap = spring(560, 43), soft = spring(360, 34), pop = spring(460, 36);
   html.style.setProperty('--snap', snap.easing); html.style.setProperty('--snap-t', snap.duration + 'ms');
   const move = (e, frames, how, more) => still.matches || !e ? null : e.animate(frames, { ...how, fill: 'backwards', ...more });
   // Words come up from behind the line they stand on: they move, its edge does not.
@@ -387,6 +387,7 @@
     else if (was.lit) { const now = $(`:is(${GROUPS})[data-on]`); if (now && now !== was.lit) { enter(now, 0, 6); arrive($$('#hassaniActiveGroupContent')); } }
     if (was.done) settle(was.done());
     if (was.rows) unfold(was.rows);
+    glaze();
   };
 
   // One picture of the page gives way to the next, so nothing is ever gone from one moment to the other.
@@ -406,9 +407,9 @@
     const over = () => { if (mine === latest) { html.classList.remove('melting', 'inking'); melting = null; } };
     melting = document.startViewTransition(go); melting.ready.catch(() => {}); melting.finished.then(over, over);
   };
-  const GO = `${TABS},${GROUPS},.nav-btn,[data-home-bound],[data-pick-day-lesson],[data-pick-day-model],[data-remove-day-lesson],[data-remove-day-model],#hassaniStartSectionQuizBtn,#startBrandNewPlanBtn,#generatePlanShareCodeBtn,${['navigateTo', 'jumpToLesson', 'openWelcomeAuth', 'proceedToProfileSetup', 'showWelcome', 'backToAuthGate', 'setUnitsView', 'openLessonQuiz', 'launchMistakeSectionQuiz', 'launchMockExam', 'startMockExam', 'startNewMockExam', 'showMockResult'].map(f => `[onclick*="${f}("]`).join(',')}`;
+  const GO = `${TABS},${GROUPS},.nav-btn,[data-home-bound],[data-pick-day-lesson],[data-pick-day-model],[data-remove-day-lesson],[data-remove-day-model],#startBrandNewPlanBtn,#generatePlanShareCodeBtn,${['navigateTo', 'jumpToLesson', 'openWelcomeAuth', 'proceedToProfileSetup', 'showWelcome', 'backToAuthGate', 'setUnitsView'].map(f => `[onclick*="${f}("]`).join(',')}`;
   const LEAVE = '#runnerSaveExitBtn,[onclick*="closeQuizRunner("],[onclick*="openRunnerExitDialog("]';
-  const VEIL = 'body>.fixed.inset-0', SHUT = `${VEIL} button,dialog[open] button`;   // a window that closes gives way too
+  const VEIL = 'body>.fixed.inset-0', INTO = ':not([data-quiz-start],[data-quiz-resume],[data-quiz-restart],[data-resume-quiz],[data-restart-quiz],[data-mock-instructions-start],[data-mock-restart-confirm],[data-mock-continue],[data-mock-review])', SHUT = `${VEIL} button${INTO},dialog[open] button`;   // a window that closes gives way too
 
   // A card opens where it stands and closes the same way; what is under it makes room at the same pace.
   function below(list) { const o = []; for (let n = list; n && n.tagName !== 'MAIN'; n = n.parentElement) for (let k = n.nextElementSibling; k; k = k.nextElementSibling) if (k.offsetHeight) o.push(k); return o; }
@@ -474,11 +475,11 @@
     const chip = $('.chip', row); if (!chip || $('.tone', chip)) return;
     chip.insertAdjacentHTML('beforeend', `<i class="tone"><svg viewBox="0 0 24 24" aria-hidden="true"><path pathLength="1" d="${ok ? 'M6 12.6l4.1 4.1L18.2 8' : 'M8 8l8 8M16 8l-8 8'}"/></svg></i>`);
     if (delay === null) return;
-    move($('.tone', chip), [{ clipPath: 'circle(0%)' }, { clipPath: 'circle(76%)' }], { duration: 220, easing: 'cubic-bezier(.3,.6,.3,1)' }, { delay });
-    move(chip, [{ scale: .72, rotate: ok ? '0deg' : '-16deg' }, { scale: 1, rotate: '0deg' }], pop, { delay, fill: 'none' });
-    move($('path', chip), [{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }], { duration: 240, easing: 'cubic-bezier(.3,.6,.3,1)' }, { delay: delay + 90 });
-    rise($('.quiz-option-status', row), delay + 40);
-    if (ok) { chip.insertAdjacentHTML('beforeend', '<i class="halo"></i>'); move($('.halo', chip), [{ scale: 1, boxShadow: '0 0 0 2px #7fd8b88c' }, { scale: 1.7, boxShadow: '0 0 0 1px #7fd8b800' }], { duration: 560, easing: 'cubic-bezier(.15,.6,.3,1)' }, { delay: delay + 40, fill: 'none' }); }
+    move($('.tone', chip), [{ clipPath: 'circle(0%)' }, { clipPath: 'circle(76%)' }], { duration: 190, easing: 'cubic-bezier(.3,.6,.3,1)' }, { delay });
+    move(chip, [{ scale: .88, rotate: ok ? '0deg' : '-6deg' }, { scale: 1, rotate: '0deg' }], pop, { delay, fill: 'none' });
+    move($('path', chip), [{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }], { duration: 200, easing: 'cubic-bezier(.3,.6,.3,1)' }, { delay: delay + 60 });
+    rise($('.quiz-option-status', row), delay + 30);
+    if (ok) { chip.insertAdjacentHTML('beforeend', '<i class="halo"></i>'); move($('.halo', chip), [{ scale: 1, boxShadow: '0 0 0 2px #7fd8b852' }, { scale: 1.32, boxShadow: '0 0 0 1px #7fd8b800' }], { duration: 420, easing: 'cubic-bezier(.15,.6,.3,1)' }, { delay: delay + 40, fill: 'none' }); }
   };
   // The card always starts from the size it shows right now, even if it was still settling.
   const grow = from => {
@@ -492,12 +493,12 @@
     you.dataset.is = wrong ? 'no' : 'ok'; const s = put(you, mine, !live || !you.classList.contains('on')); you.classList.add('on');
     if (!live) { mark(mine, !wrong, null); if (wrong && right) { go.dataset.is = 'ok'; put(go, right, true); go.classList.add('on'); mark(right, true, null); } return; }
     const box = you.getBoundingClientRect(), x = press ? press.x - box.left : 40, y = press ? press.y - box.top : s.h / 2, far = Math.hypot(Math.max(x, box.width - x), box.height);
-    move($('b', you), [{ clipPath: `circle(0px at ${x}px ${y}px)` }, { clipPath: `circle(${far}px at ${x}px ${y}px)` }], { duration: 340, easing: 'cubic-bezier(.25,.7,.25,1)' }); mark(mine, !wrong, 30);
+    move($('b', you), [{ clipPath: `circle(0px at ${x}px ${y}px)` }, { clipPath: `circle(${far}px at ${x}px ${y}px)` }], { duration: 280, easing: 'cubic-bezier(.25,.6,.3,1)' }); mark(mine, !wrong, 20);
     if (wrong && right) {   // a green half leaves yours and walks over to the right answer
       go.dataset.is = 'ok'; const t = put(go, right, true); go.classList.add('on'); go.style.transformOrigin = `${x}px 50%`;
-      move(go, [{ transform: `translateY(${s.y - t.y}px) scale(.16,.6)` }, { transform: 'none' }], soft, { delay: 70 }); mark(right, true, 220);
+      move(go, [{ opacity: 0, transform: `translateY(${((s.y - t.y) * .4).toFixed(1)}px) scale(.6,.86)` }, { opacity: 1, transform: 'none' }], soft, { delay: 60 }); mark(right, true, 140);
     }
-    const why = $(':scope>.rounded-xl.border', stage()); if (why) { move(why, [{ transform: 'translateY(26px)' }, { transform: 'none' }], soft, { delay: 60 }); [...why.children].forEach((e, i) => uncover(e, .1 + i * .06, .4)); }
+    const why = $(':scope>.rounded-xl.border', stage()); if (why) { move(why, [{ opacity: 0, transform: 'translateY(12px)' }, { opacity: 1, transform: 'none' }], soft, { delay: 50 }); [...why.children].forEach((e, i) => uncover(e, .06 + i * .04, .3)); }
     grow(from);
   };
   // Between questions the buttons stay where they are and the words in them turn over, like the numbers of the clock.
@@ -528,11 +529,11 @@
     else if (!same) {
       you.classList.remove('on'); go.classList.remove('on'); if (done) verdict(false);
       if (shownQ === null) {   // the quiz opens like any other page: its two cards land and the answers follow
-        move($('.practice>header'), [{ transform: 'translateY(20px)' }, { transform: 'none' }], soft); move($('.practice>header>.glyph-tile'), [{ scale: .55 }, { scale: 1 }], pop, { delay: 50 }); rise($('#runnerQuizTitle'), 20);
-        move(desk, [{ transform: 'translateY(30px)' }, { transform: 'none' }], soft, { delay: 40 }); rise(q, 80);
-        rows.forEach((r, i) => { move(r, [{ transform: `translateY(${22 + i * 5}px)` }, { transform: 'none' }], soft, { delay: 90 + i * 34 }); move($('.chip', r), [{ scale: .55 }, { scale: 1 }], pop, { delay: 140 + i * 34 }); });
+        move($('.practice>header'), [{ transform: 'translateY(9px)' }, { transform: 'none' }], soft); rise($('#runnerQuizTitle'), 20);
+        move(desk, [{ transform: 'translateY(13px)' }, { transform: 'none' }], soft, { delay: 20 }); rise(q, 50);
+        rows.forEach((r, i) => { move(r, [{ transform: `translateY(${9 + i * 2}px)` }, { transform: 'none' }], soft, { delay: 40 + i * 20 }); });
       } else {
-        rows.forEach((r, i) => { const d = (now.tops?.[i] ?? tops[i]) - tops[i]; if (Math.abs(d) > 1) move(r, [{ transform: `translateY(${d}px)` }, { transform: 'none' }], soft); turn(r, now.rows?.[i], 40 + i * 28); });
+        rows.forEach((r, i) => { const d = (now.tops?.[i] ?? tops[i]) - tops[i]; if (Math.abs(d) > 1) move(r, [{ transform: `translateY(${d}px)` }, { transform: 'none' }], soft); turn(r, now.rows?.[i], 20 + i * 18); });
         if (q && now.ask && !still.matches) {
           const g = now.ask; g.e.classList.add('ghost'); g.e.style.cssText = `left:${g.x}px;top:${g.y}px;width:${g.w}px`; q.parentElement.style.position = 'relative'; q.parentElement.append(g.e);
           move(g.e, [{ transform: 'none', clipPath: 'inset(0 -2% 0 -2%)' }, { transform: 'translateY(-100%)', clipPath: 'inset(100% -2% 0 -2%)' }], soft, { fill: 'both' }).finished.then(() => g.e.remove(), () => {}); rise(q);
@@ -542,6 +543,7 @@
       shownQ = id;
     }
     const fit = next.offsetWidth; if (wide && Math.abs(wide - fit) > 1) { const a = widening = move(next, [{ width: wide + 'px' }, { width: fit + 'px' }], snap); a?.finished.then(() => { if (widening === a) widening = null; }, () => {}); }
+    if (q) q.parentElement.style.position = 'relative';   // its place is told from the corner it will be put back from
     now = { ...now, h: natural, next: fit, done, tops, ask: q && copy(q), rows: rows.map(r => words(r) && copy(words(r))) }; press = null;
   };
   const deskWatch = new MutationObserver(drawn); let desked = null;
@@ -576,7 +578,7 @@
   addEventListener('click', e => {
     const w = (e.isTrusted || relayed) && e.detail ? bare(e) : null, began = held; held = null; if (!w) return;
     e.preventDefault(); e.stopImmediatePropagation(); if (!relayed && began !== w) return;   // pressed inside, let go outside: selecting text must not close it
-    if (stays(w)) { move(w.matches('dialog') ? w : w.firstElementChild, [{ scale: 1 }, { scale: 1.012 }, { scale: 1 }], { duration: 240, easing: 'ease-in-out' }); return; }
+    if (stays(w)) { move(w.matches('dialog') ? w : w.firstElementChild, [{ translate: '0 0' }, { translate: '0 -4px' }, { translate: '0 0' }], { duration: 220, easing: 'ease-in-out' }); return; }
     able() ? melt(() => dismiss(w)) : dismiss(w);
   }, true);
   const again = e => new MouseEvent('click', { bubbles: true, cancelable: true, composed: true, view: window, detail: e.detail, clientX: e.clientX, clientY: e.clientY });
@@ -608,6 +610,37 @@
     if (e.hasUAVisualTransition || !able()) { const was = remember(); requestAnimationFrame(() => after(was)); return; }
     e.stopImmediatePropagation(); melt(() => dispatchEvent(new PopStateEvent('popstate', { state: e.state })));
   }, true);
+
+  /* ---------- the lens of a window: frosted in the middle, clear at the lip, where the page behind it bends. Only where the browser can bend it ---------- */
+  const lensed = fine.matches && !still.matches && innerWidth >= 1024 && !html.classList.contains('lite') && !!navigator.userAgentData?.brands?.some(b => b.brand === 'Chromium');
+  const LIP = 26, RAD = 22, STEP = 3, maps = new Map();
+  const bend = (w, W, H) => {
+    const id = `lens${W}x${H}`, box = `x="0" y="0" width="${W}" height="${H}"`; let shelf = $('#lenses');
+    if (!shelf) { document.body.insertAdjacentHTML('beforeend', '<svg id="lenses" width="0" height="0" style="position:absolute" aria-hidden="true"></svg>'); shelf = $('#lenses'); }
+    if (!document.getElementById(id)) {
+      const cw = Math.ceil(W / STEP), ch = Math.ceil(H / STEP), c = document.createElement('canvas'), g = c.getContext('2d'); c.width = cw; c.height = ch;
+      const far = (x, y) => { const a = Math.abs(x - W / 2) - W / 2 + RAD, b = Math.abs(y - H / 2) - H / 2 + RAD; return Math.min(Math.max(a, b), 0) + Math.hypot(Math.max(a, 0), Math.max(b, 0)) - RAD; };
+      // Red and green say which way and how far to look, blue how much frost there is. Past the lip nothing bends.
+      g.fillStyle = 'rgb(128,128,255)'; g.fillRect(0, 0, cw, ch); const px = g.getImageData(0, 0, cw, ch), d = px.data, band = Math.ceil(LIP / STEP) + 1;
+      for (let j = 0; j < ch; j++) for (let i = 0; i < cw; i++) {
+        if (i >= band && i < cw - band && j >= band && j < ch - band) { i = cw - band - 1; continue; }
+        const x = (i + .5) * STEP, y = (j + .5) * STEP, t = Math.max(0, 1 + far(x, y) / LIP), k = (j * cw + i) * 4, m = Math.min(1, Math.max(0, (1 - t) / .9));
+        if (t > 0) { const nx = far(x + 1, y) - far(x - 1, y), ny = far(x, y + 1) - far(x, y - 1), n = (Math.hypot(nx, ny) || 1) / (Math.min(1, t * t * t) * 127); d[k] = 128 - nx / n; d[k + 1] = 128 - ny / n; }
+        d[k + 2] = 255 * m * m * (3 - 2 * m);
+      }
+      g.putImageData(px, 0, 0); const url = c.toDataURL(), ready = new Image(); ready.src = url; maps.set(id, ready.decode().catch(() => {}));
+      shelf.insertAdjacentHTML('beforeend', `<filter id="${id}" filterUnits="userSpaceOnUse" primitiveUnits="userSpaceOnUse" ${box} color-interpolation-filters="sRGB"><feImage href="${url}" ${box} preserveAspectRatio="none" result="map"/><feColorMatrix in="map" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 1 0 0" result="middle"/><feGaussianBlur in="SourceGraphic" stdDeviation="14" result="far"/><feGaussianBlur in="SourceGraphic" stdDeviation="2.4" result="near"/><feComposite in="far" in2="middle" operator="in" result="core"/><feMerge result="pane"><feMergeNode in="near"/><feMergeNode in="core"/></feMerge><feDisplacementMap in="pane" in2="map" scale="46" xChannelSelector="R" yChannelSelector="G"/></filter>`);
+    }
+    // Until the map is ready the window keeps its plain frost, so its first pictures never slip.
+    w.style.removeProperty('backdrop-filter');
+    maps.get(id).then(() => { if (w.dataset.lens === W + 'x' + H) w.style.setProperty('backdrop-filter', `url(#${id}) ${html.classList.contains('dark') ? 'saturate(1.7) brightness(1.5)' : 'saturate(1.6) brightness(1.12)'}`, 'important'); });
+  };
+  const fits = lensed && new ResizeObserver(all => all.forEach(({ target: w }) => { const W = w.offsetWidth, H = w.offsetHeight; if (W && H && w.dataset.lens !== W + 'x' + H) { w.dataset.lens = W + 'x' + H; bend(w, W, H); } }));
+  const glaze = () => {
+    if (!lensed || !html.classList.contains('look')) return;
+    $$('dialog[open],body>.fixed.inset-0:not(.hidden,#sidebarBackdrop,#quizRunnerModal)').forEach(e => { const w = e.matches('dialog') ? e : $('[role=dialog]', e) || e.firstElementChild; if (w && w.dataset.lens === undefined) { w.dataset.lens = ''; fits.observe(w); } });
+  };
+  if (lensed) addEventListener('click', () => { glaze(); requestAnimationFrame(glaze); });
 
   /* ---------- the welcome screen under the pointer: a light follows it over the words, panes rise to it, signs move ---------- */
   let over = null, spotAt = 0;
