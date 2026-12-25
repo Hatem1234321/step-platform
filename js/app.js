@@ -1642,7 +1642,7 @@ function injectThemeStyles() {
 function triggerSoftFade(el) {
   if (!el) return;
   el.classList.remove('soft-section-fade');
-  void el.offsetWidth;
+  if (!document.documentElement.classList.contains('look')) void el.offsetWidth;
   el.classList.add('soft-section-fade');
 }
 
@@ -2022,9 +2022,13 @@ function showToast(msg) {
 
 function findTopBrandTargets() {
   const targets = new Set();
-  const allEls = Array.from(document.querySelectorAll('header *, nav *, aside *, #mainApp *'));
+  const titlePlaces = 'header *, nav *, aside *, #mainApp *';
+  const allEls = Array.from(document.querySelectorAll('[data-brand-home], #brandTitle, #appTitle, #topBrandTitle'));
+  const titleWords = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  while (titleWords.nextNode()) if (titleWords.currentNode.data.includes('منصة ستيب')) allEls.push(titleWords.currentNode.parentElement);
 
   allEls.forEach(el => {
+    if (!el.matches(titlePlaces)) return;
     if (el.closest('#hatemBottomFooter')) return;
     if (el.closest('#closeSidebarBtn, #openSidebarBtn, #mobileMenuBtn, [data-close-sidebar], [data-open-sidebar]')) return;
 
@@ -2624,7 +2628,6 @@ function navigateTo(view, { recordHistory = true } = {}) {
       el.classList.toggle('hidden', !isTarget);
       el.style.display = isTarget ? '' : 'none';
       if (isTarget) {
-        el.scrollTop = 0;
         triggerSoftFade(el);
       }
     }

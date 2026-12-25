@@ -1,5 +1,6 @@
 /* STEP identity: clear glass over one large written sheet.
-   Everything answers at once: a short step and a light that comes on together, over within a fifth of a second.
+   Everything answers at once and nothing jolts: what was there gives way while what is new takes a short step in,
+   both under way with the press and landing softly, over within a fifth of a second.
    The sheet rests completely behind the pages. Only the welcome screen keeps it flowing, under panes of the same glass, made liquid,
    and there whatever the pointer passes over comes alive. */
 (() => {
@@ -29,13 +30,14 @@
     e.classList.add('wipe'); if (getComputedStyle(e).direction === 'rtl') e.classList.add('rtl');
     e.addEventListener('animationend', () => e.classList.remove('wipe', 'rtl'), { once: true });
   };
-  // Outside the quiz: quick, a short step upwards while the light comes on.
-  const calm = { duration: 220, easing: 'cubic-bezier(.2,.75,.2,1)' }, step = { duration: 200, easing: 'cubic-bezier(.18,.8,.25,1)' };
-  const enter = (e, delay = 0, y = 12, how = step) => move(e, [{ opacity: 0, transform: `translateY(${y}px)` }, { opacity: 1, transform: 'none' }], how, { delay });
+  // Outside the quiz: a short step upwards while the light comes on. It sets off with the press and lands softly, so it is quick and nothing startles.
+  const calm = { duration: 210, easing: 'cubic-bezier(.3,.2,.3,1)' }, step = { duration: 190, easing: 'cubic-bezier(.25,.35,.3,1)' }, mild = { duration: 210, easing: 'cubic-bezier(.25,.4,.3,1)' };
+  let gentle = false;   // while the page is melting the light is already taken care of, and only the step is added
+  const enter = (e, delay = 0, y = 8, how = step) => move(e, [{ opacity: gentle ? 1 : 0, transform: `translateY(${y}px)` }, { opacity: 1, transform: 'none' }], how, { delay });
   const melted = (host, from, to) => {
     host.innerHTML = `<span class="odo"><span>${to}</span><i>${from}</i></span>`;
-    const [a, b] = host.firstChild.children; move(a, [{ opacity: 0, transform: 'translateY(55%)' }, { opacity: 1, transform: 'none' }], step);
-    const off = move(b, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(-55%)' }], step, { fill: 'both' }); off ? off.finished.then(() => b.remove(), () => {}) : b.remove();
+    const [a, b] = host.firstChild.children; move(a, [{ opacity: 0, transform: 'translateY(38%)' }, { opacity: 1, transform: 'none' }], step);
+    const off = move(b, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(-38%)' }], step, { fill: 'both' }); off ? off.finished.then(() => b.remove(), () => {}) : b.remove();
   };
   // In the quiz a number that changes rolls to its new value.
   const roll = (host, from, to, up) => {
@@ -74,18 +76,18 @@
     const week = $$('.week b', route), skills = $$('li:nth-child(2) .aside .glyph', route), sheet = $$('.sheet b', route), fill = $('.drill-fill', route), hear = $('.drill-hear', route);
     let days = 3, skill = 0, k = 0, f = 0, h = 0, checked = null;
     const dress = () => { week.forEach((b, i) => b.classList.toggle('on', i < days)); skills.forEach((g, i) => g.classList.toggle('on', i === skill)); };
-    const choose = () => { clearTimeout(checked); sheet.forEach(b => b.classList.remove('hit', 'ok')); const b = sheet[[1, 2, 0][k++ % 3]]; b.classList.add('hit'); move(b, [{ transform: 'scale(.72)' }, { transform: 'none' }], pop); checked = setTimeout(() => { b.classList.remove('hit'); b.classList.add('ok'); move(b, [{ transform: 'scale(.8)' }, { transform: 'none' }], pop); }, 620); };
+    const choose = () => { clearTimeout(checked); sheet.forEach(b => b.classList.remove('hit', 'ok')); const b = sheet[[1, 2, 0][k++ % 3]]; b.classList.add('hit'); move(b, [{ transform: 'scale(.86)' }, { transform: 'none' }], mild); checked = setTimeout(() => { b.classList.remove('hit'); b.classList.add('ok'); move(b, [{ transform: 'scale(.9)' }, { transform: 'none' }], mild); }, 600); };
     const next = (box, line, then) => {
       const put = () => { box.innerHTML = line; enter(box.firstElementChild, 0, 12); then(); };
-      const off = move(box.firstElementChild, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(-10px)' }], { duration: 130, easing: 'ease-in' }, { fill: 'both' }); off ? off.finished.then(put, () => {}) : put();
+      const off = move(box.firstElementChild, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(-8px)' }], { duration: 130, easing: 'ease-in-out' }, { fill: 'both' }); off ? off.finished.then(put, () => {}) : put();
     };
     dress(); sheet[1].classList.add('hit');
     acts.push(
-      () => next(fill, filled(FILL[f = (f + 1) % FILL.length]), () => move($('.gap b', fill), [{ opacity: 0, transform: 'translateY(115%)' }, { opacity: 1, transform: 'none' }], pop, { delay: 380 })),
-      () => { days = days % 7 + 1; dress(); move(week[days - 1], [{ opacity: .3, transform: 'scaleY(.3)' }, { opacity: 1, transform: 'none' }], pop); },
+      () => next(fill, filled(FILL[f = (f + 1) % FILL.length]), () => move($('.gap b', fill), [{ opacity: 0, transform: 'translateY(70%)' }, { opacity: 1, transform: 'none' }], mild, { delay: 340 })),
+      () => { days = days % 7 + 1; dress(); move(week[days - 1], [{ opacity: .3, transform: 'scaleY(.6)' }, { opacity: 1, transform: 'none' }], mild); },
       () => next(hear, heard(HEAR[h = (h + 1) % HEAR.length]), () => $('.voice', hear).classList.add('on')),
       choose,
-      () => { skill = (skill + 1) % 3; dress(); move(skills[skill], [{ transform: 'translateY(5px) scale(.8)' }, { transform: 'none' }], pop); }
+      () => { skill = (skill + 1) % 3; dress(); move(skills[skill], [{ transform: 'translateY(3px) scale(.9)' }, { transform: 'none' }], mild); }
     );
   }
 
@@ -104,18 +106,18 @@
   const later = (s, ms, f) => timers.get(s).push(setTimeout(f, ms));
   const reply = (s, i, right) => {   // an answer is picked: it is pressed in, and its word rises into the gap as the last one leaves
     const gap = $('.gap', s), picks = $$('.picks span', s), old = gap.lastElementChild, b = document.createElement('b'); b.textContent = picks[i].textContent;
-    const was = picks.find(p => p.matches('.on')); if (was && was !== picks[i]) move(was, [{ transform: 'none' }, { transform: 'translateX(-4px)' }, { transform: 'translateX(4px)' }, { transform: 'none' }], { duration: 170, easing: 'linear' });
+    const was = picks.find(p => p.matches('.on')); if (was && was !== picks[i]) move(was, [{ transform: 'none' }, { transform: 'translateX(-2px)' }, { transform: 'translateX(2px)' }, { transform: 'none' }], { duration: 190, easing: 'ease-in-out' });
     picks.forEach(p => p.classList.remove('on', 'yes')); gap.classList.remove('yes'); picks[i].classList.add('on'); gap.append(b);
-    if (old) { const off = move(old, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(-115%)' }], { duration: 140, easing: 'ease-in' }, { fill: 'both' }); off ? off.finished.then(() => old.remove(), () => {}) : old.remove(); }
-    move(b, [{ opacity: 0, transform: 'translateY(115%)' }, { opacity: 1, transform: 'none' }], step); move(picks[i], [{ transform: 'scale(.9)' }, { transform: 'none' }], pop);
-    if (right) later(s, 260, () => { picks[i].classList.replace('on', 'yes'); gap.classList.add('yes'); move(picks[i], [{ transform: 'scale(1.09)' }, { transform: 'none' }], pop); });
+    if (old) { const off = move(old, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(-70%)' }], { duration: 140, easing: 'ease-in-out' }, { fill: 'both' }); off ? off.finished.then(() => old.remove(), () => {}) : old.remove(); }
+    move(b, [{ opacity: 0, transform: 'translateY(70%)' }, { opacity: 1, transform: 'none' }], step); move(picks[i], [{ transform: 'scale(.95)' }, { transform: 'none' }], mild);
+    if (right) later(s, 260, () => { picks[i].classList.replace('on', 'yes'); gap.classList.add('yes'); move(picks[i], [{ transform: 'scale(1.04)' }, { transform: 'none' }], mild); });
   };
   const play = {
     Reading(s) {   // read word by word, then the sentence that answers is found
       const all = $$('.w', s), keys = $$('.k', s), read = all.length * 36 + 120, found = read + keys.length * 34 + 90;
       all.forEach((w, i) => move(w, [{ opacity: .3, transform: 'translateY(5px)' }, { opacity: 1, transform: 'none' }], step, { delay: i * 36 }));
-      keys.forEach((w, i) => move(w, [{ opacity: 0, transform: 'scaleY(.05)' }, { opacity: 1, transform: 'none' }], step, { delay: read + i * 34, pseudoElement: '::before' }));
-      move($('.found', s), [{ opacity: 0, transform: 'translateY(12px) scale(.9)' }, { opacity: 1, transform: 'none' }], pop, { delay: found }); return found + 3000;
+      keys.forEach((w, i) => move(w, [{ opacity: 0, transform: 'scaleY(.4)' }, { opacity: 1, transform: 'none' }], step, { delay: read + i * 34, pseudoElement: '::before' }));
+      move($('.found', s), [{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], mild, { delay: found }); return found + 3000;
     },
     Listening(s) {   // the voice is heard: the bars speak as the line passes, and each word arrives when it is said
       const bars = $$('.voice b', s), line = $$('.w', s), T = 2300;
@@ -128,7 +130,7 @@
       line.forEach((w, i) => enter(w, T * (i + .3) / line.length, 7)); return T + 1900;
     },
     Grammar(s) {   // two tries, then the right one
-      later(s, 250, () => reply(s, 0)); later(s, 900, () => reply(s, 2)); later(s, 1550, () => reply(s, 1, true)); return 4300;
+      later(s, 280, () => reply(s, 0)); later(s, 1000, () => reply(s, 2)); later(s, 1720, () => reply(s, 1, true)); return 4600;
     }
   };
   const stop = s => { (timers.get(s) || []).forEach(clearTimeout); timers.set(s, []); };
@@ -138,7 +140,7 @@
     $$('.scene').forEach(s => seen.observe(s));
     document.addEventListener('visibilitychange', () => sight.forEach(s => document.hidden ? stop(s) : run(s)));
     // The three cards come up as you reach them.
-    const cards = $$('#tracksTitle,.track-list>div'), reach = new IntersectionObserver(es => es.filter(e => e.isIntersecting).forEach((e, i) => { reach.unobserve(e.target); e.target.classList.remove('soon'); enter(e.target, i * 45, 26, { duration: 340, easing: step.easing }); }), { threshold: .12 });
+    const cards = $$('#tracksTitle,.track-list>div'), reach = new IntersectionObserver(es => es.filter(e => e.isIntersecting).forEach((e, i) => { reach.unobserve(e.target); e.target.classList.remove('soon'); enter(e.target, i * 45, 14, { duration: 350, easing: step.easing }); }), { threshold: .12 });
     cards.forEach(c => { c.classList.add('soon'); reach.observe(c); });
   }
 
@@ -283,7 +285,7 @@
     panel.remove = () => {
       if (going) return; going = true; panel.style.pointerEvents = 'none'; const gone = () => Element.prototype.remove.call(panel);
       if (still.matches || !panel.isConnected) { gone(); return; }
-      panel.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 260, delay: Math.max(0, 700 - (performance.now() - born)), easing: 'ease', fill: 'both' }).finished.then(gone, gone);
+      panel.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 240, delay: Math.max(0, 700 - (performance.now() - born)), easing: 'ease', fill: 'both' }).finished.then(gone, gone);
     };
   };
   const onPlay = (frame, tries = 0) => {
@@ -342,17 +344,17 @@
   const arrive = blocks => {
     if (still.matches || !html.classList.contains('look')) return;
     const list = []; let k = 0;
-    const add = (e, kids, y) => { const b = e.offsetHeight && e.getBoundingClientRect(); if (!b || b.bottom < 0 || b.top > innerHeight || k > 11) return; const d = Math.min(k++ * 12, 96); (kids || [e]).forEach(c => list.push([c, d, y])); };
+    const add = (e, kids, y) => { const b = e.offsetHeight && e.getBoundingClientRect(); if (!b || b.bottom < 0 || b.top > innerHeight || k > 11) return; const d = Math.min(k++ * 6, 30); (kids || [e]).forEach(c => list.push([c, d, y])); };
     for (const e of blocks) {
       if (!e || e.matches('.rail')) continue;
-      if (e.matches('#hassaniActiveGroupContent,#view-plans>div')) [...e.children].forEach(c => c.matches(LISTS) ? [...c.children].slice(0, 9).forEach(r => add(r, null, 14)) : add(c, c.matches(PANE) ? [...c.children] : null, 9));
-      else if (e.matches(LISTS) || e.matches('.grid:not(.surface-card)')) [...e.children].slice(0, 9).forEach(c => add(c, null, 14));
-      else add(e, e.matches(PANE) ? [...e.children] : null, e.matches(PANE) ? 9 : 12);
+      if (e.matches('#hassaniActiveGroupContent,#view-plans>div')) [...e.children].forEach(c => c.matches(LISTS) ? [...c.children].slice(0, 9).forEach(r => add(r, null, 11)) : add(c, c.matches(PANE) ? [...c.children] : null, 8));
+      else if (e.matches(LISTS) || e.matches('.grid:not(.surface-card)')) [...e.children].slice(0, 9).forEach(c => add(c, null, 11));
+      else add(e, e.matches(PANE) ? [...e.children] : null, e.matches(PANE) ? 8 : 9);
     }
     list.forEach(([e, d, y]) => enter(e, d, y));
   };
   // The chosen colour opens out on the button itself. It never crosses from one to the next.
-  const chosen = e => e && move(e, [{ opacity: 0, transform: 'scale(.92,.8)' }, { opacity: 1, transform: 'none' }], step, { pseudoElement: '::before' });
+  const chosen = e => e && move(e, [{ opacity: gentle ? 1 : 0, transform: 'scale(.97,.9)' }, { opacity: 1, transform: 'none' }], step, { pseudoElement: '::before' });
   const under = box => {
     const lists = $$(LISTS, view()).filter(e => e.offsetHeight); if (lists.length) return lists;
     let n = box; while (n && !n.nextElementSibling) n = n.parentElement;
@@ -361,8 +363,8 @@
   };
   const settle = e => {   // marked done, or not: the card takes its new light, and its sign pops up
     if (!e) return;
-    move(e, [{ opacity: .4, transform: 'scale(.985)' }, { opacity: 1, transform: 'none' }], step);
-    if (e.matches('[data-completed-lesson="1"],[data-done]')) { move($('.bg-emerald-500\\/15,.bg-emerald-50', e), [{ opacity: 0, transform: 'scale(.4)' }, { opacity: 1, transform: 'none' }], pop, { delay: 50 }); move($('.glyph-tile,[data-hassani-trigger] .accent-badge:first-child', e), [{ transform: 'scale(.78)' }, { transform: 'none' }], pop); }
+    if (!gentle) move(e, [{ opacity: .5 }, { opacity: 1 }], step);
+    if (e.matches('[data-completed-lesson="1"],[data-done]')) { move($('.bg-emerald-500\\/15,.bg-emerald-50', e), [{ opacity: 0, transform: 'scale(.8)' }, { opacity: 1, transform: 'none' }], mild, { delay: 40 }); move($('.glyph-tile,[data-hassani-trigger] .accent-badge:first-child', e), [{ transform: 'scale(.93)' }, { transform: 'none' }], mild); }
   };
   const marked = t => {   // where to find that card again after the page has drawn it anew
     const c = t.closest('[data-lesson-card],[data-hassani-card]'), q = (a, v) => `[${a}="${CSS.escape(v)}"]`;
@@ -376,46 +378,63 @@
     const tab = target?.closest(TABS), done = target?.closest(DONE), kind = tab && TABS.split(',').find(k => tab.matches(k));
     return { nav: place(), view: view(), step: stepOf(), kind, tab: kind && $$(kind).find(b => b.classList.contains('accent-btn') && b.offsetWidth)?.textContent, lit: target?.closest(GROUPS) && $(`:is(${GROUPS})[data-on]`), done: done && marked(done), rows: measured(target) };
   };
-  const after = was => {
-    sync();
+  const after = (was, at) => {
+    sync(at);
     const v = view(), nav = place(), gate = stepOf();
     if (!$('#onboardingScreen')?.classList.contains('hidden')) { if (gate !== was.step && gate !== 'welcomeStep') enter($('#onboardingScreen>.surface-card'), 0, 16); else if (was.kind) chosen($$(was.kind).find(b => b.classList.contains('accent-btn'))); return; }
-    if (v && (v !== was.view || nav !== was.nav)) { if (nav !== was.nav) { chosen(nav); move($('svg', nav), [{ transform: 'scale(.7)' }, { transform: 'none' }], pop); } arrive([...v.children]); }
-    else if (was.kind) { const now = $$(was.kind).find(b => b.classList.contains('accent-btn') && b.offsetWidth); if (now && now.textContent !== was.tab) { chosen(now); move($('.glyph', now), [{ transform: 'scale(.7)' }, { transform: 'none' }], pop); if ($('#mainApp main')?.contains(now)) arrive(under(now.parentElement)); } }
+    if (v && (v !== was.view || nav !== was.nav)) { if (nav !== was.nav) { chosen(nav); move($('svg', nav), [{ transform: 'scale(.88)' }, { transform: 'none' }], mild); } arrive([...v.children]); }
+    else if (was.kind) { const now = $$(was.kind).find(b => b.classList.contains('accent-btn') && b.offsetWidth); if (now && now.textContent !== was.tab) { chosen(now); move($('.glyph', now), [{ transform: 'scale(.88)' }, { transform: 'none' }], mild); if ($('#mainApp main')?.contains(now)) arrive(under(now.parentElement)); } }
     else if (was.lit) { const now = $(`:is(${GROUPS})[data-on]`); if (now && now !== was.lit) { enter(now, 0, 6); arrive($$('#hassaniActiveGroupContent')); } }
     if (was.done) settle(was.done());
     if (was.rows) unfold(was.rows);
   };
 
-  // Night and day melt into each other as one picture. Where the browser cannot do this, the change is simply made.
-  let passing = false, latest = 0;
-  const melt = (run, time) => {
-    const go = () => { passing = true; try { run(); } finally { passing = false; } sync(true); }, mine = ++latest;
-    html.style.setProperty('--melt', time + 'ms'); html.classList.add('melting', 'inking');
-    const over = () => { if (mine === latest) html.classList.remove('melting', 'inking'); };
-    document.startViewTransition(go).finished.then(over, over);
+  // One picture of the page gives way to the next, so nothing is ever gone from one moment to the other.
+  // Where the browser cannot do this, or less motion is asked for, every press simply takes its usual way.
+  let passing = false, relayed = false, latest = 0, melting = null;
+  const able = () => !passing && !still.matches && !document.hidden && !!document.startViewTransition && html.classList.contains('look');
+  const melt = (run, time = 170, target = null, ink = false) => {
+    const mine = ++latest, go = () => {
+      const was = remember(target), top = window.resetScrollToTop; let rise = false; passing = gentle = true;
+      try {
+        if (top) window.resetScrollToTop = () => { rise = true; };   // it needs the page laid out, so it comes once everything is in place
+        try { run(); dressTabs(); dressModels(); dressLessons(); } finally { if (top) window.resetScrollToTop = top; if (rise) top(); }
+        after(was, true);
+      } finally { passing = gentle = false; }
+    };
+    html.style.setProperty('--melt', time + 'ms'); html.classList.add('melting'); if (ink) html.classList.add('inking');
+    const over = () => { if (mine === latest) { html.classList.remove('melting', 'inking'); melting = null; } };
+    melting = document.startViewTransition(go); melting.ready.catch(() => {}); melting.finished.then(over, over);
   };
+  const GO = `${TABS},${GROUPS},.nav-btn,[data-home-bound],[data-pick-day-lesson],[data-pick-day-model],[data-remove-day-lesson],[data-remove-day-model],#hassaniStartSectionQuizBtn,#startBrandNewPlanBtn,#generatePlanShareCodeBtn,${['navigateTo', 'jumpToLesson', 'openWelcomeAuth', 'proceedToProfileSetup', 'showWelcome', 'backToAuthGate', 'setUnitsView', 'openLessonQuiz', 'launchMistakeSectionQuiz', 'launchMockExam', 'startMockExam', 'startNewMockExam', 'showMockResult'].map(f => `[onclick*="${f}("]`).join(',')}`;
+  const LEAVE = '#runnerSaveExitBtn,[onclick*="closeQuizRunner("],[onclick*="openRunnerExitDialog("]';
+  const VEIL = 'body>.fixed.inset-0', SHUT = `${VEIL} button,dialog[open] button`;   // a window that closes gives way too
 
   // A card opens where it stands and closes the same way; what is under it makes room at the same pace.
   function below(list) { const o = []; for (let n = list; n && n.tagName !== 'MAIN'; n = n.parentElement) for (let k = n.nextElementSibling; k; k = k.nextElementSibling) if (k.offsetHeight) o.push(k); return o; }
   let finish = null;
+  const parts = c => { const t = c.hasAttribute('data-hassani-card') && $('[aria-expanded]', c), more = t && $('.more', t); return more ? [t.firstElementChild.firstElementChild, more.parentElement.nextElementSibling, t.lastElementChild].filter(Boolean) : []; };
   const measured = target => {
     finish?.(); const list = target?.closest('[aria-expanded]') && target.closest(LISTS);
-    return list && [...list.children, ...below(list)].map(e => { const r = e.getBoundingClientRect(); return [e, r.top, r.height]; });
+    return list && [...list.children, ...below(list)].map(e => { const r = e.getBoundingClientRect(); return [e, r.top, r.height, parts(e).map(p => p.getBoundingClientRect().top - r.top), $('[aria-expanded]', e)?.offsetHeight]; });
   };
   const unfold = rows => {
     if (still.matches) return;
-    const old = rows.filter(([e]) => e.isConnected), box = ([e]) => e.getBoundingClientRect(), end = old.map(box);
+    const old = rows.filter(([e]) => e.isConnected), box = ([e]) => e.getBoundingClientRect(), end = old.map(box), set = old.map(([e], i) => parts(e).map(p => p.getBoundingClientRect().top - end[i].top)), head = old.map(([e]) => $('[aria-expanded]', e)?.offsetHeight);
     const shut = old.filter(([, , h], i) => h - end[i].height > 1).map(([e]) => e);
     shut.forEach(e => e.setAttribute('data-closing', ''));   // keeps its inside in place until the edge has passed over it
     const live = shut.length ? old.map(box) : end, moves = [];
-    old.forEach(([e, y, h], i) => {
+    old.forEach(([e, y, h, tops, tall], i) => {
       const a = y - live[i].top, b = end[i].top - live[i].top, grown = end[i].height - h;
       if (Math.min(y, end[i].top) > innerHeight + 80 || Math.max(y, end[i].top) + live[i].height < -200) return;
       if (Math.abs(a) > .5 || Math.abs(b) > .5) moves.push(move(e, [{ transform: `translateY(${a}px)` }, { transform: `translateY(${b}px)` }], calm, { fill: 'both' }));
       if (Math.abs(grown) > 1 && e.parentElement.matches(LISTS)) {
         moves.push(move(e, [{ clipPath: `inset(0 0 ${Math.max(0, grown)}px 0 round 18px)` }, { clipPath: `inset(0 0 ${Math.max(0, -grown)}px 0 round 18px)` }], calm, { fill: 'both' }));
-        if (grown > 1) $$('[data-hassani-drawer]>*,.accordion-inner>div>*', e).slice(0, 6).forEach((c, k) => enter(c, 20 + k * 15, 10));
+        const open = grown > 1, more = parts(e).length && $('.more', e);
+        parts(e).forEach((p, k) => { const d = open ? tops[k] - set[i][k] : set[i][k] - tops[k], far = [{ transform: `translateY(${d}px)` }, { transform: 'none' }]; if (Math.abs(d) > .5) moves.push(move(p, open ? far : far.reverse(), calm, { fill: 'both' })); });
+        if (more) moves.push(open ? move(more, [{ opacity: 0 }, { opacity: 1 }], step, { delay: 40, fill: 'both' }) : move(more, [{ opacity: 1 }, { opacity: 0 }], { duration: 90, easing: 'ease-in-out' }, { fill: 'both' }));
+        if (more && !open && tall - head[i] > 1) moves.push(move($('[data-hassani-drawer]', e), [{ transform: 'none' }, { transform: `translateY(${head[i] - tall}px)` }], calm, { fill: 'both' }));
+        if (open) $$('[data-hassani-drawer]>*,.accordion-inner>div>*', e).slice(0, 6).forEach((c, k) => enter(c, 10 + k * 8, 8));
       }
     });
     const mine = finish = () => { if (finish === mine) finish = null; shut.forEach(e => e.removeAttribute('data-closing')); moves.forEach(m => m.cancel()); };
@@ -536,18 +555,35 @@
     row.insertAdjacentHTML('afterbegin', `<span class="score-mark" aria-hidden="true">${[0, 1, 2, 3, 4].map(k => `<i><b style="--n:${k};--f:${Math.max(0, Math.min(1, pct / 20 - k)).toFixed(3)}"></b></i>`).join('')}</span>`);
   }).observe(report, { attributes: true, attributeFilter: ['class'] });
 
+  const again = e => new MouseEvent('click', { bubbles: true, cancelable: true, composed: true, view: window, detail: e.detail, clientX: e.clientX, clientY: e.clientY });
+  // While two pictures melt, the page under them cannot be touched. A press ends the melting at once and goes to what lies under it.
+  addEventListener('pointerdown', e => { if (melting && e.target === html) melting.skipTransition(); }, true);
   addEventListener('click', e => {
-    const target = e.target.closest?.('button,a,[role=button]');
-    if (passing || !target || !html.classList.contains('look')) return;
-    if (e.isTrusted && !still.matches && document.startViewTransition && target.matches(INK)) {
-      e.preventDefault(); e.stopImmediatePropagation(); melt(() => e.target.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, composed: true, view: window })), 240); return;
+    if (e.isTrusted && e.target === html && e.detail) {
+      const under = document.elementFromPoint(e.clientX, e.clientY); if (!under || under === html) return;
+      e.stopImmediatePropagation(); relayed = true; under.dispatchEvent(again(e)); relayed = false; return;
     }
-    if (target.id === 'mobileMenuBtn') $$('#sidebar .nav-btn').forEach((b, i) => enter(b, 40 + i * 9, 8));
+    if (passing || !html.classList.contains('look')) return;
+    const target = e.target.closest?.('button,a,[role=button]'), veil = e.target.matches?.(VEIL), quiz = document.body.classList.contains('quiz-running');
+    if (!target && !veil) return;
+    const ink = target?.matches(INK), shut = veil || target?.matches(`${SHUT},${LEAVE}`), mark = target?.matches(DONE);
+    if ((e.isTrusted || relayed) && able() && (shut || !quiz && (ink || mark || target.closest(GO)))) {
+      e.preventDefault(); e.stopImmediatePropagation(); melt(() => e.target.dispatchEvent(again(e)), ink ? 240 : 170, target, ink); return;
+    }
+    if (!target) return;
     const was = remember(target), pick = target.closest('#runnerQuestionStage button[aria-pressed]:not(.quiz-option)') && spot($('#runnerQuestionStage button.mock-selected'));
     requestAnimationFrame(() => { after(was); if (pick) glide(pick, spot($('#runnerQuestionStage button.mock-selected'))); });
   }, true);
-  addEventListener('submit', () => requestAnimationFrame(() => sync()), true);
-  addEventListener('popstate', () => { const was = remember(); requestAnimationFrame(() => after(was)); }, true);
+  addEventListener('submit', e => {
+    if (e.target.id !== 'onboardingForm' || !able()) { requestAnimationFrame(() => sync()); return; }
+    e.preventDefault(); e.stopImmediatePropagation(); melt(() => e.target.requestSubmit(e.submitter), 200);
+  }, true);
+  // Every page opens at its top, so the browser need not look for the old place: it would first move the page that is leaving.
+  if (document.startViewTransition) history.scrollRestoration = 'manual';
+  addEventListener('popstate', e => {
+    if (e.hasUAVisualTransition || !able()) { const was = remember(); requestAnimationFrame(() => after(was)); return; }
+    e.stopImmediatePropagation(); melt(() => dispatchEvent(new PopStateEvent('popstate', { state: e.state })));
+  }, true);
 
   /* ---------- the welcome screen under the pointer: a light follows it over the words, panes rise to it, signs move ---------- */
   let over = null, spotAt = 0;
@@ -562,7 +598,7 @@
     }, { passive: true });
     front?.addEventListener('pointerover', e => {
       const pane = e.target.closest('.welcome-journey :is(li,.drill)'), card = e.target.closest('.track-list>div'), from = e.relatedTarget;
-      if (pane !== over) { over = pane; wake(); clearInterval(busy); if (pane) { const f = acts[ACT.findIndex(s => pane.matches(s))]; f?.(); busy = setInterval(() => f?.(), 760); } }
+      if (pane !== over) { over = pane; wake(); clearInterval(busy); if (pane) { const f = acts[ACT.findIndex(s => pane.matches(s))]; f?.(); busy = setInterval(() => f?.(), 880); } }
       if (card && !card.contains(from)) { const s = $('.scene', card); if (s) run(s); }
       const p = e.target.closest('.picks span'); if (p && p !== from) { const s = p.closest('.scene'), i = $$('.picks span', s).indexOf(p); stop(s); reply(s, i, i === 1); later(s, 3600, () => run(s)); }
       const brand = e.target.closest('.welcome-journey')?null: e.target.closest('#onboardingScreen>div>div:first-child>span:first-child'); if (brand && !brand.contains(from)) { html.classList.remove('writing'); void html.offsetWidth; html.classList.add('writing'); clearTimeout(brand._t); brand._t = setTimeout(() => html.classList.remove('writing'), 1100); }
@@ -634,8 +670,8 @@
     for(int i=0;i<5;i++){
       float a=A[i]; vec2 b=B[i].zw,q=p-B[i].xy;
       if(a<=0.||abs(q.x)>b.x+90.*D||abs(q.y)>b.y+90.*D)continue;
-      float s=max(box(q+vec2(0.,12.*D),b,rad),0.)/(40.*D);
-      c=mix(c,cBg,a*mix(.62,.3,day)*exp(-s*s));
+      float s=max(box(q+vec2(0.,3.*D),b,rad),0.)/(20.*D);
+      c=mix(c,cBg,a*mix(.44,.2,day)*exp(-s*s));   // a small, even shade, the same on every pane
     }
     for(int i=0;i<5;i++){
       float a=A[i]; vec2 b=B[i].zw,q=p-B[i].xy;
@@ -698,8 +734,8 @@
   };
   // Glass and words are moved in the same breath, so they never part.
   const lift = (now, dt) => panes.forEach(p => {
-    const x = formed(p.o, now), m = p.m, want = p.e === over ? 1 : 0; m.h += (want - m.h) * (1 - Math.exp(-dt * 16)); if (Math.abs(want - m.h) < .004) m.h = want;
-    const y = (1 - x) * 18 - m.h * 6; p.a = x; if (y === m.y && x === m.x) return; m.y = y; m.x = x;
+    const x = formed(p.o, now), m = p.m, want = p.e === over ? 1 : 0; m.h += (want - m.h) * (1 - Math.exp(-dt * 13)); if (Math.abs(want - m.h) < .004) m.h = want;
+    const y = (1 - x) * 14 - m.h * 5; p.a = x; if (y === m.y && x === m.x) return; m.y = y; m.x = x;
     p.e.style.translate = y ? `0 ${y.toFixed(2)}px` : ''; p.e.style.opacity = x < 1 ? x.toFixed(3) : '';
   });
 
@@ -707,8 +743,8 @@
     if (!route || litAt || scene !== 'welcome') return;
     litAt = performance.now(); route.classList.toggle('liquid', !!lens); route.classList.remove('waiting'); route.classList.add('lit'); if (lens) { locate(); lift(litAt, 0); }
   };
-  const formed = (o, now) => { const x = Math.max(0, Math.min(1, (now - litAt - o * 62) / 430)); return litAt ? 1 - (1 - x) ** 3 : 0; };
-  const perform = on => { clearInterval(acting); acting = on && acts.length && !still.matches ? setInterval(() => { if (litAt && performance.now() - litAt > 1100 && !over && !document.hidden && scrollY < innerHeight * .8) acts[act++ % acts.length](); }, 1050) : 0; };
+  const formed = (o, now) => { const x = Math.max(0, Math.min(1, (now - litAt - o * 55) / 420)); return litAt ? x * x * (3 - 2 * x) : 0; };
+  const perform = on => { clearInterval(acting); acting = on && acts.length && !still.matches ? setInterval(() => { if (litAt && performance.now() - litAt > 1100 && !over && !document.hidden && scrollY < innerHeight * .8) acts[act++ % acts.length](); }, 1250) : 0; };
 
   const program = (vs, fs, names, then) => {
     const make = (type, code) => { const s = gl.createShader(type); gl.shaderSource(s, code); gl.compileShader(s); return s; }, p = gl.createProgram();

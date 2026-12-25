@@ -12,15 +12,15 @@ html.look.dark{
   --bg0:#0b0d19;--pan:#171b31;--pan2:#1d2240;--rai:#a3b0ff1c;--lin:#39426f;--ink:#eef0fb;--sub:#c3c8e3;--mut:#a4aacb;--tin:#bdc6f8;--dep:#39428c;
   --sel:#3f4990;--act:#4a56ad;--silver:linear-gradient(168deg,#e3e6ff 0%,#bac3f6 46%,#98a3e6 100%);
   --deep:linear-gradient(150deg,#4f5ab0 0%,#3b4590 48%,#2a3270 100%);
-  --pane:#10142ac7;--pane2:#0f1328e3;--halo:color-mix(in srgb,var(--bg0) 74%,transparent);--rim:#c9d2ff17;--rim2:#c9d2ff30;--fall:0 24px 48px -30px #000000b3;
+  --pane:#10142ac7;--pane2:#0f1328e3;--halo:color-mix(in srgb,var(--bg0) 68%,transparent);--rim:#c9d2ff17;--rim2:#c9d2ff30;--fall:0 0 #0000;--float:0 10px 28px -12px #000000a6;
   --sheet-lo:#0f1229;--sheet-hi:#2a3275;--line-lo:#343d78;--line-hi:#b4bdf5;--under:#020309;
-  --ok:#84d2b5;--no:#f0a4b0;--ok-chip:#2c7a63;--no-chip:#8d4354;--ok-bg:color-mix(in srgb,#2f8f74 30%,transparent);--no-bg:color-mix(in srgb,#b54a5b 23%,transparent);--scrim:#04050da8;color-scheme:dark}
+  --ok:#84d2b5;--no:#f0a4b0;--ok-chip:#2c7a63;--no-chip:#8d4354;--ok-bg:color-mix(in srgb,#2f8f74 30%,transparent);--no-bg:color-mix(in srgb,#b54a5b 23%,transparent);--scrim:#04050d94;color-scheme:dark}
 /* Light: pearl paper, indigo ink. */
 html.look:not(.dark){
   --bg0:#e8ebf7;--pan:#ffffff;--pan2:#f7f8fe;--rai:#4a57b31c;--lin:#cbd1ea;--ink:#1b2145;--sub:#434a72;--mut:#5a6289;--tin:#39439f;--dep:#434da3;
   --sel:#cbd2f3;--act:#4a55ad;--silver:linear-gradient(160deg,#6672c8 0%,#4b56a8 50%,#3c4694 100%);
   --deep:linear-gradient(150deg,#5a66bf 0%,#4752a8 50%,#38428f 100%);
-  --pane:#ffffffd4;--pane2:#fffffff0;--halo:color-mix(in srgb,var(--bg0) 84%,transparent);--rim:#ffffffd9;--rim2:#ffffff;--fall:0 24px 44px -30px #2b356f59;
+  --pane:#ffffffd4;--pane2:#fffffff0;--halo:color-mix(in srgb,var(--bg0) 74%,transparent);--rim:#ffffffd9;--rim2:#ffffff;--fall:0 3px 10px -5px #2b356f33;--float:0 10px 28px -12px #2b356f59;
   --sheet-lo:#d5dbf1;--sheet-hi:#fbfcff;--line-lo:#c3cbec;--line-hi:#7f8bd2;--under:#343f88;
   --ok:#1f6a53;--no:#9a3344;--ok-chip:#2f7f66;--no-chip:#b04d5f;--ok-bg:color-mix(in srgb,#2f8f74 19%,#fff);--no-bg:color-mix(in srgb,#c04a5c 13%,#fff);--scrim:#2b335c80;color-scheme:light}
 /* A colour picked by the student in Settings recolours the same materials. */
@@ -59,9 +59,10 @@ html.look :is(#onboardingScreen,#quizRunnerView,#platformLoading:not([hidden])){
 html.look #platformLoading:not([hidden]){position:relative;z-index:2}
 html.look ::selection{background:color-mix(in srgb,var(--tin) 35%,transparent)}
 
-/* ---------- type: Rubik, chosen by the owner of the site: soft corners, even figures for the clocks ---------- */
-html.look :is(body,button,input,select,textarea,.font-en,#sampleSentence,#welcomeTitle bdi,.track-list dd[lang],.practice-clock strong){font-family:'Rubik','IBM Plex Sans Arabic',system-ui,sans-serif!important}
-html.look body{line-height:1.75}
+/* ---------- type: Apple's own letters on Apple devices; elsewhere Vazirmatn for Arabic, a clear modern naskh drawn for screens,
+   with Inter for English and figures ---------- */
+html.look :is(body,button,input,select,textarea,.font-en,#sampleSentence,#welcomeTitle bdi,.track-list dd[lang],.practice-clock strong){font-family:-apple-system,BlinkMacSystemFont,'Inter','Vazirmatn','IBM Plex Sans Arabic',system-ui,sans-serif!important}
+html.look{font-size:103%}html.look body{line-height:1.75}
 html.look :is(#mainApp,#quizRunnerView,#onboardingScreen,.fixed,dialog) .text-xs{font-size:.86rem;line-height:1.75}
 html.look :is(#mainApp,#quizRunnerView,#onboardingScreen,.fixed,dialog) :is(.text-\[11px\],.text-\[10px\]){font-size:.8rem;letter-spacing:0;text-transform:none}
 @media(min-width:640px){html.look #mainApp :is(.text-sm,.sm\:text-sm){font-size:.95rem;line-height:1.8}}
@@ -76,7 +77,7 @@ html.look :is(dialog,.fixed) .surface-card,html.look .fixed>.surface-card{backgr
 html.look #mainApp main section[id^=view-]{isolation:isolate}
 html.look #mainApp main :is(#view-dashboard>.surface-card,#view-plan>.surface-card,#hassaniActiveGroupContent>.surface-card,#view-mocks>.surface-card,#view-mistakes>.surface-card,#view-feedback>.surface-card:not(:first-child),#view-plans>div>.surface-card:not(:first-child),#view-profile>.surface-card:not(:first-child)),html.look #mainApp main :is(#view-dashboard>.grid,#view-hassani>.grid,#planSectionList,#hassaniModelsList,#mistakeSectionItems,#importantLinksGrid,#view-profile>.grid,#view-settings>.grid,#view-faq){position:relative}
 html.look #mainApp main :is(#view-dashboard>.surface-card,#view-plan>.surface-card,#hassaniActiveGroupContent>.surface-card,#view-mocks>.surface-card,#view-mistakes>.surface-card,#view-feedback>.surface-card:not(:first-child),#view-plans>div>.surface-card:not(:first-child),#view-profile>.surface-card:not(:first-child)){overflow:visible!important}
-html.look #mainApp main :is(#view-dashboard>.surface-card,#view-plan>.surface-card,#hassaniActiveGroupContent>.surface-card,#view-mocks>.surface-card,#view-mistakes>.surface-card,#view-feedback>.surface-card:not(:first-child),#view-plans>div>.surface-card:not(:first-child),#view-profile>.surface-card:not(:first-child))::before,html.look #mainApp main :is(#view-dashboard>.grid,#view-hassani>.grid,#planSectionList,#hassaniModelsList,#mistakeSectionItems,#importantLinksGrid,#view-profile>.grid,#view-settings>.grid,#view-faq)::before{content:"";position:absolute;inset:0;z-index:-2;pointer-events:none;border-radius:var(--r1);background:var(--halo);box-shadow:0 0 60px 20px var(--halo)}
+html.look #mainApp main :is(#view-dashboard>.surface-card,#view-plan>.surface-card,#hassaniActiveGroupContent>.surface-card,#view-mocks>.surface-card,#view-mistakes>.surface-card,#view-feedback>.surface-card:not(:first-child),#view-plans>div>.surface-card:not(:first-child),#view-profile>.surface-card:not(:first-child))::before,html.look #mainApp main :is(#view-dashboard>.grid,#view-hassani>.grid,#planSectionList,#hassaniModelsList,#mistakeSectionItems,#importantLinksGrid,#view-profile>.grid,#view-settings>.grid,#view-faq)::before{content:"";position:absolute;inset:0;z-index:-2;pointer-events:none;border-radius:var(--r1);background:var(--halo);box-shadow:0 0 30px 8px var(--halo)}
 html.look #mainApp main #view-faq::before{top:84px}
 @media(min-width:1024px){html.look #mainApp main .surface-card:not([data-hassani-card],[data-lesson-card],#mistakeSectionItems>*,article,footer *,.surface-card .surface-card,:is(#view-dashboard>.surface-card,#view-plan>.surface-card,#hassaniActiveGroupContent>.surface-card,#view-mocks>.surface-card,#view-mistakes>.surface-card,#view-feedback>.surface-card:not(:first-child),#view-plans>div>.surface-card:not(:first-child),#view-profile>.surface-card:not(:first-child))),html.look #onboardingScreen>.surface-card:not(:has(#welcomeStep:not(.hidden))){-webkit-backdrop-filter:blur(16px) saturate(1.25);backdrop-filter:blur(16px) saturate(1.25)}html.look .desk{-webkit-backdrop-filter:blur(20px) saturate(1.2);backdrop-filter:blur(20px) saturate(1.2)}}
 html.look :is(#mainApp,#onboardingScreen,#quizRunnerView,.fixed,dialog) .surface-card,html.look #mainApp section[id^=view-] .surface-card{border-radius:var(--r1)}
@@ -157,7 +158,7 @@ html.look #mainApp :is(#fullModelsSelectorCard,#frequentMainSelectorCard) p{colo
 /* ---------- sidebar: where you are takes its colour in place, with a silver mark on its edge ---------- */
 html.look #mainApp #sidebar{background:var(--bg0)!important;border:0!important;box-shadow:none!important;border-radius:0}
 @media(min-width:1024px){
-  html.look #mainApp #sidebar{top:14px!important;right:14px!important;bottom:14px!important;width:calc(17rem - 22px)!important;height:auto!important;border:1px solid var(--rim)!important;border-radius:22px;background:var(--glass)!important;box-shadow:var(--lip),var(--fall),0 0 34px 8px var(--halo)!important;-webkit-backdrop-filter:blur(18px) saturate(1.2);backdrop-filter:blur(18px) saturate(1.2);scrollbar-width:none}
+  html.look #mainApp #sidebar{top:14px!important;right:14px!important;bottom:14px!important;width:calc(17rem - 22px)!important;height:auto!important;border:1px solid var(--rim)!important;border-radius:22px;background:var(--glass)!important;box-shadow:var(--lip),0 0 30px 8px var(--halo)!important;-webkit-backdrop-filter:blur(18px) saturate(1.2);backdrop-filter:blur(18px) saturate(1.2);scrollbar-width:none}
 }
 html.look #sidebar .border-b{border-color:transparent!important}
 html.look #sidebar .border-b .text-xs{font-size:.8rem}
@@ -278,7 +279,8 @@ html.look #mainApp :is([data-hassani-trigger],[data-lesson-trigger]) .font-bold{
 html.look #hassaniModelsList [data-hassani-trigger]>div:first-child{flex:1;align-items:center;gap:18px}
 html.look #hassaniModelsList [data-hassani-trigger]>div:first-child>div{flex:1}
 html.look #mainApp main #hassaniModelsList [data-hassani-trigger] .accent-badge:first-child{min-width:62px;text-align:center;border-radius:14px;padding:12px 8px;font-size:1.05rem!important;line-height:1.5;font-weight:600;background:var(--deep)!important;color:#fff!important;font-variant-numeric:tabular-nums;box-shadow:inset 0 1px 0 #ffffff26}
-html.look #hassaniModelsList [aria-expanded=false] .more{display:none}
+html.look #hassaniModelsList :not([data-closing])>[aria-expanded=false] .more{display:none}
+html.look #mainApp main .aspect-video{background:#000!important}
 html.look #mainApp main span.h-1\.5.overflow-hidden{height:6px;max-width:340px;background:color-mix(in srgb,var(--tin) 13%,transparent)!important;border-radius:4px!important}
 html.look #mainApp main span.h-1\.5.overflow-hidden>span{background:var(--silver)!important}
 html.look #mainApp main :is([data-hassani-drawer],[data-lesson-card] .accordion-inner>div){padding:16px 20px 22px;border-color:color-mix(in srgb,var(--lin) 62%,transparent)!important}
@@ -419,7 +421,7 @@ html.look .scene .voice{position:relative;display:flex;justify-content:space-bet
 .scene .gap{color:var(--ink);margin-inline:.25em;overflow:hidden;border-color:var(--tin);transition:border-color .16s}.scene .gap.yes{border-color:var(--leaf)}
 .scene .gap b{grid-area:1/1;background:none;color:inherit}.scene .gap.yes b{color:var(--leaf-ink)}
 .scene .picks{display:flex;gap:8px;margin-top:14px}
-.scene .picks span{flex:1;text-align:center;line-height:1.5;padding:7px 6px;border-radius:9px;background:var(--rai);transition:background-color .14s,color .14s}
+.scene .picks span{flex:1;text-align:center;line-height:1.5;padding:7px 6px;border-radius:9px;background:var(--rai);transition:background-color .15s,color .15s}
 .scene .picks .on{background:var(--sel)}.scene .picks .yes{background:#2c7a63;color:#fff}
 
 /* ---------- sign-in and set-up ---------- */
@@ -499,7 +501,17 @@ html.look #runnerPrevBtn:disabled{opacity:1!important;background:color-mix(in sr
 .odo{position:relative;display:inline-block;overflow:clip;vertical-align:bottom;min-width:1ch;text-align:center}.odo i{position:absolute;inset:0;font-style:normal}
 html.look #quizRunnerView .step-support{width:fit-content;max-width:100%;margin-inline:auto;padding:8px 18px;border-radius:14px;background:var(--pane2)}
 /* report: the mark lights up as far as your score */
-html.look :is(#quizReportModalBox,.exam-result,.report-box,.start-model-dialog,.practice dialog),html.look body>.fixed.inset-0>[role=dialog]{border:1px solid var(--rim)!important;border-radius:22px;background:var(--solid)!important;color:var(--ink)!important}
+/* the veil behind a window is a colour of its own kind, so it can come on gently in spite of the !important it needs */
+@property --veil{syntax:"<color>";inherits:false;initial-value:transparent}
+/* Every window is a pane of the same quiet glass as the rest of the site: the page shows through it, hushed and out of focus. */
+html.look :is(#quizReportModalBox,#unsolvedQuizConfirmBox,.exam-result,.report-box,.start-model-dialog,.practice dialog,body>.fixed.inset-0>[role=dialog],body>.fixed.inset-0[role=dialog]>div){--ca:56%;--cb:24%;--pane:blur(24px) saturate(1.5) brightness(1.45);--h1:color-mix(in srgb,var(--sheet-hi) 28%,var(--bg0));--v1:color-mix(in srgb,var(--sheet-hi) 46%,var(--bg0));border:1px solid var(--rim2)!important;border-radius:22px!important;background:linear-gradient(90deg,color-mix(in srgb,var(--h1) var(--cb),transparent),color-mix(in srgb,var(--body) var(--ca),transparent) 18px calc(100% - 18px),color-mix(in srgb,var(--h1) var(--cb),transparent)),linear-gradient(color-mix(in srgb,var(--v1) var(--cb),transparent),color-mix(in srgb,var(--body) var(--ca),transparent) 18px calc(100% - 18px),color-mix(in srgb,var(--v1) var(--cb),transparent))!important;-webkit-backdrop-filter:var(--pane)!important;backdrop-filter:var(--pane)!important;box-shadow:var(--lip),var(--float)!important;color:var(--ink)!important}
+html.look:not(.dark) :is(#quizReportModalBox,#unsolvedQuizConfirmBox,.exam-result,.report-box,.start-model-dialog,.practice dialog,body>.fixed.inset-0>[role=dialog],body>.fixed.inset-0[role=dialog]>div){--ca:66%;--cb:54%;--h1:#fff;--v1:#fff;--pane:blur(24px) saturate(1.4) brightness(1.15)}
+html.look.lite :is(#quizReportModalBox,#unsolvedQuizConfirmBox,.exam-result,.report-box,.start-model-dialog,.practice dialog,body>.fixed.inset-0>[role=dialog],body>.fixed.inset-0[role=dialog]>div){background:var(--solid)!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+html.look .start-model-dialog .start-model-actions{bottom:-1.25rem;margin:16px -1.25rem -1.25rem!important;padding:14px 1.25rem 1.25rem;border-top:1px solid var(--rim2);border-radius:0 0 21px 21px;background:color-mix(in srgb,var(--solid) 52%,transparent)!important;-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+@media(min-width:640px){html.look .start-model-dialog .start-model-actions{bottom:-1.75rem;margin:18px -1.75rem -1.75rem!important;padding:16px 1.75rem 1.5rem}}
+html.look #practiceJump{padding:20px}html.look #practiceJump form{display:flex;flex-wrap:wrap;gap:10px}html.look #practiceJump label{flex:1 0 100%;display:grid;gap:8px}html.look #practiceJump button{flex:1;min-height:44px}
+html.look #unsolvedQuizConfirmBox :is(h3,p){color:var(--ink)!important}html.look #unsolvedQuizConfirmBox p{color:var(--sub)!important}
+html.look #unsolvedQuizConfirmBox .text-amber-300{border:0!important;background:color-mix(in srgb,#e2b04a 16%,transparent)!important}
 html.look #quizReportModalBox :is(.subtle-box,.elevated-box):not(button,a){background:none!important;border:0!important;box-shadow:none!important;padding:4px 0!important}
 html.look #quizReportModalBox :is(.subtle-box,.elevated-box) .font-bold,html.look #quizReportModalBox :is(.subtle-box,.elevated-box) .font-extrabold{font-size:1.700rem;font-weight:600;letter-spacing:-.02em;color:var(--ink)}
 html.look #quizReportModalBox :is(#reportScoreValue,#reportTimeClock){direction:ltr;text-align:right}
@@ -510,9 +522,9 @@ html.look #quizReportModalBox .grid:has(>.score-mark){grid-template-columns:auto
 .score-mark i{position:absolute;height:10.94%;border-radius:99px;overflow:hidden;background:color-mix(in srgb,var(--tin) 16%,transparent)}
 .score-mark b{position:absolute;inset-block:0;right:0;width:calc(var(--f)*100%);border-radius:inherit;background:var(--silver)}
 .score-mark i:nth-child(1){left:31%;top:13.3%;width:54.7%}.score-mark i:nth-child(2){left:15.4%;top:28.9%;width:31.8%}.score-mark i:nth-child(3){left:23.7%;top:44.5%;width:52.6%}.score-mark i:nth-child(4){left:52.9%;top:60.2%;width:31.8%}.score-mark i:nth-child(5){left:14.3%;top:75.8%;width:54.7%}
-html.look :is(#quizReportModal,#quizRunnerModal,body>.fixed.inset-0:has(>[role=dialog])){background:var(--scrim)!important;backdrop-filter:none!important}
-html.look dialog::backdrop{background:var(--scrim)!important;backdrop-filter:none!important}
-html.look body>.fixed.inset-0>[role=dialog] .subtle-box:not(button){border:0!important;border-radius:14px;background:var(--well)!important}
+html.look :is(#quizReportModal,#quizRunnerModal,#unsolvedQuizConfirmModal,body>.fixed.inset-0:has(>[role=dialog]),body>.fixed.inset-0[role=dialog]){--veil:var(--scrim);background:var(--veil)!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+html.look dialog::backdrop{--veil:var(--scrim,#04050d94);background:var(--veil)!important;backdrop-filter:none!important}
+html.look body>.fixed.inset-0 .subtle-box:not(button){border:0!important;border-radius:14px;background:var(--well)!important}
 html.look .exam-result .exam-breakdown{border:0;background:none;padding-inline:0}
 html.look :is(.exam-result,.report-box) :is(button,select,textarea,input,.exam-breakdown,article){border-radius:var(--r2)}
 @media(max-width:639px){
@@ -587,7 +599,8 @@ html.look #mainApp #sidebar nav .nav-btn::before{background:linear-gradient(var(
 html.look .rail-track b{background:var(--film),color-mix(in srgb,var(--sel) 58%,transparent)}
 
 /* =====================================================================
-   Motion. Quick: a short step and a light that comes on together, over within a fifth of a second.
+   Motion. The page that was gives way to the one that comes, and what is new takes a short step in. It sets off with the press and lands softly,
+   over within a fifth of a second: quick, and nothing jolts.
    The quiz keeps its own springs. On the welcome screen whatever the pointer passes over comes alive.
 ===================================================================== */
 /* The site's older entrances faded whole pages in from nothing, which looked like a reload: emptied. */
@@ -605,7 +618,7 @@ html.look :is(#sidebar .nav-btn,.accent-btn,.quiz-option):not(.welcome-actions *
 @keyframes wipe{from{--w:0%}}
 @keyframes appear{from{opacity:0}}
 @keyframes rise-in{from{opacity:0;transform:translateY(var(--from,12px))}}
-html.look{--go:cubic-bezier(.18,.8,.25,1);--spring:cubic-bezier(.3,1.5,.4,1)}
+html.look{--go:cubic-bezier(.25,.35,.3,1);--spring:cubic-bezier(.25,.4,.3,1)}
 
 @media(prefers-reduced-motion:no-preference){
   .line-loader i::before{animation:pen-pass 2.900s cubic-bezier(.45,.1,.2,1) infinite backwards}
@@ -614,54 +627,54 @@ html.look{--go:cubic-bezier(.18,.8,.25,1);--spring:cubic-bezier(.3,1.5,.4,1)}
   .resume{animation:appear .16s ease}.resume strong i{animation:dot 1.2s calc(var(--n)*.18s) ease-in-out infinite both}
 
   /* welcome: words, then buttons, then the panes, all inside half a second */
-  html.look #onboardingScreen:has(#welcomeStep:not(.hidden))>div>div:first-child>*{animation:rise-in .34s var(--go) backwards;--from:-8px}
-  html.look #welcomeStep .welcome-intro>*{animation:rise-in .4s var(--go) backwards;--from:18px}html.look #welcomeStep .welcome-intro>p{animation-delay:.05s}html.look #welcomeStep .welcome-actions{animation-delay:.1s}
-  html.look .welcome-journey.lit:not(.liquid) :is(li,.drill){animation:rise-in .43s calc(var(--o)*.062s) var(--go) backwards;--from:18px}
-  .voice.on b{animation:talk .4s calc(var(--n)*-57ms) ease-in-out 4}
+  html.look #onboardingScreen:has(#welcomeStep:not(.hidden))>div>div:first-child>*{animation:rise-in .36s var(--go) backwards;--from:-5px}
+  html.look #welcomeStep .welcome-intro>*{animation:rise-in .4s var(--go) backwards;--from:12px}html.look #welcomeStep .welcome-intro>p{animation-delay:.05s}html.look #welcomeStep .welcome-actions{animation-delay:.1s}
+  html.look .welcome-journey.lit:not(.liquid) :is(li,.drill){animation:rise-in .42s calc(var(--o)*.055s) var(--go) backwards;--from:14px}
+  .voice.on b{animation:talk .48s calc(var(--n)*-68ms) ease-in-out 3}
   html.look .soon{opacity:0}
 
   /* welcome, under the pointer */
-  html.look .welcome-journey .glyph-tile,html.look .welcome-journey .aside :is(b,.glyph){transition:scale .2s var(--spring),rotate .2s var(--spring),background-color .18s,color .18s,border-color .18s,opacity .18s}
+  html.look .welcome-journey .glyph-tile,html.look .welcome-journey .aside :is(b,.glyph){transition:scale .18s var(--spring),rotate .18s var(--spring),background-color .17s,color .17s,border-color .17s,opacity .17s}
   @media(hover:hover) and (pointer:fine){
-    html.look :is(#welcomeTitle,#welcomeStep .welcome-intro>p,#tracksTitle){--gl:0;color:transparent!important;-webkit-background-clip:text;background-clip:text;background-image:radial-gradient(var(--sz,190px) circle at var(--mx,50%) var(--my,50%),color-mix(in srgb,var(--glow) calc(var(--gl)*100%),var(--base)) 0,var(--base) 74%);transition:--gl .22s ease,translate .22s var(--go)}
+    html.look :is(#welcomeTitle,#welcomeStep .welcome-intro>p,#tracksTitle){--gl:0;color:transparent!important;-webkit-background-clip:text;background-clip:text;background-image:radial-gradient(var(--sz,190px) circle at var(--mx,50%) var(--my,50%),color-mix(in srgb,var(--glow) calc(var(--gl)*100%),var(--base)) 0,var(--base) 74%);transition:--gl .2s ease,translate .18s var(--go)}
     html.look :is(#welcomeTitle,#tracksTitle){--base:var(--ink);--glow:color-mix(in srgb,var(--tin) 62%,var(--act))}html.look #welcomeStep .welcome-intro>p{--base:var(--sub);--glow:#fff;--sz:120px}html.look:not(.dark) #welcomeStep .welcome-intro>p{--glow:var(--act)}
-    html.look :is(#welcomeTitle,#welcomeStep .welcome-intro>p,#tracksTitle):hover{--gl:1;translate:0 -3px}
-    html.look #onboardingScreen .welcome-actions button,html.look #onboardingScreen .welcome-nav{transition:translate .18s var(--spring),scale .18s var(--spring),background-color .14s,color .14s,filter .14s,text-underline-offset .18s}
-    html.look #onboardingScreen .welcome-actions button:hover{translate:0 -4px!important;filter:brightness(1.13)}html.look #onboardingScreen .welcome-actions button:active{translate:0 0!important;scale:.97}
+    html.look :is(#welcomeTitle,#welcomeStep .welcome-intro>p,#tracksTitle):hover{--gl:1;translate:0 -2px}
+    html.look #onboardingScreen .welcome-actions button,html.look #onboardingScreen .welcome-nav{transition:translate .17s var(--spring),scale .17s var(--spring),background-color .13s,color .13s,filter .13s,text-underline-offset .17s}
+    html.look #onboardingScreen .welcome-actions button:hover{translate:0 -3px!important;filter:brightness(1.1)}html.look #onboardingScreen .welcome-actions button:active{translate:0 0!important;scale:.985}
     html.look #onboardingScreen .welcome-actions .welcome-guest{text-underline-offset:.35em}html.look #onboardingScreen .welcome-actions .welcome-guest:hover{text-underline-offset:.7em;color:var(--ink)}
-    html.look #onboardingScreen .welcome-nav:hover{translate:0 -2px!important;color:var(--ink)}html.look .welcome-nav svg{transition:translate .22s var(--spring),rotate .22s var(--spring)}html.look .welcome-nav:hover svg{translate:-4px -4px;rotate:-12deg}
-    html.look #onboardingScreen>div>div:first-child>span:first-child{transition:translate .2s var(--spring)}html.look #onboardingScreen>div>div:first-child>span:first-child:hover{translate:0 -2px}
-    html.look .welcome-journey.lit:not(.liquid) :is(li,.drill){transition:translate .2s var(--go)}html.look .welcome-journey.lit:not(.liquid) :is(li,.drill):hover{translate:0 -6px}
-    html.look .welcome-journey li:hover .glyph-tile{scale:1.1;rotate:-5deg}html.look .welcome-journey li:hover .glyph-tile rect{animation:draw .3s calc(var(--n)*45ms) var(--go) backwards;transform-box:fill-box;transform-origin:100% 50%}
-    html.look .welcome-journey .aside :is(b,.glyph):hover{scale:1.22}html.look .drill-hear:hover .voice b{animation:talk .4s calc(var(--n)*-57ms) ease-in-out infinite}
-    html.look .track-list>div{position:relative;transition:translate .2s var(--go),border-color .16s}html.look .track-list>div:hover{translate:0 -6px;border-color:color-mix(in srgb,var(--tin) 36%,transparent)}
-    html.look .track-list>div::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:radial-gradient(280px circle at var(--mx,50%) var(--my,50%),color-mix(in srgb,var(--tin) 15%,transparent),transparent 72%);opacity:0;transition:opacity .2s}html.look .track-list>div:hover::before{opacity:1}
-    .w{transition:translate .16s var(--go),color .12s}.w:hover{translate:0 -4px;color:var(--tin)}html.look:not(.dark) .w:hover{color:var(--act)}
-    .scene .voice b{transition:scale .12s ease-out}.scene .picks span{transition:background-color .14s,color .14s,translate .16s var(--spring)}.scene .picks span:hover{translate:0 -3px}
-    html.look #welcomeFooter a,html.look #welcomeFooter button{transition:translate .18s var(--spring),color .14s,background-color .14s}html.look #welcomeFooter :is(a,button):hover{translate:0 -3px}
+    html.look #onboardingScreen .welcome-nav:hover{translate:0 -2px!important;color:var(--ink)}html.look .welcome-nav svg{transition:translate .18s var(--spring),rotate .18s var(--spring)}html.look .welcome-nav:hover svg{translate:-3px -3px;rotate:-8deg}
+    html.look #onboardingScreen>div>div:first-child>span:first-child{transition:translate .18s var(--spring)}html.look #onboardingScreen>div>div:first-child>span:first-child:hover{translate:0 -2px}
+    html.look .welcome-journey.lit:not(.liquid) :is(li,.drill){transition:translate .18s var(--go)}html.look .welcome-journey.lit:not(.liquid) :is(li,.drill):hover{translate:0 -5px}
+    html.look .welcome-journey li:hover .glyph-tile{scale:1.06;rotate:-3deg}html.look .welcome-journey li:hover .glyph-tile rect{animation:draw .32s calc(var(--n)*45ms) var(--go) backwards;transform-box:fill-box;transform-origin:100% 50%}
+    html.look .welcome-journey .aside :is(b,.glyph):hover{scale:1.14}html.look .drill-hear:hover .voice b{animation:talk .48s calc(var(--n)*-68ms) ease-in-out infinite}
+    html.look .track-list>div{position:relative;transition:translate .19s var(--go),border-color .15s}html.look .track-list>div:hover{translate:0 -4px;border-color:color-mix(in srgb,var(--tin) 36%,transparent)}
+    html.look .track-list>div::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:radial-gradient(280px circle at var(--mx,50%) var(--my,50%),color-mix(in srgb,var(--tin) 15%,transparent),transparent 72%);opacity:0;transition:opacity .19s}html.look .track-list>div:hover::before{opacity:1}
+    .w{transition:translate .16s var(--go),color .13s}.w:hover{translate:0 -3px;color:var(--tin)}html.look:not(.dark) .w:hover{color:var(--act)}
+    .scene .voice b{transition:scale .15s ease-out}.scene .picks span{transition:background-color .15s,color .15s,translate .16s var(--spring)}.scene .picks span:hover{translate:0 -3px}
+    html.look #welcomeFooter a,html.look #welcomeFooter button{transition:translate .17s var(--spring),color .13s,background-color .13s}html.look #welcomeFooter :is(a,button):hover{translate:0 -3px}
   }
-  html.writing #step-wave-shape path{stroke-dasharray:1;animation:write .46s calc(var(--k,0)*75ms) var(--go) backwards}
+  html.writing #step-wave-shape path{stroke-dasharray:1;animation:write .44s calc(var(--k,0)*70ms) var(--go) backwards}
   #step-wave-shape .l2{--k:1}#step-wave-shape .l3{--k:2}#step-wave-shape .l4{--k:3}#step-wave-shape .l5{--k:4}
 
   /* home, once per visit: the days grow and the words are written */
   html.look .read-lines b{transition:transform .34s var(--go)}
   html.look.fresh .read-lines b[data-on]{animation:appear .24s calc(.06s + var(--n)*18ms) ease-out backwards}
-  html.look.fresh .day-ticks span{transform-origin:50% 100%;animation:grow-in .34s calc(.06s + var(--n)*45ms) var(--go) backwards}
+  html.look.fresh .day-ticks span{transform-origin:50% 100%;animation:grow-in .34s calc(.06s + var(--n)*42ms) var(--go) backwards}
 
   /* under the hand */
-  html.look :is(#onboardingScreen,#mainApp,dialog,.fixed) :is(button,a.accent-btn,a.subtle-box,a.elevated-box):not(:disabled,.welcome-actions *){transition:background-color .13s ease-out,color .13s ease-out,filter .13s ease-out,border-color .13s ease-out,scale .16s var(--go)}
-  html.look :is(#onboardingScreen,#mainApp,dialog,.fixed) :is(button,a.accent-btn,a.subtle-box,a.elevated-box):not(:disabled,.nav-btn,[data-hassani-trigger],[data-lesson-trigger],.step-faq-trigger,.welcome-actions *):active{scale:.965;transition-duration:.05s}
-  html.look :is([data-units-view],.plan-tab-btn,.mistake-tab-btn,.full-sec-btn,.freq-sub-btn,[data-grammar-tab],[data-listening-units-tab],[data-hassani-mistake-section],[data-plan-day],[data-day-picker-cat],[data-day-lesson-sec],[data-day-model-group],[data-day-model-sub],#modeDarkBtn,#modeLightBtn,#emailTabLogin,#emailTabSignup)::after{transition:background-color .13s ease-out}
+  html.look :is(#onboardingScreen,#mainApp,dialog,.fixed) :is(button,a.accent-btn,a.subtle-box,a.elevated-box):not(:disabled,.welcome-actions *){transition:background-color .13s ease,color .13s ease,filter .13s ease,border-color .13s ease,scale .15s var(--go)}
+  html.look :is(#onboardingScreen,#mainApp,dialog,.fixed) :is(button,a.accent-btn,a.subtle-box,a.elevated-box):not(:disabled,.nav-btn,[data-hassani-trigger],[data-lesson-trigger],.step-faq-trigger,.welcome-actions *):active{scale:.982;transition-duration:.06s}
+  html.look :is([data-units-view],.plan-tab-btn,.mistake-tab-btn,.full-sec-btn,.freq-sub-btn,[data-grammar-tab],[data-listening-units-tab],[data-hassani-mistake-section],[data-plan-day],[data-day-picker-cat],[data-day-lesson-sec],[data-day-model-group],[data-day-model-sub],#modeDarkBtn,#modeLightBtn,#emailTabLogin,#emailTabSignup)::after{transition:background-color .13s ease}
   html.look #mainApp #sidebar nav .nav-btn svg{transition:scale .16s var(--spring)}
   html.look :is([data-hassani-trigger] .accent-badge:first-child,.glyph-tile){transition:scale .16s var(--spring)}
-  html.look #mainApp section :is([data-hassani-card],[data-lesson-card],.step-faq-category,#fullModelsSelectorCard,#frequentMainSelectorCard){transition:border-color .14s ease-out!important}
+  html.look #mainApp section :is([data-hassani-card],[data-lesson-card],.step-faq-category,#fullModelsSelectorCard,#frequentMainSelectorCard){transition:border-color .14s ease!important}
   @media(hover:hover){html.look #mainApp section :is([data-hassani-card],[data-lesson-card],.step-faq-category,#fullModelsSelectorCard,#frequentMainSelectorCard):hover{border-color:color-mix(in srgb,var(--tin) 34%,transparent)!important}
-    html.look #mainApp #sidebar nav .nav-btn:hover svg{scale:1.12}html.look :is([data-hassani-trigger]:hover .accent-badge:first-child,#todayTasksList>div:hover .glyph-tile){scale:1.06}}
+    html.look #mainApp #sidebar nav .nav-btn:hover svg{scale:1.07}html.look :is([data-hassani-trigger]:hover .accent-badge:first-child,#todayTasksList>div:hover .glyph-tile){scale:1.04}}
   html.look .chevron-icon path,html.look [data-hassani-chevron],html.look .training-chevron::before{transition:transform .2s var(--go)!important}
-  html.look #view-faq .accordion-drawer{transition:grid-template-rows .22s var(--go)!important}
+  html.look #view-faq .accordion-drawer{transition:grid-template-rows .2s var(--go)!important}
   html.look [data-lesson-card] .accordion-drawer{transition:none!important}
-  html.look .listening-training-category::details-content{transition:block-size .22s var(--go),content-visibility .22s allow-discrete}
-  @media(max-width:1023px){html.look #mainApp #sidebar{transition:transform .24s var(--go)!important}html.look #sidebarBackdrop{animation:dim .16s ease-out}}
+  html.look .listening-training-category::details-content{transition:block-size .2s var(--go),content-visibility .2s allow-discrete}
+  @media(max-width:1023px){html.look #mainApp #sidebar{transition:transform .22s var(--go)!important}html.look #sidebarBackdrop{animation:dim .18s ease}}
   .rail-track b{transition:background-color .14s ease}
 
   /* quiz: as it was, on springs */
@@ -675,23 +688,26 @@ html.look{--go:cubic-bezier(.18,.8,.25,1);--spring:cubic-bezier(.3,1.5,.4,1)}
   .score-mark b{animation:lit .45s calc(.18s + var(--n)*90ms) ease-out backwards}
 
   /* windows and notes step up */
-  html.look #toast:not(.hidden){animation:rise-in .18s var(--go);--from:14px}
-  html.look :is(#quizReportModal,#quizRunnerModal):not(.hidden),html.look dialog[open]::backdrop,html.look body>.fixed.inset-0{animation:dim .15s ease-out}
-  html.look #quizRunnerModal:not(.hidden)>div,html.look :is(.exam-result,.report-box,.practice dialog)[open],html.look .start-model-dialog,html.look body>.fixed.inset-0:not(#quizReportModal)>[role=dialog],html.look #unsolvedQuizConfirmModal:not(.hidden)>div{animation:rise-in .2s var(--go)!important;--from:16px}
+  html.look #toast:not(.hidden){animation:rise-in .19s var(--go);--from:10px}
+  html.look :is(#quizReportModal,#quizRunnerModal):not(.hidden),html.look dialog[open]::backdrop,html.look body>.fixed.inset-0{animation:dim .19s cubic-bezier(.3,.2,.4,1)}
+  html.look #quizRunnerModal:not(.hidden)>div,html.look :is(.exam-result,.report-box,.practice dialog)[open],html.look .start-model-dialog,html.look body>.fixed.inset-0:not(#quizReportModal)>[role=dialog],html.look #unsolvedQuizConfirmModal:not(.hidden)>div,html.look body>.fixed.inset-0[role=dialog]>div{animation:window-up .2s var(--go)!important}
 
   @keyframes pen-pass{0%{transform:translateX(102%)}22%,58%{transform:none}80%,100%{transform:translateX(-102%)}}
   @keyframes dot{0%,70%,100%{opacity:.22}30%{opacity:1}}
   @keyframes talk{0%,100%{transform:scaleY(var(--v))}50%{transform:scaleY(calc(var(--v)*.28))}}
   @keyframes draw{from{transform:scaleX(0);opacity:0}}
   @keyframes write{from{stroke-dashoffset:1;opacity:0}30%{opacity:1}}
-  @keyframes grow-in{from{opacity:0;transform:scaleY(.3)}}
+  @keyframes grow-in{from{opacity:0;transform:scaleY(.55)}}
   @keyframes lit{from{filter:brightness(.25)}}
-  @keyframes dim{from{background-color:transparent}}
+  @keyframes dim{from{background-color:transparent;--veil:transparent}}
+  @keyframes window-up{from{opacity:0;transform:translateY(9px) scale(.99)}}
   @keyframes window-in{from{transform:translateY(22px) scale(.93)}}
 }
 
-/* Night and day melt into each other as one picture. */
+/* One picture of the page gives way to the next. What is the same in both does not even flicker. */
 html.inking *{transition:none!important}
 ::view-transition{pointer-events:none}
-html.melting::view-transition-group(root){animation-duration:var(--melt,.24s)}
-html.melting::view-transition-old(root),html.melting::view-transition-new(root){animation-duration:var(--melt,.24s);animation-timing-function:cubic-bezier(.4,0,.4,1)}
+html.melting::view-transition-group(root){animation-duration:var(--melt,.17s)}
+html.melting::view-transition-old(root),html.melting::view-transition-new(root){animation-duration:var(--melt,.17s);animation-timing-function:cubic-bezier(.3,.2,.4,1)}
+/* on phones the menu leaves by itself while the page behind it changes */
+@media(max-width:1023px){html.melting #sidebar{view-transition-name:menu}html.melting::view-transition-group(menu),html.melting::view-transition-new(menu){animation:none}html.melting::view-transition-old(menu){display:none}}
