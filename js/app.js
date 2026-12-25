@@ -117,6 +117,17 @@ const AUTH_STORAGE_KEY = 'step-auth-'+new URL(SUPABASE_URL).hostname.split('.')[
 const ACCOUNT_DRAFT_PREFIX = 'step-pending-progress:';
 let loadedAccountId=null, authWorking=false, cloudVersion=0;
 let cloudError=false;
+const ENDED_KEY='step-signed-out';
+// Why the student is back at the door when it was not their own doing.
+function doorNotice(hadSession){
+  if(/(?:^|[?#&])error=/.test(location.search+location.hash)){
+    history.replaceState(history.state,'',location.pathname);
+    return 'لم يكتمل تسجيل الدخول. أعد المحاولة.';
+  }
+  let ended=hadSession;
+  try{ended=ended||sessionStorage.getItem(ENDED_KEY);sessionStorage.removeItem(ENDED_KEY)}catch{}
+  return ended?'خرج حسابك من هذا الجهاز. سجّل الدخول للمتابعة من حيث توقفت.':'';
+}
 function removeOldData(id,withSession=false){
   if(window.stepPreview)return;
   const keys=[GUEST_STORAGE_KEY,LOCAL_PROGRESS_KEY,'step_hassani_completed_v1','runnerQuizProgressV1','hassaniReadingQuizProgress','step-feedback-receipts-v1'];
@@ -160,13 +171,13 @@ function translateAuthError(err, mode = 'login') {
   const raw = String(err?.message || err || '').toLowerCase();
 
   if (raw.includes('invalid login credentials') || raw.includes('invalid_credentials')) {
-    return 'بيانات الدخول غير صحيحة؛ تأكد من البريد الإلكتروني وكلمة المرور أو أنشئ حساباً جديداً.';
+    return 'البريد أو كلمة المرور غير صحيحة. إذا نسيتها وبريدك من Google، ادخل بزر Google ثم غيّرها من الإعدادات.';
   }
   if (raw.includes('email not confirmed')) {
     return 'الحساب يحتاج لتأكيد البريد؛ افتح رسالة التحقق ثم ارجع إلى تبويب تسجيل الدخول.';
   }
   if (raw.includes('user already registered') || raw.includes('already exists')) {
-    return 'راجع بريدك للتأكيد، أو سجّل الدخول إذا كان لديك حساب.';
+    return 'هذا البريد له حساب من قبل. اختر «تسجيل دخول» واكتب كلمة مرورك.';
   }
   if (raw.includes('password should be at least') || raw.includes('weak_password') || err?.code==='weak_password') {
     return 'كلمة المرور ضعيفة أو قصيرة؛ استخدم 8 أحرف على الأقل.';
@@ -285,6 +296,8 @@ function sanitizeStateObject(rawState) {
     }));
 
   const mergedProfile = { ...def.profile, ...(parsed.profile || {}) };
+  // The picture is kept inside the account; an address on somebody else's server is not taken.
+  if (!/^data:image\/(?:png|jpe?g|webp|gif);base64,/i.test(mergedProfile.avatar || '')) mergedProfile.avatar = '';
   if (!mergedProfile.examDate) {
     mergedProfile.examDate = def.profile.examDate;
   }
@@ -443,6 +456,25 @@ function accountProfileName(user, savedName) {
     meta?.given_name, google?.given_name].find(value => typeof value === 'string' && value.trim())?.trim() || '';
 }
 
+// The student has an account here but it cannot be opened just now: only trying again and leaving are offered, and it is tried again when the connection returns.
+function holdAtDoor(on){
+  document.getElementById('authGateStep').toggleAttribute('data-held',on);
+  for(const key of ['retryCloud','retrySignOut'])document.getElementById(key).hidden=!on;
+}
+async function tryDoorAgain(){
+  if(!document.getElementById('authGateStep').hasAttribute('data-held')||checkingInitialSession||isSyncingFromCloud||authWorking)return;
+  if(currentUser)return applyCloudProgressToPlatform(currentUser);
+  checkingInitialSession=true;syncScreens({scrollTop:false});
+  const answer=await within(sbClient.auth.getSession(),9000).catch(()=>false);
+  checkingInitialSession=false;
+  const user=answer&&answer.data?.session?.user;
+  if(currentUser)return;
+  if(user){prepareAccountLoad(user);return applyCloudProgressToPlatform(user)}
+  if(answer&&!answer.error){holdAtDoor(false);openWelcomeAuth('login')}
+  syncScreens({scrollTop:false});
+  if(answer&&!answer.error){setAuthInlineError(doorNotice(true));document.getElementById('authInlineErrorBox').classList.add('auth-notice')}
+}
+window.addEventListener('online',tryDoorAgain);
 async function applyCloudProgressToPlatform(user){
   if(!user?.id||user.id!==currentUser?.id)return false;
   const sequence=++accountLoadSequence;
@@ -465,9 +497,9 @@ async function applyCloudProgressToPlatform(user){
     }
     loadedAccountId=null;
     forceAuthGateScreen=true;
+    holdAtDoor(true);
     syncScreens();
     setAuthInlineError('تعذر تحميل تقدّم الحساب. تحقق من اتصالك ثم أعد المحاولة.');
-    for(const key of ['retryCloud','retrySignOut'])document.getElementById(key).hidden=false;
     return false;
   }
   let legacy;
@@ -493,9 +525,9 @@ async function applyCloudProgressToPlatform(user){
     (saved && saved.onboarded == null && saved.profile?.name?.trim?.() && saved.profile?.examDate)));
   activePlanSection=state.activePlanSection||'grammar';
   loadedAccountId=user.id;
+  holdAtDoor(false);
   hasPendingCloudWrite=cloudError=false;
   forceAuthGateScreen=false;guestEnteredSetup=!state.onboarded;
-  for(const key of ['retryCloud','retrySignOut'])document.getElementById(key).hidden=true;
   setAuthInlineError('');
   lastThemeKey='';applyAppearance();updateAuthUI(user);syncScreens({scrollTop:false});
   if(pendingDraft||legacy||imported||split||nameChanged){
@@ -531,7 +563,7 @@ async function signInWithGoogle() {
 
   setAuthInlineError('');
   if(authWorking||isSyncingFromCloud)return;
-  setLoginBusy(true);
+  setLoginBusy(true, 'google');
   const { error } = await sbClient.auth.signInWithOAuth({
     provider: 'google',
     options: {
@@ -549,8 +581,11 @@ async function signInWithGoogle() {
   }
 }
 
-function setLoginBusy(busy) {
+function setLoginBusy(busy, way = '') {
   authWorking = busy;
+  const submit = document.getElementById('emailAuthSubmitBtn'), google = document.querySelector('#google-login-btn span>span:last-child');
+  if (submit) submit.textContent = busy && way === 'email' ? (authMode === 'signup' ? 'جارٍ إنشاء الحساب…' : 'جارٍ تسجيل الدخول…') : authMode === 'signup' ? 'إنشاء حساب جديد' : 'تسجيل الدخول';
+  if (google) google.textContent = busy && way === 'google' ? 'جارٍ فتح Google…' : 'دخول عبر Google';
   document.querySelectorAll('#emailAuthForm button,#emailTabLogin,#emailTabSignup,#google-login-btn,#continueAsGuestBtn')
     .forEach(button => { button.disabled = busy });
 }
@@ -629,7 +664,7 @@ async function handleEmailPasswordSubmit(e) {
     setAuthInlineError(signup?'استخدم كلمة مرور من 8 أحرف على الأقل.':'أدخل كلمة المرور.');
     passEl.focus();return;
   }
-  setLoginBusy(true);
+  setLoginBusy(true,'email');
   try{
     const result=signup
       ?await sbClient.auth.signUp({email,password,options:{emailRedirectTo:location.href.split('#')[0].split('?')[0]}})
@@ -647,7 +682,10 @@ async function handleEmailPasswordSubmit(e) {
     }
     prepareAccountLoad(user);
     if(await applyCloudProgressToPlatform(user))showToast(signup?'تم إنشاء الحساب.':'تم تسجيل الدخول.');
-  }catch(err){setAuthInlineError(translateAuthError(err,authMode))}
+  }catch(err){
+    setAuthInlineError(translateAuthError(err,authMode));
+    if(matchMedia('(pointer:fine)').matches){passEl.focus();passEl.select()}
+  }
   finally{setLoginBusy(false)}
 }
 
@@ -666,26 +704,48 @@ function forgetSession(id){
   });
   document.getElementById('quizRunnerView')?.classList.add('hidden');
   document.body.classList.remove('quiz-running');
-  updateAuthUI(null);syncScreens();setOnboardingStep('auth');setEmailAuthMode('login');
+  if(navigator.onLine===false){updateAuthUI(null);syncScreens();setOnboardingStep('auth');setEmailAuthMode('login');return}
+  checkingInitialSession=true;syncScreens({scrollTop:false});
   // Discard hidden DOM, timers and any cached private in-memory data.
   location.replace(location.pathname);
 }
 
+// A question in the site's own window. Closing it in any other way than the second button means no.
+function askInWindow(title,text,yes){
+  return new Promise(done=>{
+    const box=document.createElement('dialog');
+    box.className='report-box report-remove';box.dir='rtl';box.setAttribute('aria-labelledby','askHeading');
+    box.innerHTML=`<form method="dialog"><h2 id="askHeading">${escapeHtml(title)}</h2><p>${escapeHtml(text)}</p>
+      <div><button class="subtle-box" value="cancel" autofocus>إلغاء</button><button class="remove-confirm" value="yes">${escapeHtml(yes)}</button></div></form>`;
+    box.onclose=()=>{box.remove();done(box.returnValue==='yes')};
+    document.body.append(box);box.showModal();
+  });
+}
+// A silent server keeps nobody waiting: after a few seconds the answer counts as no.
+const within=(task,ms)=>Promise.race([task,new Promise(done=>setTimeout(done,ms,false))]);
+
 async function signOutUser(){
   if(authWorking||dataWipeTransitionPending||window.stepPreview)return;
-  authWorking=true;
   const id=currentUser?.id;
+  const done=['completedLessons','completedQuizzes','completedHassaniModels','mockExamResults'].some(key=>state[key]?.length)||Object.keys(state.runnerProgress||{}).length;
+  if(!id&&state.onboarded&&done&&!await askInWindow('الخروج من وضع الزائر؟','تقدّم الزائر محفوظ في هذه الجلسة فقط، والخروج يمسحه.','خروج'))return;
+  authWorking=true;
+  const buttons=['logout-btn','retrySignOut'].map(key=>document.getElementById(key)).filter(Boolean);
+  for(const button of buttons){button.disabled=true;button.textContent='جارٍ الخروج…'}
   try{
     saveLessonVideoPosition();
-    if(id&&hasPendingCloudWrite&&!(await saveProgressToCloud(state,id))){
-      if(!confirm('تعذّر حفظ آخر تعديل. هل تريد تسجيل الخروج وفقد التغييرات غير المحفوظة؟'))return;
+    if(id&&hasPendingCloudWrite&&!(await within(saveProgressToCloud(state,id),6000))){
+      if(!await askInWindow('آخر تعديل لم يُحفظ','تعذّر حفظ آخر تعديل. الخروج الآن يفقده.','خروج بدون حفظ'))return;
     }
     guestModeTransitionPending=true;
     if(id&&sbClient){
-      try{await sbClient.auth.signOut({scope:'local'})}catch{}
+      try{await within(sbClient.auth.signOut({scope:'local'}),3000)}catch{}
     }
     forgetSession(id);
-  }finally{authWorking=false;guestModeTransitionPending=false}
+  }finally{
+    authWorking=false;guestModeTransitionPending=false;
+    for(const button of buttons){button.disabled=false;button.textContent='تسجيل خروج'}
+  }
 }
 async function changeUserPassword(newPassword, confirmPassword) {
   if (!sbClient || !currentUser) {
@@ -712,7 +772,9 @@ async function changeUserPassword(newPassword, confirmPassword) {
     return false;
   }
 
-  showToast('تم تغيير كلمة المرور بنجاح.');
+  // Whoever is still signed in with the old password, on any other device, is signed out.
+  const others = await sbClient.auth.signOut({ scope: 'others' }).catch(error => ({ error }));
+  showToast(others.error ? 'تم تغيير كلمة المرور بنجاح.' : 'تم تغيير كلمة المرور، وخرج حسابك من الأجهزة الأخرى.');
   return true;
 }
 
@@ -759,9 +821,13 @@ function ensureChangePasswordUi() {
     `;
 
     settingsView.appendChild(card);
+  }
 
-    const form = card.querySelector('#changePasswordForm');
-    form?.addEventListener('submit', async (e) => {
+  // The card may already be part of the page; its form is looked after either way.
+  const form = card.querySelector('#changePasswordForm');
+  if (form && !form.dataset.ready) {
+    form.dataset.ready = '1';
+    form.addEventListener('submit', async (e) => {
       e.preventDefault();
       const newPassEl = document.getElementById('newPasswordInput');
       const confirmEl = document.getElementById('confirmNewPasswordInput');
@@ -1021,13 +1087,14 @@ async function initAuthAndCloudSync() {
     return;
   }
 
-  document.getElementById('retryCloud')?.addEventListener('click',async()=>{
-    if(currentUser&&!isSyncingFromCloud)await applyCloudProgressToPlatform(currentUser);
-  });
+  document.getElementById('retryCloud')?.addEventListener('click',tryDoorAgain);
   // Do not await database calls while Supabase holds the auth callback lock.
   sbClient.auth.onAuthStateChange((event,session)=>{
     if(event==='SIGNED_OUT'){
-      if(!dataWipeTransitionPending&&!guestModeTransitionPending&&currentUser)forgetSession(currentUser.id);
+      if(!dataWipeTransitionPending&&!guestModeTransitionPending&&currentUser){
+        try{sessionStorage.setItem(ENDED_KEY,'1')}catch{}
+        forgetSession(currentUser.id);
+      }
       return;
     }
     if(!session?.user||authWorking||dataWipeTransitionPending||guestModeTransitionPending||currentUser?.id===session.user.id)return;
@@ -1037,21 +1104,28 @@ async function initAuthAndCloudSync() {
       prepareAccountLoad(session.user);applyCloudProgressToPlatform(session.user);
     },0);
   });
-  let session;
+  let session,hadSession=false;
+  try{hadSession=!!localStorage.getItem(AUTH_STORAGE_KEY)}catch{}
   try{
-    const {data,error}=await sbClient.auth.getSession();
+    const answer=await within(sbClient.auth.getSession(),9000);
+    if(!answer)throw new Error('no answer');
+    const {data,error}=answer;
     if(error)throw error;
     session=data.session;
   }catch{
     authFormSelected=true;
-    setAuthInlineError('تعذر التحقق من الجلسة. تحقق من اتصالك ثم سجّل الدخول.');
+    holdAtDoor(hadSession);hadSession=false;
+    setAuthInlineError('تعذر الاتصال للتحقق من حسابك. تحقق من اتصالك ثم أعد المحاولة.');
   }
   checkingInitialSession=false;
   if(session?.user&&!currentUser&&!authWorking){
     prepareAccountLoad(session.user);
     await applyCloudProgressToPlatform(session.user);
   }else{
+    const notice=!session&&!currentUser&&doorNotice(hadSession);
+    if(notice)openWelcomeAuth('login');
     syncScreens({scrollTop:false});
+    if(notice){setAuthInlineError(notice);document.getElementById('authInlineErrorBox').classList.add('auth-notice')}
   }
 }
 
@@ -2455,13 +2529,33 @@ function renderFAQSection() {
     }
     const trigger = event.target.closest('.step-faq-trigger');
     if (!trigger) return;
-    const panel = document.getElementById(trigger.getAttribute('aria-controls'));
+    const setFaqOpen = (button, open) => {
+      const panel = document.getElementById(button.getAttribute('aria-controls'));
+      button.setAttribute('aria-expanded', String(open));
+      panel.inert = !open;
+      panel.setAttribute('aria-hidden', String(!open));
+      panel.classList.toggle('is-open', open);
+      button.querySelector('.chevron-icon').classList.toggle('is-open-chevron', open);
+    };
     const open = trigger.getAttribute('aria-expanded') === 'false';
-    trigger.setAttribute('aria-expanded', String(open));
-    panel.inert = !open;
-    panel.setAttribute('aria-hidden', String(!open));
-    panel.classList.toggle('is-open', open);
-    trigger.querySelector('.chevron-icon').classList.toggle('is-open-chevron', open);
+    // One answer at a time. The question that was pressed keeps its place while the one above it closes.
+    if (open && trigger.closest('.step-faq-item')) {
+      const place = trigger.getBoundingClientRect().top;
+      const others = host.querySelectorAll('.step-faq-item .step-faq-trigger[aria-expanded="true"]');
+      others.forEach(other => setFaqOpen(other, false));
+      if (others.length) {
+        let until = performance.now() + 420;
+        for (const own of ['wheel', 'touchmove']) addEventListener(own, () => { until = 0; }, { once: true, passive: true });
+        const hold = () => {
+          if (performance.now() > until) return;
+          const drift = trigger.getBoundingClientRect().top - place;
+          if (Math.abs(drift) > 1) window.scrollBy({ top: drift, behavior: 'instant' });
+          requestAnimationFrame(hold);
+        };
+        requestAnimationFrame(hold);
+      }
+    }
+    setFaqOpen(trigger, open);
   };
 }
 
@@ -4784,7 +4878,7 @@ function renderPlansSection() {
                   <div class="elevated-box rounded-xl p-3 flex items-center justify-between gap-3">
                     <button
                       type="button"
-                      data-toggle-task="${task.id}"
+                      data-toggle-task="${escapeHtml(task.id)}"
                       class="flex items-center gap-2.5 text-right flex-1 min-w-0 cursor-pointer"
                     >
                       <span class="w-5 h-5 rounded-md flex items-center justify-center text-xs font-bold shrink-0 ${task.done ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/40' : 'subtle-box'}">
@@ -4796,7 +4890,7 @@ function renderPlansSection() {
                     </button>
                     <button
                       type="button"
-                      data-del-task="${task.id}"
+                      data-del-task="${escapeHtml(task.id)}"
                       class="text-xs text-rose-400 hover:underline cursor-pointer shrink-0"
                     >
                       حذف
@@ -5024,7 +5118,7 @@ function renderDashboard() {
           </div>
           <button
             type="button"
-            onclick="toggleCustomTaskDone(${selectedCustomPlanDay}, '${task.id}')"
+            onclick="toggleCustomTaskDone(${selectedCustomPlanDay}, ${escapeHtml(JSON.stringify(String(task.id)))})"
             class="elevated-box px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer shrink-0"
           >
             ${task.done ? 'إلغاء الإنجاز' : 'تحديد كمنجز'}
@@ -5312,7 +5406,7 @@ function renderListeningTrainingLinks(container) {
     return `
     <details class="surface-card rounded-2xl overflow-hidden listening-training-category" data-training-category="${escapeHtml(category)}" ${window.__activeListeningTrainingCategory === category ? 'open' : ''}>
       <summary class="p-4 sm:p-5 flex items-center justify-between gap-3 cursor-pointer font-bold text-sm">
-        <span>${escapeHtml(category)}</span>
+        <span>${escapeHtml(category.replace(/[\p{Extended_Pictographic}\uFE0F\u200D]/gu, '').trim())}</span>
         <span class="flex items-center gap-2"><span class="accent-badge rounded-full px-2.5 py-1 text-[11px]">${completedCount}/${categoryLinks.length} مكتمل</span><span class="training-chevron" aria-hidden="true">⌄</span></span>
       </summary>
       <div class="reading-practice listening-training-reveal">
@@ -5520,7 +5614,7 @@ function renderPlanSection() {
                     class="elevated-box px-3.5 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 hover:opacity-90"
                   >
                     <span>${stepLayout.button(item.videoId?'video':'resource')}</span>
-                    <span>↗</span>
+                    <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M9 7h8v8"/></svg>
                   </a>
                 </div>
 
@@ -6810,7 +6904,7 @@ function renderLinksSection() {
           <div class="text-xs leading-relaxed" style="color: var(--text-muted);">${escapeHtml(link.subtitle)}</div>
         </div>
         <div class="elevated-box w-10 h-10 rounded-xl flex items-center justify-center shrink-0">
-          ${isTg ? getTelegramIconSvg('w-5 h-5') : '<span class="text-sm font-bold">↗</span>'}
+          ${isTg ? getTelegramIconSvg('w-5 h-5') : '<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M9 7h8v8"/></svg>'}
         </div>
       </a>
     `;
@@ -7304,7 +7398,7 @@ function renderMockExamQuestion() {
       <div class="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_18rem] gap-4 items-start">
         <main class="surface-card rounded-2xl p-4 sm:p-6 space-y-5"><div id="runnerPieceTitle" class="hidden"></div><div class="flex items-center justify-between gap-3"><span class="text-xs font-bold" style="color:var(--text-secondary)">رقم السؤال</span><div dir="ltr" class="flex items-center gap-1.5"><button type="button" onclick="changeMockFontSize(2)" class="subtle-box rounded-lg px-3 py-1.5 text-xs font-bold" aria-label="تكبير الخط">A+</button><button type="button" onclick="changeMockFontSize(0)" class="subtle-box rounded-lg px-3 py-1.5 text-xs font-bold" aria-label="حجم الخط الافتراضي">A</button><button type="button" onclick="changeMockFontSize(-2)" class="subtle-box rounded-lg px-3 py-1.5 text-xs font-bold" aria-label="تصغير الخط">A-</button></div></div><div id="runnerQuestionStage" class="space-y-5"></div>
           <div dir="ltr" class="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-3 border-t" style="border-color:var(--border-color)">
-            <button dir="rtl" type="button" onclick="toggleMockQuestionFlag()" id="mockFlagBtn" class="subtle-box rounded-xl px-3 py-3 text-xs sm:text-sm font-bold">⚑ تعليم السؤال للمراجعة</button>
+            <button dir="rtl" type="button" onclick="toggleMockQuestionFlag()" id="mockFlagBtn" class="subtle-box rounded-xl px-3 py-3 text-xs sm:text-sm font-bold">تعليم السؤال للمراجعة</button>
             <button dir="rtl" id="runnerPrevBtn" type="button" onclick="runnerPrevQuestion()" class="elevated-box rounded-xl px-3 py-3 text-xs sm:text-sm font-semibold">السابق</button>
             <button dir="rtl" id="runnerNextBtn" type="button" onclick="runnerNextQuestion()" class="accent-btn rounded-xl px-3 py-3 text-xs sm:text-sm font-bold">حفظ والتالي</button>
           </div>
@@ -7369,6 +7463,12 @@ function renderMockExamQuestion() {
     const cls = isCurrent ? 'accent-btn' : flagged ? 'bg-amber-300/25 border-amber-300/70 text-amber-200' : done ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-200' : 'subtle-box';
     return `<button type="button" ${(isLockedPrevious || outsideReviewQueue || isOutsideCurrentPart) ? 'disabled' : `onclick="jumpMockQuestion(${questionIndex})"`} aria-label="السؤال ${questionIndex + 1}${flagged ? ' للمراجعة' : ''}" class="${cls} border rounded-lg min-h-9 text-[11px] font-bold disabled:opacity-35">${questionIndex + 1}</button>`;
   }).join('');
+  const here = grid?.children[idx];   // the current number stays in sight in its own list
+  if (here) {
+    const list = grid.getBoundingClientRect(), box = here.getBoundingClientRect();
+    if (box.top < list.top || box.bottom > list.bottom) grid.scrollTop += box.top - list.top - (list.height - box.height) / 2;
+  }
+  showFromStart(quizView, q);
   const head = document.getElementById('mockSidebarHeading');
   const desc = document.getElementById('mockSidebarDescription');
   if (head) head.textContent = `${sectionNames[q.examSection]} — ${sectionIndex}/${sectionTotal}`;
@@ -7380,7 +7480,7 @@ function renderMockExamQuestion() {
   const flagBtn = document.getElementById('mockFlagBtn');
   if (flagBtn) {
     flagBtn.hidden = q.examSection === 'listening';
-    flagBtn.textContent = flags.has(q.id) ? '⚑ إزالة علامة المراجعة' : '⚑ تعليم السؤال للمراجعة';
+    flagBtn.textContent = flags.has(q.id) ? 'إزالة علامة المراجعة' : 'تعليم السؤال للمراجعة';
     flagBtn.classList.toggle('bg-amber-300/20', flags.has(q.id));
     flagBtn.classList.toggle('border-amber-300/60', flags.has(q.id));
   }
@@ -7516,6 +7616,22 @@ function renderPassageScan(q) {
   </details>`;
 }
 
+// What the student scrolls through: a passage or a piece shared by several questions, otherwise the question itself.
+function questionPiece(q) {
+  return String(q.passageId || q.pieceName || q.passage || q.passageImage || q.id);
+}
+// A new passage is seen from its first line, any other question from its own text. If that is in sight already, the page does not move.
+function showFromStart(view, q) {
+  const piece = questionPiece(q), fresh = view.dataset.piece !== piece, turned = view.dataset.shown !== String(q.id);
+  view.dataset.piece = piece;
+  view.dataset.shown = q.id;
+  if (!turned || !view.scrollTop) return;
+  const stage = document.getElementById('runnerQuestionStage'), title = document.getElementById('runnerPieceTitle');
+  const start = fresh && piece !== String(q.id) ? (title?.offsetHeight ? title : stage) : stage.querySelector('.study-question-text,h2') || stage;
+  const hidden = Math.max(0, view.querySelector('header').getBoundingClientRect().bottom) + 12 - start.getBoundingClientRect().top;
+  if (hidden > 0) view.scrollTop = fresh ? 0 : view.scrollTop - hidden;
+}
+
 function renderRunnerQuestion() {
   if (!runnerSession) return;
   if (runnerSession.mode === 'mock_quiz') {
@@ -7552,7 +7668,6 @@ function renderRunnerQuestion() {
   if (progBar) progBar.style.width = (100 * answered / total) + '%';
   updateRunnerElapsedUi();
   const view = document.getElementById('quizRunnerView');
-  if (view.dataset.question !== q.id) view.scrollTop = 0;
   view.dataset.question = q.id;
   const letters = ['A', 'B', 'C', 'D'];
   const shuffleButton = document.getElementById('shufflePractice');
@@ -7645,6 +7760,7 @@ function renderRunnerQuestion() {
 
   const prevBtn = document.getElementById('runnerPrevBtn');
   const nextBtn = document.getElementById('runnerNextBtn');
+  showFromStart(view, q);
   if (prevBtn) prevBtn.disabled = currentIndex === 0;
   if (nextBtn) {
     nextBtn.disabled = false;
@@ -7959,7 +8075,7 @@ function renderMistakesSection() {
           </div>
           <button
             type="button"
-            onclick="clearMistakeItem('${m.mistakeBucket || (activeMistakeTab === 'hassani' ? activeHassaniMistakeSection : activeMistakeTab)}', '${m.id}')"
+            onclick="clearMistakeItem(${escapeHtml(JSON.stringify(String(m.mistakeBucket || (activeMistakeTab === 'hassani' ? activeHassaniMistakeSection : activeMistakeTab))))}, ${escapeHtml(JSON.stringify(String(m.id)))})"
             class="text-xs text-rose-400 hover:underline cursor-pointer"
           >
             إزالة من البنك

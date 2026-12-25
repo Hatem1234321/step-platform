@@ -442,14 +442,14 @@
     Promise.all(moves.map(m => m.finished)).then(mine, () => {});
   };
 
-  /* ---------- quiz: the site's own cards and tiles. One soft body follows you, takes the colour of the verdict, and leads you to the right answer ---------- */
+  /* ---------- quiz: the site's own cards and tiles. One soft body follows you, takes the colour of the verdict, and the right answer lights up where it stands ---------- */
   let desk, you, go, now = {}, press = null, shownQ = null, sizing = null, widening = null;
   const stage = () => $('#runnerQuestionStage'), answers = () => $$('.quiz-option', stage()), words = r => $('div>span:not(.chip)', r), foot = () => $('.practice footer');
   const setDesk = () => {
     const m = stage(); if (!m?.closest('.practice')) return false;
     if (!m.parentElement.matches('.desk')) {
       desk = document.createElement('div'); desk.className = 'desk'; m.before(desk); desk.append(m);
-      desk.insertAdjacentHTML('afterbegin', '<i class="pill"><b></b></i><i class="pill go"><b></b></i>'); [you, go] = $$('.pill', desk); shownQ = null;
+      desk.insertAdjacentHTML('afterbegin', '<i class="pill"><b></b></i><i class="pill go"><b></b></i>'); [you, go] = $$('.pill', desk); shownQ = null; tall.disconnect(); for (const e of [desk, desked]) if (e) tall.observe(e);
       $('.practice>header').insertAdjacentHTML('afterbegin', `<span class="glyph-tile" aria-hidden="true">${icon(kind($('#runnerSectionBadge').textContent + $('#runnerQuizTitle').textContent))}</span>`);
     }
     return true;
@@ -494,9 +494,9 @@
     if (!live) { mark(mine, !wrong, null); if (wrong && right) { go.dataset.is = 'ok'; put(go, right, true); go.classList.add('on'); mark(right, true, null); } return; }
     const box = you.getBoundingClientRect(), x = press ? press.x - box.left : 40, y = press ? press.y - box.top : s.h / 2, far = Math.hypot(Math.max(x, box.width - x), box.height);
     move($('b', you), [{ clipPath: `circle(0px at ${x}px ${y}px)` }, { clipPath: `circle(${far}px at ${x}px ${y}px)` }], { duration: 280, easing: 'cubic-bezier(.25,.6,.3,1)' }); mark(mine, !wrong, 20);
-    if (wrong && right) {   // a green half leaves yours and walks over to the right answer
-      go.dataset.is = 'ok'; const t = put(go, right, true); go.classList.add('on'); go.style.transformOrigin = `${x}px 50%`;
-      move(go, [{ opacity: 0, transform: `translateY(${((s.y - t.y) * .4).toFixed(1)}px) scale(.6,.86)` }, { opacity: 1, transform: 'none' }], soft, { delay: 60 }); mark(right, true, 140);
+    if (wrong && right) {   // the right answer lights up where it stands
+      go.dataset.is = 'ok'; put(go, right, true); go.classList.add('on');
+      move(go, [{ opacity: 0 }, { opacity: 1 }], { duration: 260, easing: 'cubic-bezier(.3,.2,.4,1)' }, { delay: 70 }); mark(right, true, 110);
     }
     const why = $(':scope>.rounded-xl.border', stage()); if (why) { move(why, [{ opacity: 0, transform: 'translateY(12px)' }, { opacity: 1, transform: 'none' }], soft, { delay: 50 }); [...why.children].forEach((e, i) => uncover(e, .06 + i * .04, .3)); }
     grow(from);
@@ -532,13 +532,16 @@
         move($('.practice>header'), [{ transform: 'translateY(9px)' }, { transform: 'none' }], soft); rise($('#runnerQuizTitle'), 20);
         move(desk, [{ transform: 'translateY(13px)' }, { transform: 'none' }], soft, { delay: 20 }); rise(q, 50);
         rows.forEach((r, i) => { move(r, [{ transform: `translateY(${9 + i * 2}px)` }, { transform: 'none' }], soft, { delay: 40 + i * 20 }); });
+      } else if (kept > 60 && !desked.scrollTop || rows.some((r, i) => Math.abs((now.tops?.[i] ?? tops[i]) - tops[i]) > 160)) {   // another place altogether: nothing travels to it from the old one
+        rise(q, 20); rows.forEach((r, i) => { move(r, [{ transform: `translateY(${9 + i * 2}px)` }, { transform: 'none' }], soft, { delay: 20 + i * 14 }); });
       } else {
+        const held = kept;
         rows.forEach((r, i) => { const d = (now.tops?.[i] ?? tops[i]) - tops[i]; if (Math.abs(d) > 1) move(r, [{ transform: `translateY(${d}px)` }, { transform: 'none' }], soft); turn(r, now.rows?.[i], 20 + i * 18); });
         if (q && now.ask && !still.matches) {
           const g = now.ask; g.e.classList.add('ghost'); g.e.style.cssText = `left:${g.x}px;top:${g.y}px;width:${g.w}px`; q.parentElement.style.position = 'relative'; q.parentElement.append(g.e);
           move(g.e, [{ transform: 'none', clipPath: 'inset(0 -2% 0 -2%)' }, { transform: 'translateY(-100%)', clipPath: 'inset(100% -2% 0 -2%)' }], soft, { fill: 'both' }).finished.then(() => g.e.remove(), () => {}); rise(q);
         }
-        grow(from);
+        const aim = desked.scrollTop; grow(from); settleAt(held, aim);
       }
       shownQ = id;
     }
@@ -546,7 +549,35 @@
     if (q) q.parentElement.style.position = 'relative';   // its place is told from the corner it will be put back from
     now = { ...now, h: natural, next: fit, done, tops, ask: q && copy(q), rows: rows.map(r => words(r) && copy(words(r))) }; press = null;
   };
+  // The page settles in step with the card, not before it; a hand on the page takes over at once.
+  const settleAt = (from, to) => {
+    const v = desked; if (still.matches || Math.abs(from - to) < 2) return;
+    const a = new Animation(new KeyframeEffect(null, null, soft)); let mine = true; const free = () => { mine = false; };
+    for (const own of ['wheel', 'touchstart', 'keydown']) addEventListener(own, free, { once: true, passive: true });
+    const go = () => { if (!mine) return; const p = a.effect.getComputedTiming().progress ?? 1; v.scrollTop = from + (to - from) * p; if (p < 1) requestAnimationFrame(go); };
+    v.scrollTop = from; a.play(); requestAnimationFrame(go);
+  };
+  const elsewhere = b => {
+    const v = desked, s = typeof runnerSession === 'undefined' ? null : runnerSession, way = b.matches('#runnerNextBtn') ? 1 : b.matches('#runnerPrevBtn') ? -1 : 0, jump = b.getAttribute('onclick')?.match(/^jumpMockQuestion\((\d+)\)$/);
+    if (!v || !s || !way && !jump || typeof questionPiece !== 'function') return false;
+    const turns = s.mockReviewQueue?.length ? s.mockReviewQueue : null, at = turns ? turns[s.mockReviewCursor || 0] : s.currentIndex, to = jump ? +jump[1] : turns ? turns[(s.mockReviewCursor || 0) + way] : at + way;
+    const a = s.questions[at], z = s.questions[to]; if (!a || !z || a === z || a.examSection !== z.examSection) return false;
+    if (!$('.practice', v)) return true;   // between the questions of an exam nothing moves by itself
+    if (questionPiece(a) === questionPiece(z)) return false;
+    if (a.passage || a.passageImage || z.passage || z.passageImage) return true;
+    const title = $('#runnerPieceTitle'), q = questionPiece(z) !== String(z.id) ? title?.offsetHeight ? title : stage() : $('.study-question-text,h2', stage()), row = $$('.quiz-option,button[aria-pressed]', stage()).at(-1); if (!q || !row || !v.scrollTop) return false;
+    const note = Math.max(0, stage().getBoundingClientRect().bottom - row.getBoundingClientRect().bottom - 32), room = v.scrollHeight - v.clientHeight - note;   // what was explained goes away with its question
+    const bar = $('header', v);
+    return q.getBoundingClientRect().top + v.scrollTop - Math.min(v.scrollTop, room) < (getComputedStyle(bar).position === 'sticky' ? bar.getBoundingClientRect().bottom : 0) + 12;
+  };
   const deskWatch = new MutationObserver(drawn); let desked = null;
+  // A question taller than the screen melts away at its ends, only while there is more of it that way.
+  let kept = 0;
+  const edges = () => {
+    const v = desked, p = v && $('.practice', v); if (!v) return; kept = v.scrollTop; if (!p) return;
+    p.classList.toggle('over', v.scrollTop > 12); p.classList.toggle('more', p.offsetTop + p.offsetHeight - v.scrollTop - v.clientHeight > 2);
+  };
+  const tall = new ResizeObserver(edges);
   addEventListener('resize', () => { if (desk?.isConnected && desk.offsetHeight) now = { ...now, h: desk.offsetHeight, tops: answers().map(r => r.offsetTop) }; }, { passive: true });
   // The report lights the mark as far as the score: five lines, a fifth of it each.
   const report = $('#quizReportModal');
@@ -593,7 +624,7 @@
     const target = e.target.closest?.('button,a,[role=button]'), veil = e.target.matches?.(VEIL), quiz = document.body.classList.contains('quiz-running');
     if (!target && !veil) return;
     const ink = target?.matches(INK), shut = veil || target?.matches(`${SHUT},${LEAVE}`), mark = target?.matches(DONE);
-    if ((e.isTrusted || relayed) && able() && (shut || !quiz && (ink || mark || target.closest(GO)))) {
+    if ((e.isTrusted || relayed) && able() && (shut || (quiz ? target && elsewhere(target) : ink || mark || target.closest(GO)))) {
       e.preventDefault(); e.stopImmediatePropagation(); melt(() => e.target.dispatchEvent(again(e)), ink ? 240 : 170, target, ink); return;
     }
     if (!target) return;
@@ -883,10 +914,11 @@
   };
   const frame = now => {
     raf = 0;
-    const flow = scene === 'welcome';
-    if (!U || canvas.hidden || document.hidden || (flow && scrollY > canvas.clientHeight)) { last = 0; return; }
+    const home = name === 'dashboard', flow = home || scene === 'welcome';
+    if (!U || canvas.hidden || document.hidden || (scene === 'welcome' && scrollY > canvas.clientHeight)) { last = 0; return; }
+    if (home && !still.matches && !frozen && pass >= 1 && (now - rolled < 180 || $('dialog[open],body>.fixed.inset-0:not(.hidden)'))) { last = 0; raf = requestAnimationFrame(frame); return; }
     const raw = last ? now - last : 16;
-    if (last && raw < (small() ? 30 : 14)) { raf = requestAnimationFrame(frame); return; }   // phones draw half as often
+    if (last && raw < (home || small() ? 30 : 14)) { raf = requestAnimationFrame(frame); return; }   // phones draw half as often
     last = now;
     const dt = Math.min(raw, 60) / 1000, e = 1 - Math.exp(-dt * 3.4), pe = 1 - Math.exp(-dt * 3);
     resize();
@@ -904,13 +936,14 @@
     if (flow || pass < 1 || far > .004) raf = requestAnimationFrame(frame); else last = 0;
   };
   const wake = () => { if (U && !raf && !document.hidden) raf = requestAnimationFrame(frame); };
+  let rolled = 0; addEventListener('scroll', () => { rolled = performance.now(); }, { passive: true });
 
   let asked = false, shown = false;
   function sync(at) {
     const next = screenName();
     if (next !== 'loading' && !asked) { asked = true; document.body.prepend(canvas); document.body.append(probe); next === 'welcome' ? boot() : (window.requestIdleCallback || (f => setTimeout(f, 200)))(boot, { timeout: 700 }); setTimeout(light, 1100); }
     if (!shown && $('#mainApp') && !$('#mainApp').classList.contains('hidden')) { shown = true; html.classList.add('fresh'); setTimeout(() => html.classList.remove('fresh'), 1600); arrive([...view()?.children || []]); }
-    if (next === 'quiz') { if ($('#quizRunnerView') !== desked) { deskWatch.disconnect(); desked = $('#quizRunnerView'); deskWatch.observe(desked, { subtree: true, attributes: true, attributeFilter: ['data-question'] }); } if (name !== 'quiz') { shownQ = null; now = {}; drawn(); } }
+    if (next === 'quiz') { if ($('#quizRunnerView') !== desked) { deskWatch.disconnect(); desked = $('#quizRunnerView'); deskWatch.observe(desked, { subtree: true, attributes: true, attributeFilter: ['data-question'] }); desked.addEventListener('scroll', edges, { passive: true }); } if (name !== 'quiz') { shownQ = null; now = {}; drawn(); } }
     const off = html.hasAttribute('data-identity');
     if (off !== canvas.hidden || off === html.classList.contains('look')) { canvas.hidden = off; html.classList.toggle('look', !off); off ? repin() : unpin(); }
     if (next !== name) perform(next === 'welcome' && !off);
@@ -921,12 +954,13 @@
       const was = pose ? scene : ''; name = next; scene = sceneOf(next); aim(); resize(); locate();
       if (!was) { pose = goal.map((v, i) => i === 7 ? 0 : v); pass = 0; }                                // the sheet comes up out of the dark
       else if (at === true || scene === 'welcome') { pose = [...goal]; if (was !== scene && scene !== 'quiz') pass = 0; render(); }   // it changes together with the page that melts
-      else if (was === scene) { pose = [...goal]; render(); last = 0; return; }                          // the ground never moves from page to page
+      else if (was === scene) { pose = [...goal]; render(); last = 0; if (name !== 'dashboard') return; }   // the ground never moves from page to page; at home it lives
       wake();
     } else if (fresh) { render(); wake(); }
   }
 
   const watch = new MutationObserver(sync);
+  if ($('#sidebar')) new MutationObserver(() => requestAnimationFrame(() => sync())).observe($('#sidebar'), { subtree: true, attributes: true, attributeFilter: ['class'] });
   for (const s of ['#platformLoading', '#onboardingScreen', '#welcomeStep', '#mainApp']) if ($(s)) watch.observe($(s), { attributes: true, attributeFilter: ['class', 'hidden'] });
   watch.observe(document.body, { attributes: true, attributeFilter: ['class'] });
   watch.observe(html, { attributes: true, attributeFilter: ['class', 'style', 'data-identity', 'data-reference-palette'] });
