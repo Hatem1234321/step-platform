@@ -373,7 +373,7 @@
     const a = ['data-day-lesson-done', 'data-day-model-done', 'data-toggle-task', 'data-read-done', 'data-listen-done', 'onclick'].find(a => t.hasAttribute(a)), v = a && t.getAttribute(a);
     return () => a && $(q(a, v), view())?.parentElement.closest('.elevated-box,article,[data-completed-lesson]');
   };
-  const stepOf = () => $$('#welcomeStep,#authGateStep,#profileSetupStep').find(e => !e.classList.contains('hidden'))?.id;
+  const stepOf = () => $$('#welcomeStep,#authGateStep,#authCodeStep,#profileSetupStep').find(e => !e.classList.contains('hidden'))?.id;
   const remember = target => {
     const tab = target?.closest(TABS), done = target?.closest(DONE), kind = tab && TABS.split(',').find(k => tab.matches(k));
     return { nav: place(), view: view(), step: stepOf(), kind, tab: kind && $$(kind).find(b => b.classList.contains('accent-btn') && b.offsetWidth)?.textContent, lit: target?.closest(GROUPS) && $(`:is(${GROUPS})[data-on]`), done: done && marked(done), rows: measured(target) };
@@ -407,7 +407,9 @@
     const over = () => { if (mine === latest) { html.classList.remove('melting', 'inking'); melting = null; } };
     melting = document.startViewTransition(go); melting.ready.catch(() => {}); melting.finished.then(over, over);
   };
-  const GO = `${TABS},${GROUPS},.nav-btn,[data-home-bound],[data-pick-day-lesson],[data-pick-day-model],[data-remove-day-lesson],[data-remove-day-model],#startBrandNewPlanBtn,#generatePlanShareCodeBtn,${['navigateTo', 'jumpToLesson', 'openWelcomeAuth', 'proceedToProfileSetup', 'showWelcome', 'backToAuthGate', 'setUnitsView'].map(f => `[onclick*="${f}("]`).join(',')}`;
+  // For a step that changes by itself, once the server has answered.
+  window.stepMelt = run => { if (able()) melt(run); else { run(); sync(); } };
+  const GO = `${TABS},${GROUPS},.nav-btn,[data-home-bound],[data-pick-day-lesson],[data-pick-day-model],[data-remove-day-lesson],[data-remove-day-model],#startBrandNewPlanBtn,#generatePlanShareCodeBtn,${['navigateTo', 'jumpToLesson', 'openWelcomeAuth', 'openAuthCode', 'closeAuthCode', 'proceedToProfileSetup', 'showWelcome', 'backToAuthGate', 'setUnitsView'].map(f => `[onclick*="${f}("]`).join(',')}`;
   const LEAVE = '#runnerSaveExitBtn,[onclick*="closeQuizRunner("],[onclick*="openRunnerExitDialog("]';
   const VEIL = 'body>.fixed.inset-0', INTO = ':not([data-quiz-start],[data-quiz-resume],[data-quiz-restart],[data-resume-quiz],[data-restart-quiz],[data-mock-instructions-start],[data-mock-restart-confirm],[data-mock-continue],[data-mock-review])', SHUT = `${VEIL} button${INTO},dialog[open] button`;   // a window that closes gives way too
 

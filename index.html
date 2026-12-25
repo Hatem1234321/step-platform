@@ -305,9 +305,9 @@
   <link rel="stylesheet" href="css/identities.css?v=pieces5">
   <link rel="stylesheet" href="css/study-platform.css?v=welcome-final">
   <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700&amp;display=swap" rel="stylesheet" media="print" onload="this.media=&quot;all&quot;">
-  <link rel="stylesheet" href="css/step-look.css?v=safe3">
-  <link rel="stylesheet" href="css/tailwind.css?v=safe3">
-  <script defer src="js/step-look.js?v=safe3"></script>
+  <link rel="stylesheet" href="css/step-look.css?v=mail4">
+  <link rel="stylesheet" href="css/tailwind.css?v=mail4">
+  <script defer src="js/step-look.js?v=mail4"></script>
 </head>
 <body class="min-h-screen overflow-x-hidden selection:bg-teal-500/20">
   <svg class="wave-library" aria-hidden="true" width="0" height="0"><defs><g id="step-wave-shape"><g fill="none" stroke="currentColor" stroke-width="10.5" stroke-linecap="round"><path class="l1" pathLength="1" d="M77 18H35"/><path class="l2" pathLength="1" d="M40 33H20"/><path class="l3" pathLength="1" d="M68 48H28"/><path class="l4" pathLength="1" d="M76 63H56"/><path class="l5" pathLength="1" d="M61 78H19"/></g></g></defs></svg>
@@ -402,6 +402,7 @@
             <button type="button" id="togglePassword" aria-label="إظهار كلمة المرور" aria-pressed="false" class="subtle-box">إظهار</button>
           </div>
           <p id="authPasswordRequirementHint" class="text-[11px] mt-1.5 leading-relaxed" style="color: var(--text-muted);">شروط كلمة المرور: 8 أحرف على الأقل (يُفضّل مزيج من أحرف وأرقام).</p>
+          <button type="button" id="forgotPassword" onclick="openAuthCode('recovery')" class="hidden text-xs font-semibold">نسيت كلمة المرور؟</button>
           <button type="submit" id="emailAuthSubmitBtn" class="w-full accent-btn py-3 px-4 rounded-xl text-sm font-bold cursor-pointer">تسجيل الدخول</button>
         <button type="button" hidden id="retrySignOut" class="subtle-box rounded-xl px-4 py-2">تسجيل خروج</button><button type="button" hidden id="retryCloud" class="subtle-box rounded-xl px-4 py-2">إعادة المحاولة</button><div role="status" aria-live="polite" id="authInlineErrorBox" class="hidden rounded-xl px-3.5 py-2.5 text-xs font-semibold border border-rose-500/40 bg-rose-500/15 text-rose-200"></div></form>
 
@@ -411,6 +412,25 @@
           متابعة كزائر بدون حساب
         </button>
       </div>
+
+      <form id="authCodeStep" class="hidden space-y-4" novalidate onsubmit="handleAuthCodeSubmit(event)">
+        <button type="button" id="authCodeBack" onclick="closeAuthCode()" class="text-xs font-semibold">→ رجوع لتسجيل الدخول</button>
+        <div class="space-y-1 text-center">
+          <h2 id="authCodeTitle" class="text-xl font-bold"></h2>
+          <p id="authCodeText" class="text-xs sm:text-sm" style="color: var(--text-muted);"></p>
+          <bdi id="authCodeSent" dir="ltr" class="text-sm font-semibold"></bdi>
+        </div>
+        <input type="email" id="authCodeEmail" dir="ltr" aria-label="البريد الإلكتروني" required autocomplete="email" placeholder="البريد الإلكتروني" class="w-full min-w-0 max-w-full rounded-xl px-4 py-3 text-sm subtle-box">
+        <input type="text" id="authCodeInput" dir="ltr" inputmode="numeric" autocomplete="one-time-code" maxlength="12" aria-label="الرمز الذي وصلك بالبريد" placeholder="الرمز" oninput="this.value=plainDigits(this.value)" class="w-full min-w-0 max-w-full rounded-xl px-4 py-3 text-sm subtle-box">
+        <div id="authCodePasswordRow" class="auth-password-row">
+          <input type="password" id="authCodePassword" dir="ltr" autocomplete="new-password" aria-label="كلمة المرور الجديدة" aria-describedby="authCodeHint" placeholder="كلمة المرور الجديدة" class="w-full min-w-0 max-w-full rounded-xl px-4 py-3 text-sm subtle-box">
+          <button type="button" id="authCodeToggle" onclick="showMailPassword()" aria-label="إظهار كلمة المرور الجديدة أو إخفاؤها" aria-pressed="false" class="subtle-box">إظهار</button>
+        </div>
+        <p id="authCodeHint" class="text-[11px] leading-relaxed" style="color: var(--text-muted);">8 أحرف على الأقل.</p>
+        <button type="submit" id="authCodeSubmit" class="w-full accent-btn py-3 px-4 rounded-xl text-sm font-bold cursor-pointer"></button>
+        <div role="status" aria-live="polite" id="authCodeMessage" class="hidden rounded-xl px-3.5 py-2.5 text-xs font-semibold border border-rose-500/40 bg-rose-500/15 text-rose-200"></div>
+        <button type="button" id="authCodeResend" onclick="resendMailCode()" class="w-full subtle-box py-2.5 px-4 rounded-xl text-xs sm:text-sm font-semibold cursor-pointer"></button>
+      </form>
 
       <div id="profileSetupStep" class="hidden space-y-6">
         <div class="flex items-start justify-between gap-3">
@@ -3157,7 +3177,7 @@
   <script defer src="js/grammar-training.js?v=grammarModels1"></script>
   <script defer src="js/reading-training.js?v=cloud20"></script>
   <script defer src="js/mock-results.js?v=grammarExplain2"></script>
-  <script defer src="js/app.js?v=safe3"></script>
+  <script defer src="js/app.js?v=mail4"></script>
   <script defer src="js/welcome-studio.js?v=welcome-final"></script>
 
 <input type="file" id="directAvatarFileInput" accept="image/*" style="display: none;"><div id="unsolvedQuizConfirmModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75">

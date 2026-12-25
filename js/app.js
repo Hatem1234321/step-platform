@@ -118,10 +118,15 @@ const ACCOUNT_DRAFT_PREFIX = 'step-pending-progress:';
 let loadedAccountId=null, authWorking=false, cloudVersion=0;
 let cloudError=false;
 const ENDED_KEY='step-signed-out';
+// Read before the library clears the address: the student came here from a link that lets them choose a new password.
+const cameToReset=/[#&]type=recovery(?:&|$)/.test(location.hash);
+let mailReady=false;
 // Why the student is back at the door when it was not their own doing.
 function doorNotice(hadSession){
   if(/(?:^|[?#&])error=/.test(location.search+location.hash)){
+    const asked=location.search+location.hash;
     history.replaceState(history.state,'',location.pathname);
+    if(/otp_expired|expired/.test(asked))return 'انتهت صلاحية الرابط أو استُخدم من قبل. سجّل الدخول، أو اطلب رمزاً جديداً.';
     return 'لم يكتمل تسجيل الدخول. أعد المحاولة.';
   }
   let ended=hadSession;
@@ -171,7 +176,11 @@ function translateAuthError(err, mode = 'login') {
   const raw = String(err?.message || err || '').toLowerCase();
 
   if (raw.includes('invalid login credentials') || raw.includes('invalid_credentials')) {
+    if (mailReady) return 'البريد أو كلمة المرور غير صحيحة. إذا نسيتها اضغط «نسيت كلمة المرور؟».';
     return 'البريد أو كلمة المرور غير صحيحة. إذا نسيتها وبريدك من Google، ادخل بزر Google ثم غيّرها من الإعدادات.';
+  }
+  if (raw.includes('error sending') || raw.includes('not authorized')) {
+    return 'تعذّر إرسال رسالة التأكيد الآن. حاول لاحقاً، أو ادخل بزر Google إن كان بريدك من Google.';
   }
   if (raw.includes('email not confirmed')) {
     return 'الحساب يحتاج لتأكيد البريد؛ افتح رسالة التحقق ثم ارجع إلى تبويب تسجيل الدخول.';
@@ -616,6 +625,7 @@ function setEmailAuthMode(mode) {
   }
   const hint=document.getElementById('authPasswordRequirementHint');
   if(hint)hint.hidden=!signup;
+  document.getElementById('forgotPassword')?.classList.toggle('hidden',signup||!mailReady);
   const loginTab = document.getElementById('emailTabLogin');
   const signupTab = document.getElementById('emailTabSignup');
   const submitBtn = document.getElementById('emailAuthSubmitBtn');
@@ -674,15 +684,18 @@ async function handleEmailPasswordSubmit(e) {
     const user=result.data?.session?.user;
     if(!user){
       if(signup){
-        setEmailAuthMode('login');
-        setAuthInlineError('راجع بريدك لتأكيد التسجيل، ثم سجّل الدخول. إذا سبق لك التسجيل، سجّل الدخول مباشرة.');
-        document.getElementById('authInlineErrorBox').classList.add('auth-notice');
+        // The server answers an address that is already in use with an account that has no way in; everybody else has a code on its way.
+        if(result.data?.user?.identities?.length===0)throw new Error('User already registered');
+        openAuthCode('signup',{email,sent:true});
       }else setAuthInlineError('تعذّر بدء الجلسة. أعد المحاولة.');
       return;
     }
     prepareAccountLoad(user);
     if(await applyCloudProgressToPlatform(user))showToast(signup?'تم إنشاء الحساب.':'تم تسجيل الدخول.');
   }catch(err){
+    if(!signup&&(err?.code==='email_not_confirmed'||/email not confirmed/i.test(err?.message||''))){
+      setLoginBusy(false);openAuthCode('signup',{email});resendMailCode();return;
+    }
     setAuthInlineError(translateAuthError(err,authMode));
     if(matchMedia('(pointer:fine)').matches){passEl.focus();passEl.select()}
   }
@@ -778,6 +791,212 @@ async function changeUserPassword(newPassword, confirmPassword) {
   return true;
 }
 
+/* mail:start */
+/* A code sent by mail: a forgotten password, and the address of a new account.
+   The code is typed here instead of a link being opened, because the mail of schools and companies opens every link to inspect it, and a link works only once. */
+let mailStep = null;     // what the student is doing: {kind: 'recovery' | 'signup', stage: 'ask' | 'code', email, proven, until}
+let mailTicker = null;
+
+// Both steps need a service that sends mail. They appear by themselves once "Confirm email" is switched on in Supabase, which is done after that service works.
+async function learnMail() {
+  try {
+    const answer = await fetch(SUPABASE_URL + '/auth/v1/settings', { headers: { apikey: SUPABASE_ANON_KEY } });
+    mailReady = answer.ok && (await answer.json()).mailer_autoconfirm === false;
+  } catch { /* without an answer the form stays as it is */ }
+  if (mailReady) document.getElementById('forgotPassword')?.classList.toggle('hidden', authMode === 'signup');
+}
+
+const mailPart = id => document.getElementById(id);
+const plainDigits = text => String(text)
+  .replace(/[٠-٩]/g, digit => digit.charCodeAt(0) - 0x660)
+  .replace(/[۰-۹]/g, digit => digit.charCodeAt(0) - 0x6F0)
+  .replace(/\D/g, '');
+
+function setMailMessage(text, notice = false) {
+  const box = mailPart('authCodeMessage');
+  box.textContent = text;
+  box.classList.toggle('hidden', !text);
+  box.classList.toggle('auth-notice', notice);
+}
+
+function translateMailError(error) {
+  const raw = `${error?.code || ''} ${error?.message || error || ''}`.toLowerCase();
+  if (raw.includes('otp_expired') || raw.includes('expired or is invalid')) {
+    return 'الرمز غير صحيح أو انتهت صلاحيته. راجعه، أو اطلب رمزاً جديداً.';
+  }
+  if (raw.includes('rate_limit') || raw.includes('rate limit')) {
+    return 'طلبات كثيرة خلال وقت قصير. انتظر قليلاً ثم أعد المحاولة.';
+  }
+  if (raw.includes('not_authorized') || raw.includes('not authorized') || raw.includes('error sending')) {
+    return 'تعذّر إرسال الرسالة الآن. حاول لاحقاً، أو ادخل بزر Google إن كان بريدك من Google.';
+  }
+  if (raw.includes('email_address_invalid') || raw.includes('validate email') || raw.includes('invalid email')) {
+    return 'صيغة البريد الإلكتروني غير صحيحة؛ اكتب بريداً مثل name@example.com.';
+  }
+  if (/weak_password|at least|network|fetch|no answer/.test(raw)) {
+    return translateAuthError(raw.includes('no answer') ? 'network' : error);
+  }
+  return 'تعذّر إكمال الطلب. أعد المحاولة.';
+}
+
+function drawMailWait() {
+  const button = mailPart('authCodeResend');
+  const left = mailStep ? Math.ceil((mailStep.until - Date.now()) / 1000) : 0;
+  button.disabled = authWorking || left > 0;
+  button.textContent = left > 0 ? `إعادة الإرسال بعد ${left} ث` : 'إعادة إرسال الرمز';
+  if (left <= 0) clearInterval(mailTicker);
+}
+
+function waitBeforeResend(seconds) {
+  mailStep.until = Date.now() + seconds * 1000;
+  clearInterval(mailTicker);
+  mailTicker = setInterval(drawMailWait, 1000);
+}
+
+function drawMailStep() {
+  if (!mailStep) return;
+  const { kind, stage, email, proven } = mailStep;
+  const reset = kind === 'recovery', ask = stage === 'ask';
+  const show = (id, on) => mailPart(id).classList.toggle('hidden', !on);
+  mailPart('authCodeTitle').textContent = ask ? 'استعادة كلمة المرور' : proven ? 'كلمة مرور جديدة' : reset ? 'اكتب الرمز' : 'أكّد بريدك';
+  mailPart('authCodeText').textContent = ask ? 'اكتب بريد حسابك، ونرسل لك رمزاً تغيّر به كلمة المرور.'
+    : proven ? 'اكتب كلمة المرور الجديدة لحسابك.'
+    : reset ? 'إن كان لهذا البريد حساب، تصله الآن رسالة فيها رمز. راجع أيضاً البريد غير المرغوب.'
+    : 'أرسلنا لك رسالة فيها رمز. اكتبه هنا ليكتمل حسابك، وراجع أيضاً البريد غير المرغوب.';
+  mailPart('authCodeSent').textContent = email;
+  show('authCodeSent', !ask && Boolean(email));
+  show('authCodeEmail', ask);
+  show('authCodeInput', !ask && !proven);
+  show('authCodePasswordRow', !ask && reset);
+  show('authCodeHint', !ask && reset);
+  show('authCodeResend', !ask && !proven);
+  mailPart('authCodeSubmit').textContent = ask ? 'إرسال الرمز' : reset ? 'تغيير كلمة المرور' : 'تأكيد الحساب';
+  drawMailWait();
+}
+
+function setMailBusy(label = '') {
+  setLoginBusy(Boolean(label));
+  mailPart('authCodeStep').querySelectorAll('button').forEach(button => { button.disabled = Boolean(label); });
+  drawMailStep();
+  if (label) mailPart('authCodeSubmit').textContent = label;
+}
+
+function showMailStep() {
+  const step = mailStep;
+  (window.stepMelt || (change => change()))(() => {
+    if (mailStep !== step) return;
+    setOnboardingStep('auth');
+    drawMailStep();
+    const first = [...mailPart('authCodeStep').querySelectorAll('input:not(.hidden)')].find(field => field.offsetWidth && !field.value);
+    first?.focus();
+  });
+}
+
+function openAuthCode(kind, { email = mailPart('authEmailInput').value.trim().toLowerCase(), sent = false, proven = false } = {}) {
+  authFormSelected = true;
+  mailStep = { kind, stage: kind === 'recovery' && !proven ? 'ask' : 'code', email, proven, until: 0 };
+  for (const id of ['authCodeInput', 'authCodePassword']) mailPart(id).value = '';
+  mailPart('authCodeEmail').value = email;
+  showMailPassword(false);
+  setMailMessage('');
+  if (sent) waitBeforeResend(60);
+  showMailStep();
+}
+
+function closeAuthCode() {
+  const left = mailStep;
+  if (authWorking) return;
+  mailStep = null;
+  clearInterval(mailTicker);
+  // The code was right but no password was chosen: nobody stays signed in behind the form.
+  if (left?.proven) sbClient?.auth.signOut({ scope: 'local' }).catch(() => {});
+  const typed = left?.stage === 'ask' ? mailPart('authCodeEmail').value.trim() : left?.email;
+  if (typed) mailPart('authEmailInput').value = typed;
+  setOnboardingStep('auth');
+  setEmailAuthMode(left?.kind === 'signup' ? 'signup' : 'login');
+}
+
+function showMailPassword(show = mailPart('authCodePassword').type === 'password') {
+  const button = mailPart('authCodeToggle');
+  mailPart('authCodePassword').type = show ? 'text' : 'password';
+  button.textContent = show ? 'إخفاء' : 'إظهار';
+  button.setAttribute('aria-pressed', String(show));
+}
+
+async function sendMailCode(step) {
+  const back = location.href.split('#')[0].split('?')[0];
+  const answer = await within(step.kind === 'recovery'
+    ? sbClient.auth.resetPasswordForEmail(step.email, { redirectTo: back })
+    : sbClient.auth.resend({ type: 'signup', email: step.email, options: { emailRedirectTo: back } }), 20000);
+  if (!answer) throw new Error('no answer');
+  // Asked again too soon: the code of a moment ago is still good, so the student goes on with that one.
+  const early = /after (\d+) second/i.exec(answer.error?.message || '');
+  if (answer.error && !early) throw answer.error;
+  if (mailStep !== step) return;
+  waitBeforeResend(early ? Number(early[1]) : 60);
+  if (step.stage === 'ask') { step.stage = 'code'; showMailStep(); }
+  return !early;
+}
+
+async function resendMailCode() {
+  const step = mailStep;
+  if (!step || authWorking) return;
+  setMailMessage('');
+  setMailBusy('جارٍ الإرسال…');
+  try {
+    const fresh = await sendMailCode(step);
+    if (mailStep === step) setMailMessage(fresh ? 'أرسلنا رمزاً جديداً. استعمل آخر رمز وصلك.' : 'وصلك رمز قبل قليل وما زال صالحاً. استعمله.', true);
+  } catch (error) {
+    setMailMessage(translateMailError(error));
+  } finally {
+    setMailBusy();
+  }
+}
+
+async function handleAuthCodeSubmit(event) {
+  event.preventDefault();
+  const step = mailStep;
+  if (!step || authWorking) return;
+  setMailMessage('');
+  const stop = (id, text) => { setMailMessage(text); mailPart(id).focus(); };
+  if (!sbClient) return setMailMessage('خدمة الحساب غير متاحة حالياً.');
+  const reset = step.kind === 'recovery';
+  const code = plainDigits(mailPart('authCodeInput').value), password = mailPart('authCodePassword').value;
+  if (step.stage === 'ask') {
+    const field = mailPart('authCodeEmail');
+    step.email = field.value.trim().toLowerCase();
+    if (!step.email || !field.checkValidity()) return stop('authCodeEmail', 'اكتب بريد حسابك، مثل name@example.com.');
+  } else {
+    if (!step.proven && code.length < 6) return stop('authCodeInput', 'اكتب الرمز كاملاً كما وصلك.');
+    if (reset && password.length < 8) return stop('authCodePassword', 'استخدم كلمة مرور من 8 أحرف على الأقل.');
+  }
+  setMailBusy(step.stage === 'ask' ? 'جارٍ الإرسال…' : reset ? 'جارٍ تغيير كلمة المرور…' : 'جارٍ تأكيد الحساب…');
+  try {
+    if (step.stage === 'ask') { await sendMailCode(step); return; }
+    if (!step.proven) {
+      const { error } = await sbClient.auth.verifyOtp({ email: step.email, token: code, type: reset ? 'recovery' : 'email' });
+      if (error) throw error;
+      step.proven = true;
+    }
+    if (reset) {
+      const { error } = await sbClient.auth.updateUser({ password });
+      if (error && error.code !== 'same_password') throw error;
+      await within(sbClient.auth.signOut({ scope: 'others' }), 4000).catch(() => false);
+    }
+    const { data: { session } } = await sbClient.auth.getSession();
+    if (!session?.user) throw new Error('no session');
+    mailStep = null;
+    clearInterval(mailTicker);
+    for (const id of ['authCodeInput', 'authCodePassword']) mailPart(id).value = '';
+    prepareAccountLoad(session.user);
+    if (await applyCloudProgressToPlatform(session.user)) showToast(reset ? 'تم تغيير كلمة المرور.' : 'تم تأكيد الحساب.');
+  } catch (error) {
+    setMailMessage(translateMailError(error));
+  } finally {
+    setMailBusy();
+  }
+}
+/* mail:end */
 function ensureChangePasswordUi() {
   const settingsView = document.getElementById('view-settings');
   if (!settingsView) return;
@@ -866,6 +1085,11 @@ function setOnboardingStep(stepName) {
   const authGate = document.getElementById('authGateStep');
   const profileSetup = document.getElementById('profileSetupStep');
   if (!authGate || !profileSetup) return;
+  document.getElementById('authCodeStep').classList.toggle('hidden', !mailStep);
+  if (mailStep) {
+    for (const id of ['welcomeStep', 'authGateStep', 'profileSetupStep']) document.getElementById(id).classList.add('hidden');
+    return;
+  }
 
   if (stepName === 'auth' || forceAuthGateScreen) {
     const showForm = authFormSelected || Boolean(currentUser);
@@ -1097,7 +1321,7 @@ async function initAuthAndCloudSync() {
       }
       return;
     }
-    if(!session?.user||authWorking||dataWipeTransitionPending||guestModeTransitionPending||currentUser?.id===session.user.id)return;
+    if(!session?.user||mailStep||cameToReset&&!currentUser||authWorking||dataWipeTransitionPending||guestModeTransitionPending||currentUser?.id===session.user.id)return;
     const seq=accountLoadSequence;
     setTimeout(()=>{
       if(seq!==accountLoadSequence||authWorking||currentUser?.id===session.user.id)return;
@@ -1118,10 +1342,14 @@ async function initAuthAndCloudSync() {
     setAuthInlineError('تعذر الاتصال للتحقق من حسابك. تحقق من اتصالك ثم أعد المحاولة.');
   }
   checkingInitialSession=false;
-  if(session?.user&&!currentUser&&!authWorking){
+  if(session?.user&&cameToReset&&!currentUser){
+    openAuthCode('recovery',{email:session.user.email,proven:true});
+    syncScreens({scrollTop:false});
+  }else if(session?.user&&!currentUser&&!authWorking){
     prepareAccountLoad(session.user);
     await applyCloudProgressToPlatform(session.user);
   }else{
+    learnMail();
     const notice=!session&&!currentUser&&doorNotice(hadSession);
     if(notice)openWelcomeAuth('login');
     syncScreens({scrollTop:false});

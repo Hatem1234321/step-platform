@@ -754,7 +754,7 @@ html.melting::view-transition-old(root),html.melting::view-transition-new(root){
 html.look .practice-scan a{max-height:none;overflow:visible;overscroll-behavior:auto}
 @media(min-width:1024px){html.look #mainApp #sidebar{overscroll-behavior:auto}}
 /* an iPhone zooms the page into any field whose letters are smaller than 16px, and leaves it zoomed */
-@media(pointer:coarse),(max-width:767px){html.look :is(input:not([type=checkbox],[type=radio],[type=range],[type=color],[type=file]),textarea,select){font-size:16px!important}}
+@media(pointer:coarse),(max-width:767px){html.look :is(input:not([type=checkbox],[type=radio],[type=range],[type=color],[type=file],#authCodeInput),textarea,select){font-size:16px!important}}
 /* signed in, but the progress did not arrive: what happened, and the two ways on */
 html.look #authGateStep[data-held]>:not(#emailAuthForm),html.look #authGateStep[data-held] #emailAuthForm>:not(#authInlineErrorBox,#retryCloud,#retrySignOut){display:none!important}
 html.look #authGateStep[data-held]>#google-login-btn{visibility:hidden!important;position:absolute!important}
@@ -764,4 +764,11 @@ html.look #authGateStep[data-held] #authInlineErrorBox{grid-row:1;grid-column:1/
 html.look #authGateStep[data-held] :is(#retryCloud,#retrySignOut){min-height:48px;font-weight:600}
 html.look #authGateStep[data-held] #retryCloud{order:-1}
 html.look :is(#emailAuthSubmitBtn,#google-login-btn,#logout-btn):disabled{opacity:.72;cursor:progress}
+html.look #forgotPassword:not(.hidden){display:block;width:fit-content;min-height:34px;padding:0 2px;font-size:.92rem;color:var(--ink);text-decoration:underline;text-decoration-color:color-mix(in srgb,var(--tin) 55%,transparent);text-underline-offset:6px}
+@media(hover:hover){html.look #forgotPassword:hover{text-decoration-color:currentColor}}
+html.look #authCodeSent:not(.hidden){display:block;margin-top:6px;font-size:1rem;overflow-wrap:anywhere}
+html.look #authCodeInput{text-align:center;min-height:62px;font-size:1.65rem;font-weight:600;letter-spacing:.32em;text-indent:.32em;font-variant-numeric:tabular-nums}
+html.look #authCodeInput::placeholder{letter-spacing:0;font-size:1.1rem;font-weight:400}html.look #authCodeInput:placeholder-shown{text-indent:0;letter-spacing:0}html.look #authCodeEmail::placeholder,html.look #authCodePassword::placeholder{text-align:right}
+html.look #authCodeMessage.auth-notice{background:var(--accent-soft)!important;color:var(--accent-text)!important;border-color:var(--accent-border)!important}
+html.look #authCodeResend{font-variant-numeric:tabular-nums}html.look #authCodeSubmit:disabled{opacity:.72;cursor:progress}
 html.look #mockFlagBtn::before{content:"";display:inline-block;width:1.05em;height:1.05em;margin-inline-end:.45em;vertical-align:-.16em;background:currentColor;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linejoin='round' stroke-linecap='round'%3E%3Cpath d='M5 21V4h13l-3 4.500 3 4.500H5'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linejoin='round' stroke-linecap='round'%3E%3Cpath d='M5 21V4h13l-3 4.500 3 4.500H5'/%3E%3C/svg%3E") center/contain no-repeat}
