@@ -555,13 +555,37 @@
     row.insertAdjacentHTML('afterbegin', `<span class="score-mark" aria-hidden="true">${[0, 1, 2, 3, 4].map(k => `<i><b style="--n:${k};--f:${Math.max(0, Math.min(1, pct / 20 - k)).toFixed(3)}"></b></i>`).join('')}</span>`);
   }).observe(report, { attributes: true, attributeFilter: ['class'] });
 
+  // The empty space around a window: pressing it closes the window the way its own button would. What a student has written is not thrown away.
+  const bare = e => {
+    const w = e.target; if (w.matches?.('dialog[open]')) { const r = w.getBoundingClientRect(); return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom ? w : null; }
+    return w.matches?.(VEIL) && w.id !== 'sidebarBackdrop' ? w : null;
+  };
+  const CANCEL = '[data-quiz-close],[data-resume-close],[data-mock-instructions-close],[data-mock-restart-cancel],[data-duplicate-action="cancel"],[data-cancel-import],[onclick^="cancelMark"],[onclick^="closeQuizReport"],[data-start-listening-section]';
+  const stays = w => {   // a report half written or on its way, or an exam whose time is up: the window only stirs
+    if ([...w.querySelectorAll('textarea,input[name]')].some(i => i.value.trim() && i.value !== i.defaultValue) || w.matches('.report-box') && $('button:disabled', w)) return true;
+    if (w.id !== 'mockSectionReviewDialog' || typeof runnerSession === 'undefined' || !runnerSession) return false;
+    return (runnerSession.partElapsedSeconds || 0) >= getMockPartDurationSeconds(runnerSession.questions[runnerSession.currentIndex]);
+  };
+  const dismiss = w => {
+    if (w.matches('dialog')) { w.close(); return; }
+    if (w.id === 'mockSectionReviewDialog') { w.remove(); renderRunnerQuestion(); startRunnerTimer(runnerElapsedSeconds); return; }   // nothing chosen: back to the question, and the clock goes on
+    const way = $(CANCEL, w); if (way) way.click(); else w.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+  };
+  let held = null;
+  addEventListener('pointerdown', e => { held = bare(e); }, true);
+  addEventListener('click', e => {
+    const w = (e.isTrusted || relayed) && e.detail ? bare(e) : null, began = held; held = null; if (!w) return;
+    e.preventDefault(); e.stopImmediatePropagation(); if (!relayed && began !== w) return;   // pressed inside, let go outside: selecting text must not close it
+    if (stays(w)) { move(w.matches('dialog') ? w : w.firstElementChild, [{ scale: 1 }, { scale: 1.012 }, { scale: 1 }], { duration: 240, easing: 'ease-in-out' }); return; }
+    able() ? melt(() => dismiss(w)) : dismiss(w);
+  }, true);
   const again = e => new MouseEvent('click', { bubbles: true, cancelable: true, composed: true, view: window, detail: e.detail, clientX: e.clientX, clientY: e.clientY });
   // While two pictures melt, the page under them cannot be touched. A press ends the melting at once and goes to what lies under it.
   addEventListener('pointerdown', e => { if (melting && e.target === html) melting.skipTransition(); }, true);
   addEventListener('click', e => {
     if (e.isTrusted && e.target === html && e.detail) {
-      const under = document.elementFromPoint(e.clientX, e.clientY); if (!under || under === html) return;
-      e.stopImmediatePropagation(); relayed = true; under.dispatchEvent(again(e)); relayed = false; return;
+      const send = () => { const under = document.elementFromPoint(e.clientX, e.clientY); if (!under || under === html) return false; relayed = true; under.dispatchEvent(again(e)); relayed = false; return true; };
+      e.stopImmediatePropagation(); if (!send() && melting) melting.finished.then(send, send); return;
     }
     if (passing || !html.classList.contains('look')) return;
     const target = e.target.closest?.('button,a,[role=button]'), veil = e.target.matches?.(VEIL), quiz = document.body.classList.contains('quiz-running');
@@ -633,7 +657,7 @@
   void main(){
     vec2 at=gl_FragCoord.xy/R;
     float ed=smoothstep(0.,.1,uv.x)*smoothstep(1.,.9,uv.x)*smoothstep(0.,.16,uv.y)*smoothstep(1.,.84,uv.y);
-    // Quiet paper behind the heading, so words are only ever read on calm ground.
+    // On the welcome screen the lines step back from its words. Inner pages have one even strength, so no patch of shade floats over them.
     float hush=1.-smoothstep(0.,.2,length(max(abs(at-Q.xy)-Q.zw,0.)*vec2(R.x/R.y,1.)));
     float vis=smoothstep(1.,.25,length((at-V.xy)/V.zw))*ed*k*(1.-.86*hush);
     float grain=(h2(gl_FragCoord.xy)-.5)/170.;
@@ -695,13 +719,13 @@
   const wide = {
     welcome: [-.84, .1, .2, -.7, .34, 0, 1.1, 1, 1, .3, .56, .74, .84],
     auth:    [-1.02, 0, -.14, 0, .1, 0, 1.15, .85, .8, .5, .5, .95, .95],
-    inner:   [-1, .06, .14, -.45, .72, 0, 1.12, 1, .7, .36, .74, .95, .9],
+    inner:   [-1, .06, .14, -.45, .72, 0, 1.12, .6, .7, .36, .74, .95, .9],
     quiz:    [-1, .06, .14, -.45, .72, 0, 1.12, .55, .5, .36, .74, .95, .9]
   };
   const phone = {
     welcome: [-.95, .1, .3, .2, -.8, -1.4, 1, .85, .9, .5, .22, 1.2, .5],
     auth:    [-1, 0, -.2, 0, .3, -.5, 1, .75, .8, .5, .6, 1.3, .8],
-    inner:   [-1, .06, .26, 0, 1.1, -1.4, 1, .85, .6, .4, .8, 1.3, .7],
+    inner:   [-1, .06, .26, 0, 1.1, -1.4, 1, .56, .6, .4, .8, 1.3, .7],
     quiz:    [-1, .06, .26, 0, 1.1, -1.4, 1, .55, .5, .4, .8, 1.3, .7]
   };
   const sceneOf = n => ['welcome', 'auth', 'quiz'].includes(n) ? n : 'inner';
@@ -718,9 +742,8 @@
     const long = scene === 'welcome' && hero?.offsetHeight; canvas.classList.toggle('long', !!long);
     if (long) canvas.style.setProperty('--long', Math.round(hero.getBoundingClientRect().bottom + scrollY + (small() ? 120 : 60)) + 'px');
     const p = (small() ? phone : wide)[sceneOf(name)], view = canvas.getBoundingClientRect();
-    const head = name === 'welcome' ? $('.welcome-intro') : name === 'quiz' ? $('#quizRunnerView header') : name === 'auth' ? null : $(`#view-${name}>.step-welcome>div,#view-${name}>div:first-child:not(.surface-card),#view-${name}>.surface-card:first-child>:is(div,h1):not(.shrink-0),#view-${name}>section>div:first-child`);
-    const r = head?.getBoundingClientRect();
-    const q = r?.width && view.height ? [(r.left + r.width / 2 - view.left) / view.width, 1 - (r.top + r.height / 2 - view.top) / view.height, r.width / 2 / view.width, r.height / 2 / view.height] : pose ? pose.slice(13) : [.8, 1.6, .1, .1];
+    const r = name === 'welcome' && $('.welcome-intro')?.getBoundingClientRect();
+    const q = r && r.width && view.height ? [(r.left + r.width / 2 - view.left) / view.width, 1 - (r.top + r.height / 2 - view.top) / view.height, r.width / 2 / view.width, r.height / 2 / view.height] : [.5, 4, .01, .01];
     goal = [...p, ...q];
   };
 
