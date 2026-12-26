@@ -345,8 +345,6 @@ html.look #mainApp main #view-mocks article{padding:24px!important;display:flex;
 html.look #mainApp main #view-mocks article>*{margin:0}
 html.look #mainApp main #view-mocks article button{margin-top:auto}
 /* mistakes */
-html.look #mistakeSectionItems .step-report{border:0;border-radius:var(--r2);background:var(--rai);white-space:nowrap;font-weight:500}
-html.look #mistakeSectionItems .step-report svg{flex:none}
 html.look #mistakeSectionItems .flex.items-center.gap-2{flex-wrap:wrap;gap:8px 12px}
 html.look :is(#mainApp main,dialog) :is(.text-rose-400,.text-rose-500,.text-red-400){color:var(--no)!important}
 html.look #mistakeSectionItems button[onclick^=clearMistakeItem]{padding:8px 14px;border-radius:var(--r2);background:var(--rai);text-decoration:none!important;font-weight:500}
@@ -466,10 +464,10 @@ html:not(.look) :is(.pill,.halo,.tone){display:none}
 html.look .desk{--in:clamp(16px,2.600vw,32px);position:relative;isolation:isolate;border:1px solid var(--rim);border-radius:22px;background:var(--glass2);box-shadow:var(--lip),var(--fall)}
 html.look #quizRunnerView .desk>main.surface-card{background:none!important;border:0!important;box-shadow:none!important}
 html.look .practice .desk>main{padding:var(--in)}
-html.look #runnerQuestionStage .step-report{position:relative;float:left;margin:0;height:28px;min-height:0;padding:0;border:0;color:var(--mut);font-weight:400;font-size:.88rem;background:none}
-html.look #runnerQuestionStage .step-report:hover{color:var(--ink)}
-html.look #runnerQuestionStage .step-report::before{content:"";position:absolute;inset:-9px -8px}
-html.look #runnerQuestionStage .step-report+*{margin-top:0!important}
+html.look :is(#runnerQuestionStage,#mistakeSectionItems .surface-card)>.step-report{position:relative;display:flex;width:max-content;height:36px;min-height:0;margin-top:18px!important;padding:0 13px;border:0;border-radius:var(--r2);background:var(--rai);color:var(--sub);font-weight:500;font-size:.86rem}
+html.look :is(#runnerQuestionStage,#mistakeSectionItems .surface-card)>.step-report:hover{color:var(--ink)}
+html.look :is(#runnerQuestionStage,#mistakeSectionItems .surface-card)>.step-report svg{flex:none}
+html.look :is(#runnerQuestionStage,#mistakeSectionItems .surface-card)>.step-report::before{content:"";position:absolute;inset:-4px 0}
 html.look #runnerQuestionStage .study-question-text{clear:both;padding:10px 0 8px;font-size:clamp(1.300rem,2.100vw,1.750rem)!important;line-height:1.6}
 html.look #runnerQuestionStage>div .font-en.font-bold,html.look #runnerQuestionStage h2.font-en{font-weight:500}
 html.look #runnerQuestionStage>.space-y-2\.5>*+*{margin-top:10px!important}
@@ -771,4 +769,25 @@ html.look #authCodeInput{text-align:center;min-height:62px;font-size:1.65rem;fon
 html.look #authCodeInput::placeholder{letter-spacing:0;font-size:1.1rem;font-weight:400}html.look #authCodeInput:placeholder-shown{text-indent:0;letter-spacing:0}html.look #authCodeEmail::placeholder,html.look #authCodePassword::placeholder{text-align:right}
 html.look #authCodeMessage.auth-notice{background:var(--accent-soft)!important;color:var(--accent-text)!important;border-color:var(--accent-border)!important}
 html.look #authCodeResend{font-variant-numeric:tabular-nums}html.look #authCodeSubmit:disabled{opacity:.72;cursor:progress}
+:is(.step-faq-image a,.practice-scan a,.quiz-reference-figure img,.review-list img){cursor:zoom-in}
+.picture-view{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;overflow:hidden;background:none;color:#eef0fb}
+html.look .picture-view::backdrop,.picture-view::backdrop{background:#05070ff0!important}
+.picture-stage{position:absolute;inset:0;overflow:hidden;touch-action:none;cursor:default;outline:0;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+.picture-stage img{position:absolute;left:50%;top:50%;max-width:none;border-radius:6px;background:#fff;opacity:0;pointer-events:none}
+.picture-view.is-ready .picture-stage img{opacity:1}.picture-stage.is-larger{cursor:grab}.picture-stage.is-larger:active{cursor:grabbing}
+html.look .picture-view :is(.picture-bar,.picture-close){background:#171b36d9;border:1px solid #c9d2ff2b;color:#eef0fb}
+.picture-bar{position:absolute;left:50%;bottom:max(18px,env(safe-area-inset-bottom));translate:-50% 0;display:flex;align-items:center;border-radius:14px;overflow:hidden}
+.picture-bar button,.picture-close{display:grid;place-items:center;width:48px;height:48px;color:inherit;cursor:pointer}
+.picture-bar output{min-width:3.6em;text-align:center;font-size:.9rem;font-variant-numeric:tabular-nums}
+.picture-close{position:absolute;top:max(14px,env(safe-area-inset-top));right:14px;border-radius:14px}
+@media(hover:hover){.picture-bar button:hover,html.look .picture-view .picture-close:hover{background:#2a3060}}
+.picture-view :focus-visible{outline:2px solid #b9c3ff;outline-offset:-3px}.picture-stage:focus-visible{outline:0}
+html.look .report-box.avatar-crop{width:min(400px,94vw)}.avatar-crop>p{margin:6px 0 14px}
+.avatar-stage{position:relative;width:min(300px,100%,52dvh);aspect-ratio:1;margin-inline:auto;overflow:hidden;border-radius:16px;background:#0b0e1c;touch-action:none;cursor:grab;-webkit-user-select:none;user-select:none}.avatar-stage:active{cursor:grabbing}
+.avatar-stage img{position:absolute;left:50%;top:50%;max-width:none;pointer-events:none}
+.avatar-stage i{position:absolute;inset:14px;border-radius:50%;box-shadow:0 0 0 400px #070a17a8,inset 0 0 0 2px #ffffffd9;pointer-events:none}
+.avatar-size{display:flex;align-items:center;gap:10px;margin:14px 0 18px}.avatar-size input{flex:1;min-width:0;height:32px;accent-color:var(--act);cursor:pointer}
+html.look .avatar-size button{display:grid;place-items:center;flex:none;width:44px;height:44px;padding:0}
+.avatar-ends{display:grid;grid-template-columns:1fr 1.6fr;gap:10px}html.look .avatar-ends button{min-height:48px;font-weight:600}
+@media(prefers-reduced-motion:no-preference){html.look .picture-view[open]{animation:window-show .15s cubic-bezier(.3,.3,.5,1)}.picture-stage img{transition:opacity .14s}}
 html.look #mockFlagBtn::before{content:"";display:inline-block;width:1.05em;height:1.05em;margin-inline-end:.45em;vertical-align:-.16em;background:currentColor;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linejoin='round' stroke-linecap='round'%3E%3Cpath d='M5 21V4h13l-3 4.500 3 4.500H5'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linejoin='round' stroke-linecap='round'%3E%3Cpath d='M5 21V4h13l-3 4.500 3 4.500H5'/%3E%3C/svg%3E") center/contain no-repeat}

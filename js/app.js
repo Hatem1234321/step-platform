@@ -2923,10 +2923,11 @@ function positionLinksAboveSettings() {
   repairSidebarOnce();
 }
 
-function navigateTo(view, { recordHistory = true } = {}) {
+function navigateTo(view, { recordHistory = true, keepModels = false } = {}) {
   const allViews = ['dashboard', 'plan', 'plans', 'mistakes', 'mocks', 'links', 'faq', 'feedback', 'profile', 'settings', 'hassani'];
   if (!allViews.includes(view)) return;
   const previousView = activeNav;
+  if (view === 'hassani' && view !== previousView && recordHistory && !keepModels) window.startHassaniAtGrammar?.();
   if (view !== 'plan') closeLessonVideo();
   const mainApp = document.getElementById('mainApp');
   if (recordHistory && !window.stepPreview && mainApp && !mainApp.classList.contains('hidden') && view !== previousView) {
@@ -6076,7 +6077,7 @@ function toggleLessonComplete(lessonId) {
   };
 
   let activeHassaniGroup = 'full';
-  let activeFullSectionTab = 'reading';
+  let activeFullSectionTab = 'grammar';
   let activeFrequentSubTab = 'grammar';
   let expandedHassaniModelId = null;
   let hassaniSearchQuery = '';
@@ -6802,7 +6803,7 @@ function toggleLessonComplete(lessonId) {
   window.renderHassaniModelsSection = renderHassaniModelsSection;
   window.openHassaniGroup = section => {
     activeHassaniGroup = ['listening','reading-frequent'].includes(section) ? 'frequent' : 'full';
-    if (section === 'reading') activeFullSectionTab = 'reading';
+    if (activeHassaniGroup === 'full') activeFullSectionTab = section === 'reading' ? 'reading' : 'grammar';
     if (section === 'reading-frequent') activeFrequentSubTab = 'reading';
     if (section === 'listening') activeFrequentSubTab = 'listening';
     expandedHassaniModelId = null;
@@ -6810,7 +6811,18 @@ function toggleLessonComplete(lessonId) {
     hassaniSearchAllSections = false;
     const search = document.getElementById('hassaniSearchInput');
     if (search) search.value = '';
-    navigateTo('hassani');
+    navigateTo('hassani', { keepModels: true });
+  };
+  // Coming from another page, the models always open on the basic grammar ones; after a quiz or with "back" they stay where they were.
+  window.startHassaniAtGrammar = () => {
+    if (activeHassaniGroup === 'full' && activeFullSectionTab === 'grammar') return;
+    activeHassaniGroup = 'full';
+    activeFullSectionTab = 'grammar';
+    expandedHassaniModelId = null;
+    hassaniSearchQuery = '';
+    hassaniSearchAllSections = false;
+    const search = document.getElementById('hassaniSearchInput');
+    if (search) search.value = '';
   };
 })();
 
@@ -7665,16 +7677,17 @@ function renderMockExamQuestion() {
   const audioKey = String(q.passageId || q.pieceName || q.audio || q.id);
   runnerSession.playedAudioKeys = runnerSession.playedAudioKeys || [];
   const shouldPlayAudio = Boolean(q.audio) && !runnerSession.playedAudioKeys.includes(audioKey);
-  stage.innerHTML = `${stepReportButton(q,idx,runnerSession)}
+  stage.innerHTML = `
     ${q.pieceName ? `<h3 class="accent-badge inline-flex rounded-xl px-3 py-2 text-sm font-bold" dir="auto">${escapeHtml(q.pieceName)}</h3>` : ''}
     ${q.passage?.trim() ? `<div class="subtle-box rounded-xl p-4 text-sm leading-7 font-en whitespace-pre-line" dir="ltr">${escapeHtml(q.passage)}</div>` : renderPassageScan(q)}
     ${shouldPlayAudio ? `<audio data-mock-audio="${escapeHtml(audioKey)}" src="${escapeHtml(resolvePlatformAssetUrl(q.audio))}" autoplay preload="auto" class="hidden"></audio>` : ''}
     <h2 class="font-en font-bold leading-relaxed" style="font-size:${runnerSession.mockFontSize || 18}px" dir="ltr">${renderPromptWithLines(q)}</h2>
-    ${q.image ? `<figure class="quiz-reference-figure"><img src="${escapeHtml(resolvePlatformAssetUrl(q.image))}" alt="${escapeHtml(q.imageAlt || 'صورة توضيحية للسؤال')}" loading="eager"></figure>` : ''}
+    ${q.image ? `<figure class="quiz-reference-figure"><img tabindex="0" role="button" src="${escapeHtml(resolvePlatformAssetUrl(q.image))}" alt="${escapeHtml(q.imageAlt || 'صورة توضيحية للسؤال')}" loading="eager"></figure>` : ''}
     <div class="space-y-2.5">${q.options.map((option, optionIndex) => {
       const style = optionIndex === chosen ? 'mock-selected' : 'subtle-box';
       return `<button type="button" aria-pressed="${optionIndex === chosen}" onclick="selectRunnerOption(${optionIndex})" style="font-size:${Math.max(14, (runnerSession.mockFontSize || 18) - 2)}px" class="${style} w-full rounded-xl p-3.5 sm:p-4 text-right font-en flex items-center justify-between gap-3 transition cursor-pointer"><span>${escapeHtml(option)}</span><span class="text-xs font-bold">${['A','B','C','D'][optionIndex] || optionIndex + 1}</span></button>`;
-    }).join('')}</div>`;
+    }).join('')}</div>
+    ${stepReportButton(q,idx,runnerSession)}`;
   stage.classList.toggle('mock-flagged-question', flags.has(q.id));
   if (shouldPlayAudio) {
     runnerSession.playedAudioKeys.push(audioKey);
@@ -7911,7 +7924,6 @@ function renderRunnerQuestion() {
     pieceTitle.classList.toggle('hidden', !pieceName);
   }
   stage.innerHTML = `
-    ${stepReportButton(q,currentIndex,runnerSession)}
     <div class="space-y-2">
       ${q.source && !isMockQuiz ? `<div class="text-xs font-semibold" style="color: var(--text-muted);">المصدر: ${escapeHtml(q.source)}</div>` : ''}
       ${!isGradable ? '<div class="rounded-lg px-3 py-2 text-xs leading-6 border border-amber-400/25 bg-amber-400/5" style="color:var(--text-secondary)">لا يحدد ملف المصدر إجابة لهذا السؤال؛ سيظهر للتدريب خارج الدرجة.</div>' : ''}
@@ -7921,7 +7933,7 @@ function renderRunnerQuestion() {
       <div class="study-question-text ${/^[ء-ي]/.test(q.prompt) ? 'text-right' : 'font-en'} font-bold whitespace-pre-line" dir="auto">${renderPromptWithLines(q)}</div>
       ${q.image ? `
         <figure class="quiz-reference-figure">
-          <img data-quiz-image="${escapeHtml(q.image)}" alt="${escapeHtml(q.imageAlt || 'شكل توضيحي مرتبط بالسؤال')}" loading="eager" decoding="async">
+          <img tabindex="0" role="button" data-quiz-image="${escapeHtml(q.image)}" alt="${escapeHtml(q.imageAlt || 'شكل توضيحي مرتبط بالسؤال')}" loading="eager" decoding="async">
           ${!isMockQuiz && (q.imagePage || q.page) ? `<figcaption>من ملف النموذج — صفحة ${escapeHtml(q.imagePage || q.page)}</figcaption>` : ''}
         </figure>
       ` : ''}
@@ -7975,6 +7987,7 @@ function renderRunnerQuestion() {
         <p class="text-sm leading-relaxed" dir="${q.section === 'grammar' ? 'rtl' : 'auto'}">${escapeHtml(q.section === 'grammar' ? grammarExplanationFor(q) : q.explanation)}</p>
       </div>
     ` : ''}
+    ${stepReportButton(q,currentIndex,runnerSession)}
   `;
 
   stage.querySelectorAll('img[data-quiz-image]').forEach(img => {
@@ -8298,7 +8311,6 @@ function renderMistakesSection() {
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="flex items-center gap-2">
             <span class="accent-badge text-[11px] font-semibold px-2.5 py-0.5 rounded-full">${escapeHtml(m.source || 'اختبار')}</span>
-            ${stepReportButton(m,i)}
             ${m.savedAt ? `<span class="text-xs" style="color: var(--text-muted);">${escapeHtml(m.savedAt)}</span>` : ''}
           </div>
           <button
@@ -8329,6 +8341,7 @@ function renderMistakesSection() {
         </div>
 
         <p class="text-xs leading-relaxed" style="color: var(--text-secondary);">${escapeHtml(m.section === 'grammar' ? grammarExplanationFor(m) : m.explanation || '')}</p>
+        ${stepReportButton(m,i)}
       </div>
     `;
   }).join('');
@@ -8360,6 +8373,145 @@ function syncAllUserAvatarsEverywhere() {
   if (deleteBtn) deleteBtn.style.display = avatarData ? 'inline-flex' : 'none';
 }
 
+/* pictures:start */
+/* Pictures: one is opened over the page instead of in another tab, and a student's own is cut to the circle everybody sees. */
+const PICTURES = '.step-faq-image a,.practice-scan a,.quiz-reference-figure img,.review-list img';
+const pictureSign = path => `<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="${path}"/></svg>`;
+
+/* Moves and enlarges a picture under a mouse, one finger or two. `frame` is the part that must stay filled; a picture smaller than it rests in the middle.
+   Places are counted from the middle of the stage, sizes in screen pixels for one pixel of the picture. */
+function pictureHands(stage, img, { frame, least, most, changed = () => {}, tapped = () => {} }) {
+  const wide = img.naturalWidth, high = img.naturalHeight, down = new Map();
+  let size = least, x = 0, y = 0, moved = 0, last = 0, lastAt = null;
+  const keep = (value, room) => room > 0 ? Math.min(room, Math.max(-room, value)) : 0;
+  const draw = (smooth = false) => {
+    const { w, h } = frame();
+    x = keep(x, (wide * size - w) / 2); y = keep(y, (high * size - h) / 2);
+    img.style.transition = smooth && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'transform .18s cubic-bezier(.3,.2,.4,1)' : 'none';
+    img.style.transform = `translate(-50%,-50%) translate(${x}px,${y}px) scale(${size / least})`;
+    stage.classList.toggle('is-larger', size > least * 1.01);
+    changed(size / least);
+  };
+  const zoom = (to, at = { x: 0, y: 0 }, smooth = false) => {
+    const next = Math.min(most, Math.max(least, to)), by = next / size;
+    x = at.x - (at.x - x) * by; y = at.y - (at.y - y) * by; size = next; draw(smooth);
+  };
+  const spot = event => { const box = stage.getBoundingClientRect(); return { x: event.clientX - box.left - box.width / 2, y: event.clientY - box.top - box.height / 2 }; };
+  const both = () => { const [a, b] = [...down.values()]; return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, far: Math.hypot(a.x - b.x, a.y - b.y) }; };
+  stage.addEventListener('pointerdown', event => {
+    if (event.button) return;
+    stage.setPointerCapture(event.pointerId);
+    if (!down.size) moved = 0;
+    down.set(event.pointerId, spot(event));
+  });
+  stage.addEventListener('pointermove', event => {
+    const was = down.get(event.pointerId);
+    if (!was) return;
+    const now = spot(event), before = down.size > 1 && both();
+    down.set(event.pointerId, now);
+    if (before) {
+      const after = both();
+      moved = 99; x += after.x - before.x; y += after.y - before.y;
+      zoom(size * after.far / (before.far || 1), after);
+    } else {
+      moved += Math.hypot(now.x - was.x, now.y - was.y); x += now.x - was.x; y += now.y - was.y; draw();
+    }
+  });
+  const up = event => {
+    if (!down.delete(event.pointerId) || down.size || event.type === 'pointercancel' || moved > 8) return;
+    const at = spot(event), on = Math.abs(at.x - x) <= wide * size / 2 && Math.abs(at.y - y) <= high * size / 2;
+    if (on && event.timeStamp - last < 320 && Math.hypot(at.x - lastAt.x, at.y - lastAt.y) < 30) { last = 0; zoom(size > least * 1.2 ? least : least * 2.6, at, true); return; }
+    last = event.timeStamp; lastAt = at; tapped(on);
+  };
+  for (const type of ['pointerup', 'pointercancel']) stage.addEventListener(type, up);
+  stage.addEventListener('wheel', event => { event.preventDefault(); zoom(size * Math.exp(-event.deltaY * (event.ctrlKey ? .01 : .0016)), spot(event)); }, { passive: false });
+  stage.addEventListener('keydown', event => {
+    const way = { ArrowLeft: [40, 0], ArrowRight: [-40, 0], ArrowUp: [0, 40], ArrowDown: [0, -40] }[event.key];
+    if (way) { x += way[0]; y += way[1]; draw(true); } else if (/^[+=]$/.test(event.key)) zoom(size * 1.3, undefined, true); else if (event.key === '-') zoom(size / 1.3, undefined, true); else return;
+    event.preventDefault();
+  });
+  img.style.width = wide * least + 'px'; img.style.height = high * least + 'px'; draw();
+  return { by: k => zoom(size * k, undefined, true), to: k => zoom(least * k), place: () => ({ size, x, y }),
+    refit: next => { const k = size / least, from = least; least = next.least; most = next.most; size = least * k; x *= least / from; y *= least / from; img.style.width = wide * least + 'px'; img.style.height = high * least + 'px'; draw(); } };
+}
+
+const closePicture = box => (window.stepMelt || (change => change()))(() => box.close());
+
+async function openPicture(from) {
+  const own = from.matches('img') ? from : from.querySelector('img');
+  if (!own || document.querySelector('.picture-view')) return;
+  const box = document.createElement('dialog');
+  box.className = 'picture-view'; box.dir = 'rtl'; box.setAttribute('aria-label', own.alt || 'صورة');
+  box.innerHTML = `<div class="picture-stage" tabindex="0" autofocus><img alt="" draggable="false"></div>
+    <div class="picture-bar" dir="ltr"><button type="button" data-stay data-by=".667" aria-label="تصغير">${pictureSign('M5 12h14')}</button><output aria-live="polite">100%</output><button type="button" data-stay data-by="1.5" aria-label="تكبير">${pictureSign('M12 5v14M5 12h14')}</button></div>
+    <button type="button" class="picture-close" aria-label="إغلاق الصورة">${pictureSign('M6 6l12 12M18 6 6 18')}</button>`;
+  const stage = box.querySelector('.picture-stage'), img = box.querySelector('img'), told = box.querySelector('output');
+  img.src = from.matches('a') ? from.href : own.currentSrc || own.src; img.alt = own.alt;
+  box.addEventListener('close', () => { removeEventListener('resize', refit); box.remove(); });
+  box.querySelector('.picture-close').onclick = () => box.close();
+  const seen = Math.min(own.clientWidth / (own.naturalWidth || 1), own.clientHeight / (own.naturalHeight || 1));
+  const fit = () => {
+    // Whole, clear of the buttons below, and never smaller than it already was in the page.
+    const least = Math.min((stage.clientWidth - 24) / img.naturalWidth, (stage.clientHeight - 150) / img.naturalHeight, Math.max(1.6, seen * 1.2));
+    return { least, most: Math.max(least * 4, 2) };
+  };
+  let hands = null;
+  const refit = () => hands?.refit(fit());
+  document.body.append(box); box.showModal();
+  try { await img.decode(); } catch { if (box.open) box.close(); showToast('تعذر فتح الصورة.'); return; }
+  if (!box.open) return;
+  hands = pictureHands(stage, img, { ...fit(), frame: () => ({ w: stage.clientWidth, h: stage.clientHeight }),
+    changed: k => { told.textContent = Math.round(k * 100) + '%'; }, tapped: on => { if (!on) closePicture(box); } });
+  box.classList.add('is-ready');
+  box.querySelectorAll('[data-by]').forEach(button => { button.onclick = () => hands.by(Number(button.dataset.by)); });
+  addEventListener('resize', refit);
+}
+
+document.addEventListener('click', event => {
+  const from = event.target.closest?.(PICTURES);
+  if (!from || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  event.preventDefault(); openPicture(from);
+});
+document.addEventListener('keydown', event => {
+  if ((event.key === 'Enter' || event.key === ' ') && event.target.matches?.('.quiz-reference-figure img')) { event.preventDefault(); openPicture(event.target); }
+});
+
+/* Answers with the square around the circle, or with nothing when the student changes their mind. */
+async function cropAvatar(file) {
+  const img = new Image(), address = URL.createObjectURL(file);
+  img.src = address; img.alt = ''; img.draggable = false;
+  try { await img.decode(); } catch { URL.revokeObjectURL(address); throw new Error('صيغة الصورة غير مدعومة.'); }
+  return new Promise(done => {
+    const box = document.createElement('dialog');
+    box.className = 'report-box avatar-crop'; box.dir = 'rtl'; box.setAttribute('aria-labelledby', 'avatarCropHeading');
+    box.innerHTML = `<h2 id="avatarCropHeading">حدّد الجزء الظاهر</h2><p>حرّك الصورة وكبّرها. ما داخل الدائرة هو ما يظهر في حسابك.</p>
+      <div class="avatar-stage" tabindex="0" role="group" aria-label="الصورة: حرّكها بالأسهم وكبّرها بعلامتي + و -"></div>
+      <div class="avatar-size" dir="ltr"><button type="button" data-stay data-by=".8" class="subtle-box" aria-label="تصغير">${pictureSign('M5 12h14')}</button><input type="range" min="1" max="4" step=".01" value="1" aria-label="حجم الصورة"><button type="button" data-stay data-by="1.25" class="subtle-box" aria-label="تكبير">${pictureSign('M12 5v14M5 12h14')}</button></div>
+      <div class="avatar-ends"><button type="button" class="subtle-box" data-end="no">إلغاء</button><button type="button" class="accent-btn" data-end="yes">حفظ الصورة</button></div>`;
+    const stage = box.querySelector('.avatar-stage'), range = box.querySelector('input');
+    stage.append(img); stage.insertAdjacentHTML('beforeend', '<i aria-hidden="true"></i>');
+    let picture = '', hands = null;
+    const circle = () => stage.querySelector('i').clientWidth;
+    const fit = () => { const least = circle() / Math.min(img.naturalWidth, img.naturalHeight); return { least, most: least * 4 }; };
+    const refit = () => hands.refit(fit());
+    box.addEventListener('close', () => { removeEventListener('resize', refit); URL.revokeObjectURL(address); box.remove(); done(picture); });
+    document.body.append(box); box.showModal();
+    hands = pictureHands(stage, img, { ...fit(), frame: () => ({ w: circle(), h: circle() }), changed: k => { range.value = k; } });
+    addEventListener('resize', refit);
+    range.oninput = () => hands.to(Number(range.value));
+    box.querySelectorAll('[data-by]').forEach(button => { button.onclick = () => hands.by(Number(button.dataset.by)); });
+    box.querySelector('[data-end=no]').onclick = () => box.close();
+    box.querySelector('[data-end=yes]').onclick = () => {
+      const { size, x, y } = hands.place(), side = circle() / size, out = Math.round(Math.min(512, Math.max(160, side)));
+      const canvas = document.createElement('canvas'), context = canvas.getContext('2d');
+      canvas.width = canvas.height = out;
+      context.fillStyle = '#fff'; context.fillRect(0, 0, out, out); context.imageSmoothingQuality = 'high';
+      context.drawImage(img, img.naturalWidth / 2 - x / size - side / 2, img.naturalHeight / 2 - y / size - side / 2, side, side, 0, 0, out, out);
+      picture = canvas.toDataURL('image/jpeg', .86); box.close();
+    };
+  });
+}
+/* pictures:end */
 function triggerAvatarFilePicker() {
   const input = document.getElementById('profileAvatarUpload') || document.getElementById('directAvatarFileInput');
   if (!input) {
@@ -8368,37 +8520,6 @@ function triggerAvatarFilePicker() {
   }
   input.value = '';
   input.click();
-}
-
-function fileToDataUrl(file) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = () => reject(new Error('تعذرت قراءة الصورة.'));
-    reader.onload = () => resolve(String(reader.result || ''));
-    reader.readAsDataURL(file);
-  });
-}
-
-async function compressAvatarImage(file) {
-  const source = await fileToDataUrl(file);
-  const image = new Image();
-  image.src = source;
-  await new Promise((resolve, reject) => {
-    image.onload = resolve;
-    image.onerror = () => reject(new Error('صيغة الصورة غير مدعومة.'));
-  });
-
-  const maxSide = 512;
-  const scale = Math.min(1, maxSide / Math.max(image.naturalWidth, image.naturalHeight));
-  const canvas = document.createElement('canvas');
-  canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
-  canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
-  const context = canvas.getContext('2d');
-  if (!context) throw new Error('تعذر تجهيز الصورة.');
-  context.drawImage(image, 0, 0, canvas.width, canvas.height);
-  const result = canvas.toDataURL('image/jpeg', 0.82);
-  if (result.length > 750000) throw new Error('الصورة ما زالت كبيرة بعد ضغطها؛ اختر صورة أصغر.');
-  return result;
 }
 
 async function handleAvatarUpload(event) {
@@ -8417,7 +8538,9 @@ async function handleAvatarUpload(event) {
   }
 
   try {
-    state.profile.avatar = await compressAvatarImage(file);
+    const picture = await cropAvatar(file);
+    if (!picture) return;
+    state.profile.avatar = picture;
     saveState();
     syncAllUserAvatarsEverywhere();
     showToast('تم تحديث الصورة وحفظها مع تقدم الحساب.');

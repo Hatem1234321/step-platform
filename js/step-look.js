@@ -411,7 +411,7 @@
   window.stepMelt = run => { if (able()) melt(run); else { run(); sync(); } };
   const GO = `${TABS},${GROUPS},.nav-btn,[data-home-bound],[data-pick-day-lesson],[data-pick-day-model],[data-remove-day-lesson],[data-remove-day-model],#startBrandNewPlanBtn,#generatePlanShareCodeBtn,${['navigateTo', 'jumpToLesson', 'openWelcomeAuth', 'openAuthCode', 'closeAuthCode', 'proceedToProfileSetup', 'showWelcome', 'backToAuthGate', 'setUnitsView'].map(f => `[onclick*="${f}("]`).join(',')}`;
   const LEAVE = '#runnerSaveExitBtn,[onclick*="closeQuizRunner("],[onclick*="openRunnerExitDialog("]';
-  const VEIL = 'body>.fixed.inset-0', INTO = ':not([data-quiz-start],[data-quiz-resume],[data-quiz-restart],[data-resume-quiz],[data-restart-quiz],[data-mock-instructions-start],[data-mock-restart-confirm],[data-mock-continue],[data-mock-review])', SHUT = `${VEIL} button${INTO},dialog[open] button`;   // a window that closes gives way too
+  const VEIL = 'body>.fixed.inset-0', INTO = ':not([data-quiz-start],[data-quiz-resume],[data-quiz-restart],[data-resume-quiz],[data-restart-quiz],[data-mock-instructions-start],[data-mock-restart-confirm],[data-mock-continue],[data-mock-review])', SHUT = `${VEIL} button${INTO},dialog[open] button:not([data-stay])`;   // a window that closes gives way too
 
   // A card opens where it stands and closes the same way; what is under it makes room at the same pace.
   function below(list) { const o = []; for (let n = list; n && n.tagName !== 'MAIN'; n = n.parentElement) for (let k = n.nextElementSibling; k; k = k.nextElementSibling) if (k.offsetHeight) o.push(k); return o; }
@@ -487,6 +487,7 @@
   const grow = from => {
     const to = desk.offsetHeight; if (!from || Math.abs(from - to) < 2) return;
     desk.style.overflow = 'clip'; const a = sizing = move(desk, [{ height: from + 'px' }, { height: to + 'px' }], soft);
+    move($(':scope>.step-report', stage()), [{ transform: `translateY(${from - to}px)` }, { transform: 'none' }], soft);   // it keeps its place at the foot of the card
     if (!a) desk.style.overflow = ''; else a.finished.then(() => { if (sizing === a) { desk.style.overflow = ''; sizing = null; } }, () => {});
   };
   const verdict = (live, from) => {
@@ -568,7 +569,7 @@
     if (questionPiece(a) === questionPiece(z)) return false;
     if (a.passage || a.passageImage || z.passage || z.passageImage) return true;
     const title = $('#runnerPieceTitle'), q = questionPiece(z) !== String(z.id) ? title?.offsetHeight ? title : stage() : $('.study-question-text,h2', stage()), row = $$('.quiz-option,button[aria-pressed]', stage()).at(-1); if (!q || !row || !v.scrollTop) return false;
-    const note = Math.max(0, stage().getBoundingClientRect().bottom - row.getBoundingClientRect().bottom - 32), room = v.scrollHeight - v.clientHeight - note;   // what was explained goes away with its question
+    const why = $(':scope>.rounded-xl.border', stage()), note = why ? why.offsetHeight + 14 : 0, room = v.scrollHeight - v.clientHeight - note;   // what was explained goes away with its question
     const bar = $('header', v);
     return q.getBoundingClientRect().top + v.scrollTop - Math.min(v.scrollTop, room) < (getComputedStyle(bar).position === 'sticky' ? bar.getBoundingClientRect().bottom : 0) + 12;
   };
@@ -914,17 +915,18 @@
     }
     if (canvas.style.visibility) canvas.style.visibility = '';
   };
+  let speed = 0, away = false;   // how much of its pace the sheet has, and whether the student is looking at another window
   const frame = now => {
     raf = 0;
-    const home = name === 'dashboard', flow = home || scene === 'welcome';
-    if (!U || canvas.hidden || document.hidden || (scene === 'welcome' && scrollY > canvas.clientHeight)) { last = 0; return; }
-    if (home && !still.matches && !frozen && pass >= 1 && (now - rolled < 180 || $('dialog[open],body>.fixed.inset-0:not(.hidden)'))) { last = 0; raf = requestAnimationFrame(frame); return; }
+    const home = name === 'dashboard', flow = home || scene === 'welcome', shut = home && !!$('dialog[open],body>.fixed.inset-0:not(.hidden)'), run = flow && !away && !shut;
+    if (!U || canvas.hidden || document.hidden || (scene === 'welcome' && scrollY > canvas.clientHeight)) { last = speed = 0; return; }
+    if (home && !still.matches && !frozen && pass >= 1 && (now - rolled < 180 || shut && !speed)) { last = speed = 0; raf = requestAnimationFrame(frame); return; }
     const raw = last ? now - last : 16;
-    if (last && raw < (home || small() ? 30 : 14)) { raf = requestAnimationFrame(frame); return; }   // phones draw half as often
+    if (last && raw < (home || scene === 'inner' || small() ? 30 : 14)) { raf = requestAnimationFrame(frame); return; }   // phones draw half as often
     last = now;
     const dt = Math.min(raw, 60) / 1000, e = 1 - Math.exp(-dt * 3.4), pe = 1 - Math.exp(-dt * 3);
     resize();
-    if (still.matches || frozen) { pose = [...goal]; pass = 1; panes.forEach(p => { p.m.y = p.m.h = 0; p.e.style.translate = p.e.style.opacity = ''; }); render(); last = 0; return; }
+    if (still.matches || frozen) { pose = [...goal]; pass = 1; panes.forEach(p => { p.m.y = p.m.h = 0; p.e.style.translate = p.e.style.opacity = ''; }); render(); last = speed = 0; return; }
     // A device that cannot keep up gets a softer sheet, then a still one.
     slow = raw > 55 ? slow + 1 : Math.max(0, slow - .5);
     if (slow > 24) { slow = 0; html.classList.add('lite'); if (quality > .8) quality = .75; else frozen = true; }
@@ -932,12 +934,15 @@
     pose = pose.map((v, i) => { const d = goal[i] - v; far = Math.max(far, Math.abs(d)); return v + d * e; });
     ptr.x += (ptr.tx - ptr.x) * pe; ptr.y += (ptr.ty - ptr.y) * pe;
     pass = Math.min(1, pass + dt / (flow ? 3.6 : 2));
-    if (flow) { time += dt * .4; idle = pass < 1 ? 0 : idle + dt; if (idle > 5) pass = 0; }   // it flows slowly, and now and then a light reads across it
+    speed += (run - speed) * (1 - Math.exp(-dt * (run ? 2.2 : 1.9))); if (!run && speed < .015) speed = 0;
+    time += dt * .4 * speed;
+    if (run) { idle = pass < 1 ? 0 : idle + dt; if (idle > 5) pass = 0; }   // it flows slowly, and now and then a light reads across it
     if (flow && litAt) lift(performance.now(), dt);
     render();
-    if (flow || pass < 1 || far > .004) raf = requestAnimationFrame(frame); else last = 0;
+    if (run || shut || speed || pass < 1 || far > .004) raf = requestAnimationFrame(frame); else last = 0;
   };
   const wake = () => { if (U && !raf && !document.hidden) raf = requestAnimationFrame(frame); };
+  addEventListener('blur', () => { away = true; }); addEventListener('focus', () => { away = false; wake(); }); addEventListener('pointerdown', () => { if (away) { away = false; wake(); } }, true);
   let rolled = 0; addEventListener('scroll', () => { rolled = performance.now(); }, { passive: true });
 
   let asked = false, shown = false;
@@ -956,7 +961,7 @@
       const was = pose ? scene : ''; name = next; scene = sceneOf(next); aim(); resize(); locate();
       if (!was) { pose = goal.map((v, i) => i === 7 ? 0 : v); pass = 0; }                                // the sheet comes up out of the dark
       else if (at === true || scene === 'welcome') { pose = [...goal]; if (was !== scene && scene !== 'quiz') pass = 0; render(); }   // it changes together with the page that melts
-      else if (was === scene) { pose = [...goal]; render(); last = 0; if (name !== 'dashboard') return; }   // the ground never moves from page to page; at home it lives
+      else if (was === scene) { pose = [...goal]; render(); last = 0; if (name !== 'dashboard' && !speed) return; }   // the ground never moves from page to page; at home it lives
       wake();
     } else if (fresh) { render(); wake(); }
   }
