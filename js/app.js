@@ -1995,9 +1995,6 @@ function applyWavePalette(accent, mode) {
   root.setProperty('--wave-bright', bright);
   const shape = document.getElementById('step-wave-shape').outerHTML;
   const svgStart = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96"';
-  const tabInk = useReference ? '#bdc6f8' : bright, tabGround = useReference ? '#171b36' : hslToHex(h, Math.min(chroma, 42), 15);
-  const icon = svgStart+' color="'+tabInk+'"><rect width="96" height="96" rx="22" fill="'+tabGround+'"/>'+shape+'</svg>';
-  document.querySelector('link[rel="icon"][type="image/svg+xml"]').href = 'data:image/svg+xml,' + encodeURIComponent(icon);
   const symbol = svgStart+' color="'+ink+'">'+shape+'</svg>';
   root.setProperty('--study-symbol', 'url("data:image/svg+xml,'+encodeURIComponent(symbol)+'")');
 }
