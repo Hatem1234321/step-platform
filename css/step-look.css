@@ -445,14 +445,14 @@ html.look .practice::before{top:0;height:46px;background:linear-gradient(to bott
 html.look .practice::after{bottom:0;height:152px;background:linear-gradient(to top,var(--bg0) 59%,color-mix(in srgb,var(--bg0) 94%,transparent) 63.1%,color-mix(in srgb,var(--bg0) 84%,transparent) 67.2%,color-mix(in srgb,var(--bg0) 71%,transparent) 71.3%,color-mix(in srgb,var(--bg0) 56%,transparent) 75.4%,color-mix(in srgb,var(--bg0) 41%,transparent) 79.5%,color-mix(in srgb,var(--bg0) 27%,transparent) 83.6%,color-mix(in srgb,var(--bg0) 15%,transparent) 87.7%,color-mix(in srgb,var(--bg0) 7%,transparent) 91.8%,color-mix(in srgb,var(--bg0) 2%,transparent) 95.9%,transparent)}
 html.look .practice.over::before,html.look .practice.more::after{opacity:1}
 html.look #quizRunnerView :is(.practice>header,[data-mock-runner-layout]>header)::before{display:none}
-html.look #quizRunnerView .practice>header.surface-card{position:sticky;top:-12px;z-index:5;display:grid;grid-template-columns:auto auto minmax(0,1fr) repeat(4,auto);gap:0 12px;align-items:center;padding:12px 14px 16px!important;border-radius:20px;overflow:clip;background:var(--glass)!important;-webkit-backdrop-filter:blur(18px) saturate(1.25);backdrop-filter:blur(18px) saturate(1.25)}
+html.look #quizRunnerView .practice>header.surface-card{position:sticky;top:-12px;z-index:5;display:grid;grid-template-columns:auto auto minmax(0,1fr) auto auto;gap:0 12px;align-items:center;padding:12px 14px 16px!important;border-radius:20px;overflow:clip;background:var(--glass)!important;-webkit-backdrop-filter:blur(18px) saturate(1.25);backdrop-filter:blur(18px) saturate(1.25)}
 html.look .practice>header>.practice-row{display:contents}
 html.look .practice>header>.glyph-tile{grid-area:1/1/3/2;width:50px;height:50px}
 html.look .practice>header>#runnerQuizTitle{grid-area:1/2/2/4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-bottom:5px!important;margin-bottom:-5px!important}
 html.look .practice>header #runnerSectionBadge{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 html.look .practice>header #runnerCounterText{grid-area:2/2/3/3;font-size:.9rem;font-weight:600}html.look .practice>header #practiceAnswered{grid-area:2/3/3/4;font-size:.86rem}
 html.look .practice>header .practice-clock{grid-area:1/4/3/5;margin:0 4px}html.look .practice>header .practice-clock span{display:none}
-html.look .practice>header #shufflePractice{grid-area:1/5/3/6}html.look .practice>header #shufflePractice+button{grid-area:1/6/3/7}html.look .practice>header #runnerSaveExitBtn{grid-area:1/7/3/8}
+html.look .practice>header #runnerSaveExitBtn{grid-area:1/5/3/6}
 html.look .practice>header button{min-height:42px;margin:0}
 html.look .practice>header>.practice-track{position:absolute;inset:auto 0 0;margin:0}
 html.look #quizRunnerView #runnerQuizTitle{margin:0;font-weight:600;font-size:1.180rem;line-height:1.5}
@@ -464,10 +464,12 @@ html:not(.look) :is(.pill,.halo,.tone){display:none}
 html.look .desk{--in:clamp(16px,2.600vw,32px);position:relative;isolation:isolate;border:1px solid var(--rim);border-radius:22px;background:var(--glass2);box-shadow:var(--lip),var(--fall)}
 html.look #quizRunnerView .desk>main.surface-card{background:none!important;border:0!important;box-shadow:none!important}
 html.look .practice .desk>main{padding:var(--in)}
-html.look :is(#runnerQuestionStage,#mistakeSectionItems .surface-card)>.step-report{position:relative;display:flex;width:max-content;height:36px;min-height:0;margin-top:18px!important;padding:0 13px;border:0;border-radius:var(--r2);background:var(--rai);color:var(--sub);font-weight:500;font-size:.86rem}
-html.look :is(#runnerQuestionStage,#mistakeSectionItems .surface-card)>.step-report:hover{color:var(--ink)}
-html.look :is(#runnerQuestionStage,#mistakeSectionItems .surface-card)>.step-report svg{flex:none}
-html.look :is(#runnerQuestionStage,#mistakeSectionItems .surface-card)>.step-report::before{content:"";position:absolute;inset:-4px 0}
+html.look .question-ends{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px!important}
+html.look :is(#runnerQuestionStage>.step-report,.question-ends>button){position:relative;display:flex;align-items:center;gap:8px;width:max-content;height:36px;min-height:0;margin:0;padding:0 13px;border:0;border-radius:var(--r2);background:var(--rai);color:var(--sub);font-weight:500;font-size:.86rem;cursor:pointer}
+html.look #runnerQuestionStage>.step-report{margin-top:18px!important}
+html.look :is(#runnerQuestionStage>.step-report,.question-ends>button):hover{color:var(--ink)}
+html.look :is(#runnerQuestionStage>.step-report,.question-ends>button) svg{flex:none}
+html.look :is(#runnerQuestionStage>.step-report,.question-ends>button)::before{content:"";position:absolute;inset:-4px 0}
 html.look #runnerQuestionStage .study-question-text{clear:both;padding:10px 0 8px;font-size:clamp(1.300rem,2.100vw,1.750rem)!important;line-height:1.6}
 html.look #runnerQuestionStage>div .font-en.font-bold,html.look #runnerQuestionStage h2.font-en{font-weight:500}
 html.look #runnerQuestionStage>.space-y-2\.5>*+*{margin-top:10px!important}
@@ -522,7 +524,42 @@ html.look:not(.dark) :is(#quizReportModalBox,#unsolvedQuizConfirmBox,.exam-resul
 html.look.lite :is(#quizReportModalBox,#unsolvedQuizConfirmBox,.exam-result,.report-box,.start-model-dialog,.practice dialog,body>.fixed.inset-0>[role=dialog],body>.fixed.inset-0[role=dialog]>div){background:var(--solid)!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
 html.look .start-model-dialog .start-model-actions{bottom:-1.25rem;margin:16px -1.25rem -1.25rem!important;padding:14px 1.25rem 1.25rem;border-top:1px solid var(--rim2);border-radius:0 0 21px 21px;background:linear-gradient(color-mix(in srgb,var(--bg0) 34%,transparent) 0 0)!important;-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
 @media(min-width:640px){html.look .start-model-dialog .start-model-actions{bottom:-1.75rem;margin:18px -1.75rem -1.75rem!important;padding:16px 1.75rem 1.5rem}}
-html.look #practiceJump{padding:20px}html.look #practiceJump form{display:flex;flex-wrap:wrap;gap:10px}html.look #practiceJump label{flex:1 0 100%;display:grid;gap:8px}html.look #practiceJump button{flex:1;min-height:44px}
+/* the numbers beside a quiz, as in the simulator; on a phone they are one row under the title */
+html.look .practice>.practice-side.surface-card{display:grid;gap:12px;padding:16px!important;border-radius:20px!important;background:var(--glass2)!important;border:1px solid var(--rim)!important;box-shadow:var(--lip),var(--fall)!important}
+.practice-side-head h2{font-size:1.02rem;font-weight:600}.practice-side-head p{margin-top:2px;font-size:.84rem;color:var(--sub)}
+.practice-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--lin) transparent}
+html.look :is(.practice-grid,.practice-chips) button{min-width:0;min-height:38px;padding:0;border:0;border-radius:10px;background:var(--rai);color:var(--ink);font-size:.86rem;font-weight:600;font-variant-numeric:tabular-nums;cursor:pointer;transition:background-color .16s,color .16s,box-shadow .16s}
+html.look :is(.practice-grid,.practice-chips) button[data-is=right]{background:var(--ok-bg);color:var(--ok);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ok) 48%,transparent)}
+html.look :is(.practice-grid,.practice-chips) button[data-is=wrong]{background:var(--no-bg);color:var(--no);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--no) 45%,transparent)}
+html.look .practice-grid button[data-is=done]{box-shadow:inset 0 0 0 1px var(--tin)}
+html.look :is(.practice-grid button[data-flag],.practice-chips button[data-is=flag]){--amber:#f2c14e;background:color-mix(in srgb,var(--amber) 24%,transparent);color:color-mix(in srgb,var(--amber) 62%,var(--ink));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--amber) 72%,transparent)}
+html.look .practice-grid button[data-flag]:is([data-is=right],[data-is=wrong]){background:var(--ok-bg);color:var(--ok);box-shadow:inset 0 0 0 1.5px var(--amber)}html.look .practice-grid button[data-flag][data-is=wrong]{background:var(--no-bg);color:var(--no)}
+html.look .practice-grid button[aria-current]{background:var(--act);color:#fff;box-shadow:none}html.look .practice-grid button[aria-current][data-flag]{box-shadow:inset 0 0 0 2px var(--amber)}
+html.look .practice-side-acts{display:grid;gap:8px}
+html.look .practice-side-acts button{display:flex;align-items:center;justify-content:center;gap:8px;min-height:46px;margin:0;padding:0 12px;border-radius:var(--r2);font-size:.9rem;font-weight:500}
+html.look #practiceFlagBtn[aria-pressed=true]{color:color-mix(in srgb,#f2c14e 62%,var(--ink))!important;background:color-mix(in srgb,#f2c14e 20%,transparent)!important}
+.practice-side .short{display:none}
+@media(hover:hover){html.look :is(.practice-grid,.practice-chips) button:not([aria-current]):hover{background:var(--rai2)}}
+@media(min-width:1024px){
+  html.look .practice{max-width:1130px;grid-template-columns:minmax(0,1fr) 272px;column-gap:18px}
+  html.look .practice>*{grid-column:1}html.look .practice>header{grid-column:1/-1!important}
+  html.look .practice>.practice-side.surface-card{grid-column:2;grid-row:2/span 3;align-self:start;position:sticky;top:86px}
+  html.look .practice-grid{max-height:max(170px,calc(100dvh - 420px))}
+}
+@media(max-width:1023px){
+  html.look .practice>.practice-side.surface-card{gap:9px;padding:10px!important;border-radius:16px!important;min-width:0}
+  .practice-side-head{display:none}.practice-side .short{display:inline}.practice-side .long{display:none}
+  html.look .practice-grid{display:flex;gap:6px;scrollbar-width:none;margin:0 -2px;padding:2px}html.look .practice-grid button{flex:none;width:42px;min-height:40px}
+  html.look .practice-side-acts{grid-template-columns:auto auto 1fr;gap:7px}html.look .practice-side-acts button{min-height:42px;padding:0 11px;font-size:.84rem;white-space:nowrap}
+}
+/* the result so far */
+html.look .practice-result{width:min(460px,calc(100% - 28px));max-height:min(86dvh,720px);overflow:auto;padding:22px;color:var(--ink)}
+.practice-result h2{font-size:1.2rem;font-weight:600}.practice-result h3{margin:16px 0 8px;font-size:.92rem;font-weight:500;color:var(--sub)}
+.practice-score{display:flex;align-items:baseline;justify-content:space-between;margin:14px 0 10px;font-variant-numeric:tabular-nums}.practice-score strong{font-size:2.6rem;font-weight:600;line-height:1.2}.practice-score small{font-size:1.05rem;font-weight:500;color:var(--sub)}.practice-score b{font-size:1.5rem;font-weight:600;color:var(--tin)}
+.practice-bar{display:flex;gap:3px;height:8px}.practice-bar i{flex:0 1 0;min-width:0;border-radius:4px;background:var(--rai)}.practice-bar [data-is=right]{background:var(--ok)}.practice-bar [data-is=wrong]{background:var(--no)}.practice-bar i[style="flex-grow:0"]{display:none}
+.practice-result p{margin-top:10px;font-size:.92rem;line-height:1.8;color:var(--sub)}
+.practice-chips{display:flex;flex-wrap:wrap;gap:6px;max-height:172px;overflow:auto;scrollbar-width:thin;scrollbar-color:var(--lin) transparent}html.look .practice-chips button{min-width:44px;min-height:40px}
+.practice-ends{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px}html.look .practice-ends button{flex:1;min-height:48px;padding:0 16px;border-radius:var(--r2);font-weight:500;white-space:nowrap}
 html.look #unsolvedQuizConfirmBox :is(h3,p){color:var(--ink)!important}html.look #unsolvedQuizConfirmBox p{color:var(--sub)!important}
 html.look #unsolvedQuizConfirmBox .text-amber-300{border:0!important;background:color-mix(in srgb,#e2b04a 16%,transparent)!important}
 html.look #quizReportModalBox :is(.subtle-box,.elevated-box):not(button,a){background:none!important;border:0!important;box-shadow:none!important;padding:4px 0!important}
@@ -566,8 +603,8 @@ html.look :is(.exam-result,.report-box) :is(button,select,textarea,input,.exam-b
   html.look #quizRunnerView .practice>header.surface-card{position:relative;top:0;grid-template-columns:auto minmax(0,1fr) auto;gap:0 12px;-webkit-backdrop-filter:none;backdrop-filter:none;background:var(--glass2)!important}
   html.look .practice>header>.glyph-tile{width:46px;height:46px}html.look .practice>header>.glyph-tile .glyph{width:24px;height:24px}
   html.look .practice>header>#runnerQuizTitle{grid-area:1/2;font-size:1.050rem}html.look .practice>header .practice-clock{grid-area:2/2;margin:0}html.look .practice>header #runnerSaveExitBtn{grid-area:1/3/3/4}
-  html.look .practice>header>.practice-row:has(#shufflePractice){grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:9px 8px;margin-top:12px}
-  html.look .practice>header>.practice-row:has(#shufflePractice)>*{grid-area:auto}
+  html.look .practice>header>.practice-row:has(#runnerCounterText){grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:9px 8px;margin-top:10px}
+  html.look .practice>header>.practice-row:has(#runnerCounterText)>*{grid-area:auto}
   html.look #practiceAnswered{text-align:left}
   html.look #runnerQuestionStage :is(.quiz-option .chip,button[aria-pressed]:not(.quiz-option)>span:last-child){width:40px;height:40px}
 }

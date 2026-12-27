@@ -487,7 +487,7 @@
   const grow = from => {
     const to = desk.offsetHeight; if (!from || Math.abs(from - to) < 2) return;
     desk.style.overflow = 'clip'; const a = sizing = move(desk, [{ height: from + 'px' }, { height: to + 'px' }], soft);
-    move($(':scope>.step-report', stage()), [{ transform: `translateY(${from - to}px)` }, { transform: 'none' }], soft);   // it keeps its place at the foot of the card
+    move($(':scope>:is(.question-ends,.step-report)', stage()), [{ transform: `translateY(${from - to}px)` }, { transform: 'none' }], soft);   // it keeps its place at the foot of the card
     if (!a) desk.style.overflow = ''; else a.finished.then(() => { if (sizing === a) { desk.style.overflow = ''; sizing = null; } }, () => {});
   };
   const verdict = (live, from) => {

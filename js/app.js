@@ -10,88 +10,107 @@ const ACTIVE_VIEW_KEY = 'step_platform_active_view_v1';
 const DEFAULT_ACCENT_COLOR = '#34395f';
 const MOCK_EXAMS_ENABLED = true;
 
-// Stable membership for resume and completion. Shuffle grammar only at quiz start.
-function frequentParts(){
-  const source=window.STEP_FREQUENT||[];
-  const result=[];
-  for(const key of ['grammar','reading','listening']){
-    const groups=source.filter(g=>g.key===key);
-    if(key==='reading'){result.push(...groups);continue}
-    const rows=groups.flatMap(g=>g.questions);
-    const parts=key==='grammar'?3:2;
-    let start=0;
-    for(let i=1;i<=parts;i++){
-      let end=Math.round(rows.length*i/parts);
-      if(key==='listening'&&i<parts){
-        const positions=[];
-        for(let j=1;j<rows.length;j++){
-          const before=rows[j-1],after=rows[j];
-          if((before.passageId||before.pieceName)!==(after.passageId||after.pieceName))positions.push(j);
-        }
-        end=positions.sort((a,b)=>Math.abs(a-end)-Math.abs(b-end))[0]??rows.length;
-      }
-      const questions=rows.slice(start,end);
-      start=end;
-      if(!questions.length)continue;
-      const title=(key==='grammar'?'القرامر':'الاستماع')+' الأكثر تكرارًا · الجزء '+['الأول','الثاني','الثالث'][i-1];
-      result.push({...groups[0],title,number:i,page:questions[0].page,questions});
-    }
+/* sets:start */
+// The most repeated questions come in sets of 30, and the last set takes what is left. A passage is never cut in two and a set never asks the same thing twice.
+// One character for each question, in the order of the file: the number of its set. The membership is fixed, so saved progress always finds its questions.
+const FREQUENT_SETS = {
+  grammar: '000000000000000000000000000000111111111111111111111111111111222222222222222222223222222222233333333333333333333333333333444444444444444444444444444444555555555555555555555555555555666766666666666666666766666666667777777877777777777777777777788888888888888888888888888888999999999999999999999999999aa999aaaaaaaaaaaaaaaaaaaaaaaaaaaabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbccccccccccccccccccccccccccccccdddddddddddddddddddddddddddddedeeeeeeeeeeeeeeeeeeeeeeeeeeeeeffffffffffffffffffffffffffffffgggggggggggggggggggggggggggggghhhhhhhhhhhhhhhhhhhhhhhhhhhhhhiiiiiiiiiiiiiiiiiii',
+  reading: '00000000000000000000000000001111111111111111111111111111122220022222222222222222222212333333333333322223333333333333333444444444444444444444444444455555555555555555555555555556666666666346666556666666666777777777777777777777777777766668888888888888888999999999999999999998888aaaaaaaaaaaa888888999999994668888aaaaaaaaaaaaaaaaaabbbbb77bbbbbbbbbb99bbbbbbbbbbbbcccccbbbccccccccccccccccccccccdddddddddddddddddddddcccddddddddeeeeeeeeeeeedeeeeeeeeeeeeeeeeefffffffffffffffefffffffffffffgggggggfggggggggggfgggggggggggghhhhhhhhhhhhhhhhhhhhhhhhhghhhhhiiii',
+  listening: '00000000000000000000000000011110111111100111111111111111112221122222222222222222222222222233333333333333333333333333333444444434'
+};
+const arabicCount = (n, one, two, few, many) => n === 1 ? one : n === 2 ? two : `${n} ${n % 100 > 2 && n % 100 < 11 ? few : many}`;
+const FREQUENT_NAMES = { grammar: 'القرامر الأكثر تكرارًا', reading: 'القطع المكررة', listening: 'الاستماع الأكثر تكرارًا' };
+const frequentSetId = (key, number) => `hassani-frequent-${key}-set-${number}`;
+function frequentParts() {
+  const source = window.STEP_FREQUENT || [], result = [];
+  for (const key of ['grammar', 'reading', 'listening']) {
+    const groups = source.filter(g => g.key === key), rows = groups.flatMap(g => g.questions.map(q => ({ q, topic: g.title })));
+    const plan = FREQUENT_SETS[key].length === rows.length ? [...FREQUENT_SETS[key]].map(c => parseInt(c, 36)) : rows.map((_, i) => Math.floor(i / 30));
+    const sets = [];
+    rows.forEach((row, i) => { (sets[plan[i]] ||= []).push(row); });
+    sets.forEach((set, i) => result.push({ ...groups[0], title: `الجزء ${i + 1} · ${FREQUENT_NAMES[key]}`, number: i + 1, page: Math.min(...set.map(r => r.q.page)),
+      questions: set.map(r => r.q), topics: key === 'grammar' ? [...new Set(set.map(r => r.topic))] : [] }));
   }
   return result;
 }
 
-// Re-key pre-split plans and attempts by question ID. Never infer answers from a position.
-function migrateFrequentProgress(data){
-  const models=window.HASSANI_MODELS_DATA?.frequent||[];
-  let changed=false;
-  for(const [section,oldId] of [['grammar','hassani-frequent-grammar-mixed'],['listening','hassani-frequent-listening-pdf-1']]){
-    const parts=models.filter(m=>m.targetSection===section);
-    if(!parts.length)continue;
-    function expand(obj,key){
-      if(!Array.isArray(obj?.[key])||!obj[key].includes(oldId))return;
-      obj[key]=[...new Set(obj[key].flatMap(id=>id===oldId?parts.map(m=>m.id):[id]))];
-      changed=true;
-    }
-    expand(data,'completedHassaniModels');
-    for(const plan of [data.customPlan,...data.savedCustomPlans.map(row=>row.plan)]){
-      for(const day of Object.values(plan?.daySelections||{})){
-        expand(day,'modelIds');expand(day,'completedModelIds')
+// The larger parts used until 2026-12-27, kept only to move saved progress into the sets.
+function oldFrequentParts() {
+  const old = {};
+  for (const [key, parts] of [['grammar', 3], ['reading', 0], ['listening', 2]]) {
+    const groups = (window.STEP_FREQUENT || []).filter(g => g.key === key), rows = groups.flatMap(g => g.questions), ids = list => list.map(q => q.id);
+    if (!parts) { for (const g of groups) old[`hassani-frequent-${key}-pdf-${g.number}`] = { key, ids: ids(g.questions) }; continue; }
+    old[key === 'grammar' ? 'hassani-frequent-grammar-mixed' : 'hassani-frequent-listening-pdf-1'] = { key, ids: ids(rows) };
+    let start = 0;
+    for (let i = 1; i <= parts; i++) {
+      let end = Math.round(rows.length * i / parts);
+      if (key === 'listening' && i < parts) {
+        const cuts = [];
+        for (let j = 1; j < rows.length; j++) if ((rows[j - 1].passageId || rows[j - 1].pieceName) !== (rows[j].passageId || rows[j].pieceName)) cuts.push(j);
+        end = cuts.sort((a, b) => Math.abs(a - end) - Math.abs(b - end))[0] ?? rows.length;
       }
-    }
-    const map=data.runnerProgress;
-    const prefix='hassani-pdf-v1:';
-    const byQuestion=new Map(parts.flatMap(m=>m.questions.map(q=>[q.id,m.id])));
-    for(const [key,old] of Object.entries(map)){
-      if(!old||typeof old!=='object')continue;
-      const single=key===prefix+oldId;
-      const sectionKey=prefix+'frequent:'+section+':';
-      if(!single&&key!==sectionKey+'source:1'&&key!==sectionKey+'shuffle:1')continue;
-      const order=(old.questionOrder||[]).map(k=>String(k).split('::').pop());
-      const focused=order[old.currentIndex];
-      for(const model of single?parts:[null]){
-        const nextKey=model?prefix+model.id:key.replace(/:1$/,':'+parts.map(m=>m.number).join('-'));
-        if(map[nextKey])continue;
-        const includes=id=>byQuestion.has(id)&&(!model||byQuestion.get(id)===model.id);
-        const filter=values=>Object.fromEntries(Object.entries(values||{}).filter(([id])=>includes(id)));
-        const answers=filter(old.answers);
-        const questions=model?model.questions:parts.flatMap(m=>m.questions);
-        const ids=order.filter(includes);
-        if(model&&!Object.keys(answers).length&&!ids.includes(focused))continue;
-        const currentIndex=Math.max(0,ids.includes(focused)?ids.indexOf(focused):ids.findIndex(id=>answers[id]===undefined));
-        map[nextKey]={...old,progressKey:nextKey,modelId:model?.id||null,title:model?.title||old.title,
-          total:questions.length,answers,answeredCount:Object.keys(answers).length,
-          correctCount:questions.filter(q=>answers[q.id]===q.correctIndex).length,
-          selectedOptionText:filter(old.selectedOptionText),editRevisions:filter(old.editRevisions),
-          questionOrder:ids.map(id=>byQuestion.get(id)+'::'+id),currentIndex,
-          elapsedSeconds:!model||includes(focused)?old.elapsedSeconds:0};
-      }
-      if(Object.keys(old.answers||{}).every(id=>byQuestion.has(id))){delete map[key];changed=true}
+      old[`hassani-frequent-${key}-part-${i}`] = { key, ids: ids(rows.slice(start, end)) };
+      start = end;
     }
   }
-  return changed;
+  return old;
 }
 
-
+// Moves saved plans, completions, attempts and mistakes from the old parts to the sets by question ID. Never infer answers from a position.
+function migrateFrequentProgress(data) {
+  if (!/hassani-frequent-(?:grammar-(?:mixed|part)|listening-(?:pdf|part)|reading-pdf)|hassani-pdf-v1:frequent:\w+:(?:source|shuffle):(?:1|1-2|1-2-3)"/.test(JSON.stringify(data))) return false;
+  const models = (window.HASSANI_MODELS_DATA?.frequent || []), old = oldFrequentParts(), prefix = 'hassani-pdf-v1:';
+  if (!models.length) return false;
+  const home = new Map(models.flatMap(m => m.questions.map(q => [q.id, m])));
+  const setsOf = id => [...new Set(old[id].ids.map(q => home.get(q)).filter(Boolean))].filter(m => old[id].ids.includes(m.questions[0].id)).map(m => m.id);
+  const wholly = ids => { const known = new Set(ids.filter(id => old[id]).flatMap(id => old[id].ids)); return models.filter(m => m.questions.every(q => known.has(q.id))).map(m => m.id); };
+  const expand = (list, how) => Array.isArray(list) && list.some(id => old[id]) ? [...new Set(list.flatMap(id => old[id] ? how(id, list) : [id]))] : list;
+  data.completedHassaniModels = expand(data.completedHassaniModels, (id, list) => wholly(list));
+  for (const plan of [data.customPlan, ...(data.savedCustomPlans || []).map(row => row.plan)]) {
+    for (const day of Object.values(plan?.daySelections || {})) {
+      const all = wholly(day.completedModelIds || []);
+      day.modelIds = expand(day.modelIds, setsOf);
+      day.completedModelIds = expand(day.completedModelIds, id => setsOf(id).filter(set => all.includes(set)));
+    }
+  }
+  const map = data.runnerProgress || {}, parts = new Map(), questionOf = key => String(key).split('::').pop(), pick = (from, has) => Object.fromEntries(Object.entries(from || {}).filter(([id]) => has(id)));
+  for (const [key, attempt] of Object.entries(map)) {
+    if (!attempt || typeof attempt !== 'object') continue;
+    const section = /^hassani-pdf-v1:frequent:(\w+):(source|shuffle):(?:1|1-2|1-2-3)$/.exec(key), single = key.startsWith(prefix) && old[key.slice(prefix.length)];
+    if (!section && !single) continue;
+    const order = (attempt.questionOrder || []).map(questionOf), rows = models.filter(m => m.targetSection === (section?.[1] || single.key)), every = rows.flatMap(m => m.questions);
+    delete map[key];
+    if (section && every.filter(q => order.includes(q.id)).length > every.length * .8) {   // the quiz of a whole section stays one attempt; it leaves out questions that repeat
+      map[`${prefix}frequent:${section[1]}:${section[2]}:${rows.map(m => m.number).join('-')}`] ||= { ...attempt, progressKey: `${prefix}frequent:${section[1]}:${section[2]}:${rows.map(m => m.number).join('-')}`, total: every.length,
+        questionOrder: order.filter(id => home.has(id)).map(id => home.get(id).id + '::' + id) };
+      continue;
+    }
+    for (const model of new Set([...Object.keys(attempt.answers || {}), order[attempt.currentIndex]].map(id => home.get(id)).filter(Boolean))) {
+      if (!parts.has(model)) parts.set(model, []);
+      parts.get(model).push({ ...attempt, order });
+    }
+  }
+  for (const [model, attempts] of parts) {   // a set may join the end of one old part with the start of the next
+    const key = prefix + model.id, has = id => model.questions.some(q => q.id === id);
+    if (map[key]) continue;
+    attempts.sort((a, b) => Date.parse(a.savedAt || 0) - Date.parse(b.savedAt || 0));
+    const last = attempts.at(-1), merged = name => Object.assign({}, ...attempts.map(a => pick(a[name], has))), answers = merged('answers');
+    const ids = [...new Set([...attempts.flatMap(a => a.order.filter(has)), ...model.questions.map(q => q.id)])], open = ids.findIndex(id => answers[id] === undefined), focused = last.order[last.currentIndex];
+    map[key] = { ...last, order: undefined, progressKey: key, modelId: model.id, title: model.title, total: model.questions.length, answers, answeredCount: Object.keys(answers).length,
+      correctCount: model.questions.filter(q => answers[q.id] === q.correctIndex).length, selectedOptionText: merged('selectedOptionText'), editRevisions: merged('editRevisions'), questionOrder: ids.map(id => model.id + '::' + id),
+      currentIndex: has(focused) ? ids.indexOf(focused) : Math.max(0, open), completed: open < 0 && attempts.every(a => a.completed), elapsedSeconds: has(focused) ? last.elapsedSeconds : 0 };
+    delete map[key].order;
+  }
+  for (const item of data.mistakes?.hassani || []) {
+    const model = old[item?.modelId] && home.get(item.originalQuestionId);
+    if (!model) continue;
+    if (item.id === item.modelId + ':' + item.originalQuestionId) item.id = model.id + ':' + item.originalQuestionId;
+    if (item.source === item.modelTitle) item.source = model.title;
+    item.modelId = model.id; item.modelTitle = model.title;
+  }
+  return true;
+}
+/* sets:end */
 const SAFE_PLAN_LABELS = {
   quick: 'خطة مستعجلة (تأسيس سريع)',
   week: 'خطة 7 أيام',
@@ -1221,8 +1240,9 @@ async function importProgressFromInput(inputId) {
     const importedRunnerProgress = parsed?.runnerProgress || importedState.runnerProgress || {};
 
     showImportProgressConfirmation(() => {
-      const previousName = state.profile.name;
+      const previousName = state.profile.name, ownNotes = state.pdfNotes;
       state = sanitizeStateObject(importedState);
+      if (ownNotes) state.pdfNotes = ownNotes; else delete state.pdfNotes;
       if (currentUser) state.profile.name = accountProfileName(currentUser, state.profile.name) || previousName;
       state.runnerProgress = importedRunnerProgress && typeof importedRunnerProgress === 'object'
         ? importedRunnerProgress
@@ -2678,9 +2698,166 @@ function getHassaniPracticePdf(section, modelNumber) {
   return page ? `${path}#page=${page}` : '';
 }
 
+/* pdf:start */
+/* The model files open inside the platform (js/pdf-viewer.js), and every question of a model knows its place in them. */
+const PDF_VIEWER = 'a7bddf64';
+const PDF_FILES = {
+  'grammar-models-44.pdf': { key: 'grammar', bytes: 6436314, title: 'نماذج القرامر', badge: 'محلول', pages: 270, mega: 6, text: 'grammar' },
+  'reading-models-49.pdf': { key: 'reading', bytes: 21817791, title: 'نماذج الريدنق', badge: 'محلول', pages: 671, mega: 21, text: 'reading' },
+  'listening-models-26.pdf': { key: 'listening', bytes: 6664244, title: 'نماذج الاستماع', badge: 'محلول', pages: 94, mega: 6, text: 'listening' },
+  'القرامر غير محلول النماذج ال 44.pdf': { key: 'grammar-blank', bytes: 6392593, title: 'نماذج القرامر', badge: 'غير محلول', pages: 270, mega: 6, text: 'grammar' },
+  'القطع غير محلول النماذج ال 49.pdf': { key: 'reading-blank', bytes: 21639391, title: 'نماذج الريدنق', badge: 'غير محلول', pages: 671, mega: 21, text: 'reading' },
+  'الاستماع غير محلول النماذج ال 25.pdf': { key: 'listening-blank', bytes: 6133220, title: 'نماذج الاستماع', badge: 'غير محلول', pages: 76, mega: 6, text: 'listening-blank' },
+  'قرامر_مكرر_النسخة_المحلولة_عمر_و_هيوكا.pdf': { key: 'frequent-grammar', bytes: 87211992, title: 'القرامر الأكثر تكرارًا', badge: 'محلول', pages: 183, mega: 83, text: 'frequent-grammar' },
+  'القطع المكرره (2).pdf': { key: 'frequent-reading', bytes: 39538229, title: 'القطع المكررة', badge: 'محلول', pages: 214, mega: 38, text: 'frequent-reading',
+    heights: 'cbabbaaaababbbbabbbbababaabaaaababbabbaaabaabaabbbbaaabbbbabbbbbaabaaaaabaabaaabbababbabbaaabbbbababaaaabbabbababbbbbbbaabbbaabbbbbbaabbabbbabaabaaaabbabababbababababbabbbabaaabbbaabaaababadaaaaaaaaaaaaaaaaaaaaaaef' },
+  'استماع مكرر_ 04 _.pdf': { key: 'frequent-listening', bytes: 744714, title: 'الاستماع الأكثر تكرارًا', badge: 'محلول', pages: 19, mega: 1, text: 'frequent-listening' }
+};
+const PDF_HEIGHTS = { a: 842, b: 420, c: 894, d: 303, e: 832, f: 402 };
+/* Where the unsolved listening file differs from the solved one, by the end of the question's id: another place, or not in it at all.
+   Last, the height of the questions that stand only in the "most repeated" files. */
+const PDF_PLACES = {
+  moved: {"a41424f10a":[52,598],"78f9731444":[52,655],"8307de8c9f":[65,740],"2d72db5c2a":[66,309],"cc9a0cd210":[66,627],"57ea20ba65":[66,756],"b484b06139":[67,291],"ab7b9f2c2e":[67,394],"de69073283":[68,283],"b7db645bd3":[68,389],"d566cfe628":[68,495],"ff627088a3":[70,268],"4e62bb8573":[71,614],"22ec2d1869":[71,666],"9320179849":[72,350],"d1d5183e6c":[72,402],"7c99375a59":[73,173],"75d0b7dbb8":[73,264],"7db840bcef":[73,370],"93580e47e0":[73,494],"0c06f459f4":[73,600],"ac85b3d56c":[73,691],"ac51eff6dc":[74,118],"9f5321333e":[74,208],"7bc8592245":[74,346],"2052b12db0":[74,438],"e1ab68a98f":[74,560],"d9f648df69":[74,684],"5c89e01dc0":[75,101],"312e876b0e":[75,224],"c9c7725771":[75,315],"b482c575a7":[75,438],"32ff9f71a7":[75,546]},
+  absent: "ddbd7589a0 29251bae00 2fdd20f287 d230fefec8 627b770fb4 43e82b0bde bfbc987b68 8911bf35cc 078da4d35b dfe87c88c3 8fbc9fdc50 bff65c9951 2e2f250ce5 05ef065899 0a71aa47df 6003752cba ce534a38d0 10909aa1c6 9329861ab7 2f7b40a469 88f322cda8 f8c5f65e6d fcda54d10f 3da00a4e7a 77830dbc29 576c490c72 3525659c3d 1419943be9 84c2986278 8fce346194 1c83a1c427 6b3e98ed30 1d5cb2bac0 ea7175dd60 ced2719097 8b00330597 679fc9204d a938cfc262 b1a5af061b b2b7cf0f7a 5e397dd43a 4d90f047ba 8718f1e66f 16c68d6098 888bd20ed5 beec6dda51 5d1ee2b143 61d87ad556 4fe2374b15 f091e07b19 a54fc68d62 ea340e28e7 abfafc21a3 3ea91126ed 5a9bd1a271 2387206514 36d1fdb593 ba09a12196 ce506f3d9b 8622091580 67f82b3164 7a7d12e0f2 9d599afd7c dd32926c5a 60124d572b a9859268ec fc715e8e54 940bbfbe35 0db22b1c4b 42704c5d3a c30f6b81e4 b2879cc3ac 6d751d0352 e9dc862826 efa296ef2f cb99c621dc 93930d860e 883bbd8480 fe4ee8debf eed35cc037 30e4d4a26c c569027303 6ed723f7a0 745931dadd 83bdb8d838 39867397b9 01248c17ba c1810010bf 05ef065899 a00c05dd89 5436e5093e 241d8962cc 33b192b6bb 00048dcf13 58263ebdf0 a7c93d9b96 208fd87dc2 024b2cd69d a32450a2cd 8b73c68d3f 95a3c29fbb 811489a2bd 9a5085ae5a 4b3586a936 07979bb334 32a2047d0e 889900dc1e ca273b397b 4518e82aa7 c9d5a61a6f 3dd42745fc",
+  tops: {"53b2ab571e":234,"30be971227":571,"b4fd2ef61d":234,"bc5ad10665":554,"e19d9bb00e":570,"1b5b23386c":566,"37a53cefa0":72,"1d17f80b48":234,"1e99ca9ee0":554,"7f1ecd6d81":72,"429b4a7745":72,"e80b12f273":72,"a7466a833a":552,"02c7d3799e":72,"2ccbb901f1":234,"aaf828f2e3":72,"06d08b62e8":232,"98d3946fb2":555,"6658d54176":555,"17d277f6ce":233,"1652531fc3":72,"eb2187ab75":427,"430e959eb1":251,"54d198f5a0":250,"10576b2f16":88,"1c0fbca872":554,"c9885afc28":233,"f88e384072":72,"05efcc01fe":72,"e0ebb9529b":72,"8c61cc3b38":233,"46e50992f5":554,"9e7a426730":248,"0e4b99789a":408,"c71b6ea87d":554,"60f7d8287a":554,"5e6a0e73a1":394,"2dd2278f24":233,"7841a5d67f":554,"8de7fb437c":76,"641d24574c":72,"97f580db5f":234,"2ef2790927":395,"ba9459d1e4":72,"f013bd7c63":234,"c858f8f8c7":395,"332b8637fe":72,"15580a5be8":234,"73a7c2bc72":555,"1b9bd21310":394,"3f22738dde":72,"15c151c7eb":250,"67cb3d7486":572,"7fdf13d9a8":72,"705796292d":554,"8aab96257d":402,"dd61888346":72,"8e68fce2d1":250,"121bd48962":72,"c431e87a14":72,"226cff4a28":260,"bdc9ccc169":592,"4c20ff2698":276,"0f50d066a6":492,"a8144b51c6":118,"1b3cfb654c":539,"6aee15ff4f":382,"16cdaac8fd":144,"b8f7d5692b":240,"925eb10b22":346,"f89eddeac2":110,"80e56efd8d":317,"bb7fae6939":527,"86dfbe79ff":107,"dc7a888e3b":352,"6cab74537b":592,"7565847ac8":107,"30ec41e70c":317,"8edcd89392":527,"296d24ec89":107,"2558dc3d2c":281,"3e7e66d869":536,"4733e985b3":448,"663d411800":732,"8b1dcf1f64":305,"1e4b70a975":442,"cb8471364e":460,"7b7c5cd9dc":724,"62703e1f63":270,"5befd8ec00":444,"3d5eec32b3":164,"dcfb735d09":262,"ac63fa2bc4":360,"fc303bdf02":692,"0164445337":625,"06af7616bb":684,"7eff5b990c":742,"2abc804141":102,"5de1e84604":464,"0055a34ac6":130,"5b09e91c67":74,"1a907adff1":353,"bba24c856d":564,"2f41a1aa3d":678,"6ea1ae08e5":201,"8257d69350":440,"fb99be1bff":496,"5d38dabd90":607,"af2364322b":690,"2b7fd9daa9":74,"a36e8a61cd":172,"f23c49a924":226,"167bd533ba":352,"ec3b9519a8":460,"24eeb245c4":568,"92b3bbb43d":96,"6c445e50af":73,"e2ccc30194":75}
+};
+let pdfReader = null, pdfOpening = false;
+
+const pdfFileOf = address => PDF_FILES[decodeURIComponent(address.pathname.split('/').pop()).normalize('NFC')];
+const pdfPageOf = url => Number(/#page=(\d+)/.exec(url || '')?.[1]) || 0;
+
+function pdfContents(key) {
+  const data = window.HASSANI_MODELS_DATA || {}, blank = key.replace('-blank', '');
+  if (key.endsWith('-blank')) return HASSANI_PRACTICE_STARTS[blank].map((page, i) => ({ title: `نموذج ${i + 1}`, page }));
+  if (data[key]) return data[key].map(m => ({ title: /نموذج/.test(m.title) ? m.title.replace(/^.*?(نموذج)/, '$1') : m.title, page: pdfPageOf(m.pdfUrl) })).filter(m => m.page).sort((a, b) => a.page - b.page);
+  const section = key.replace('frequent-', '');
+  if (section === 'grammar') return (window.STEP_FREQUENT || []).filter(g => g.key === section).map(g => ({ title: g.title, page: g.page }));
+  const seen = new Set(), rows = [];
+  for (const m of data.frequent || []) if (m.targetSection === section) for (const q of m.questions) if (q.pieceName && !seen.has(q.pieceName)) { seen.add(q.pieceName); rows.push({ title: q.pieceName, page: q.sourcePage }); }
+  return rows.sort((a, b) => a.page - b.page);
+}
+
+/* What a student adds is kept with the account, and for a visitor in this browser. */
+const PDF_NOTES_LIMIT = 900000;
+const pdfKeep = key => ({
+  load() {
+    if (currentUser) return state.pdfNotes?.[key];
+    try { return JSON.parse(localStorage.getItem('step-guest-pdf:' + key)); } catch { return null; }
+  },
+  save(notes) {
+    const empty = !notes.p && !notes.b;
+    if (window.stepPreview) return { ok: true, text: 'هذه معاينة فقط' };
+    if (currentUser) {
+      const all = { ...(state.pdfNotes || {}) };
+      if (empty) delete all[key]; else all[key] = notes;
+      if (!empty && JSON.stringify(all).length > PDF_NOTES_LIMIT) return { ok: false, text: 'امتلأت مساحة تعديلاتك. حمّل نسخة من هذا الملف، ثم امسح تعديلات ملف لم تعد تحتاجه.' };
+      state.pdfNotes = all;
+      const lost = { ok: false, text: 'لم تُحفظ آخر التعديلات في حسابك. أبقِ الملف مفتوحًا وتحقق من اتصالك.' };
+      if (!saveState()) return lost;
+      // "Saved" is said only once the account really has it.
+      return { ok: true, text: 'جارٍ الحفظ في حسابك…', later: new Promise(done => {
+        const start = Date.now(), look = () => {
+          if (!hasPendingCloudWrite) done({ ok: true, text: 'محفوظ في حسابك' });
+          else if (cloudError || Date.now() - start > 25000) done(lost);
+          else setTimeout(look, 250);
+        };
+        setTimeout(look, 350);
+      }) };
+    }
+    try {
+      if (empty) localStorage.removeItem('step-guest-pdf:' + key); else localStorage.setItem('step-guest-pdf:' + key, JSON.stringify(notes));
+      return { ok: true, text: 'محفوظ على هذا المتصفح' };
+    } catch { return { ok: false, text: 'لا توجد مساحة كافية في هذا المتصفح لحفظ التعديلات.' }; }
+  }
+});
+
+function pdfStyles() {
+  if (document.getElementById('pdfViewerStyles')) return Promise.resolve();
+  return new Promise((ok, no) => {
+    const link = document.createElement('link');
+    link.id = 'pdfViewerStyles'; link.rel = 'stylesheet'; link.href = 'css/pdf-viewer.css?v=' + PDF_VIEWER;
+    link.onload = ok; link.onerror = () => { link.remove(); no(new Error('pdf-viewer.css')); };
+    document.head.append(link);
+  });
+}
+
+async function openPdf(url, place = {}) {
+  const address = new URL(url, document.baseURI), file = pdfFileOf(address);
+  if (!file || location.protocol === 'file:') { window.open(address.href, '_blank', 'noopener,noreferrer'); return; }
+  if (pdfOpening) return;
+  pdfOpening = true;
+  try {
+    [pdfReader] = await Promise.all([import('./pdf-viewer.js?v=' + PDF_VIEWER), pdfStyles()]);
+    if (!history.state?.stepPdf) history.pushState({ ...history.state, stepPdf: true }, '');
+    address.hash = '';
+    void pdfReader.openReader({
+      ...file, ...place, url: address.href, file: decodeURIComponent(address.pathname.split('/').pop()),
+      page: place.page || pdfPageOf(url), heights: file.heights && [...file.heights].map(c => PDF_HEIGHTS[c]),
+      text: `pdf/search/${file.text}.js`, ending: `pdf/search/${file.key}-pages.js`, contents: pdfContents(file.key), keep: pdfKeep(file.key), close: closePdf
+    });
+  } catch (error) {
+    console.error('تعذر فتح المستعرض:', error);
+    showToast('تعذر فتح المستعرض. تحقق من اتصالك ثم أعد المحاولة.');
+  } finally { pdfOpening = false; }
+}
+// The phone's "back" closes the file, not the quiz behind it.
+function closePdf() {
+  if (!history.state?.stepPdf) { pdfReader?.closeReader(); return; }
+  history.back();
+  setTimeout(() => pdfReader?.closeReader(), 450);
+}
+function closePdfFromHistory() {
+  if (!pdfReader?.isOpen()) return false;
+  pdfReader.closeReader();
+  return true;
+}
+
+const PDF_QUESTION = /^pdf-(grammar|reading|listening)-(\d+)-(\d+)-(\d+)-(\w+)$/;
+/* Before the answer the unsolved copy opens, after it the solved one. Both are laid out alike. */
+function questionPlace(q, answered) {
+  const own = [q.ref, q.originalQuestionId, q.id].map(v => String(v || '').split(':').pop()), id = own.find(v => PDF_QUESTION.test(v));
+  const kept = q.sourceUrl || '', page = Number(q.sourcePage || q.page) || pdfPageOf(kept);
+  if (id) {
+    const [, section, model, first, high, tail] = PDF_QUESTION.exec(id), solved = `${section}-models-${{ grammar: 44, reading: 49, listening: 26 }[section]}.pdf`;
+    const moved = section === 'listening' && PDF_PLACES.moved[tail], blank = !answered && !(section === 'listening' && PDF_PLACES.absent.includes(tail));
+    const edited = !q.isFrequent && page && page !== Number(first);   // moved to another page from the developer's panel
+    let top = Number(high) / 100, at = Number(first), end = 0;
+    for (const m of window.HASSANI_MODELS_DATA?.[section] || []) {
+      if (m.number !== Number(model)) continue;
+      for (const other of m.questions) { const o = PDF_QUESTION.exec(String(other.originalQuestionId || other.id)); if (o && o[3] === first && o[4] / 100 > top + 8 && (!end || o[4] / 100 < end)) end = o[4] / 100; }
+    }
+    if (blank && moved) { const by = moved[1] - top; at = moved[0]; top = moved[1]; end = end && end + by; }
+    if (edited) return { url: 'pdf/' + solved, page };
+    return { url: 'pdf/' + encodeURIComponent(blank ? HASSANI_PRACTICE_FILES[section] : solved), page: at, top, end, note: `نموذج ${model} · صفحة ${at}` };
+  }
+  if (!kept.startsWith('pdf/') || !page) return null;
+  const top = own.map(v => PDF_PLACES.tops[v.split('-').pop()]).find(Boolean);
+  return { url: kept, page, top, note: answered || !q.isFrequent ? '' : 'هذا الملف محلول، والإجابة ظاهرة فيه.' };
+}
+function questionPlaceButton(q) {
+  if (!questionPlace(q, true)) return '';
+  const part = Object.fromEntries(['id', 'ref', 'originalQuestionId', 'sourceUrl', 'sourcePage', 'page', 'isFrequent'].filter(k => q[k] != null).map(k => [k, q[k]]));
+  return `<button type="button" dir="rtl" class="step-place" data-question-place="${escapeHtml(JSON.stringify(part))}"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3.5h7l4 4v13H7zM13.5 3.5V8H18M10 12.500h5M10 16h5"/></svg>فتح في النموذج</button>`;
+}
+document.addEventListener('click', event => {
+  const own = event.target.closest?.('[data-question-place]');
+  if (own) {
+    const q = JSON.parse(own.dataset.questionPlace), running = own.closest('#runnerQuestionStage') && runnerSession;
+    const { url, ...place } = questionPlace(q, !running || running.answers[q.id] !== undefined);
+    void openPdf(url, place);
+    return;
+  }
+  const link = event.target.closest?.('a[href]');
+  if (!link || link.hasAttribute('download') || link.closest('.reader') || event.ctrlKey || event.metaKey || event.shiftKey || location.protocol === 'file:' || link.origin !== location.origin || !pdfFileOf(link)) return;
+  event.preventDefault(); void openPdf(link.href);
+});
+/* pdf:end */
 function renderFAQAnswer(answer) {
   const internal = /^#(?:plan(?::(?:grammar(?::g-(?:17|18))?|grammar-training|reading|listening|listening-training))?|hassani(?::(?:listening|reading|reading-frequent))?|mocks|mistakes)$/;
-  const inline = line => {
+  const tidy = line => /\]\(/.test(line) ? line : line.replace(/^\s*(?:(?:\p{Extended_Pictographic}|\ufe0f|\u200d)+\s*)+/u, '').replace(/^\s*[-–]\s*(?=\S)/, '• ')
+    .replace(/(^|[.،:]\s*)([^()\n.،:]{2,60}?)\s*\((https:\/\/[^\s()]+)\)/g, '$1[$2]($3)').replace(/(^|[\s(])(https:\/\/[^\s()\]]+)(?=$|[\s)])/g, (all, before, url) => `${before}[${url}](${url})`);
+  const inline = raw => {
+    const line = tidy(raw);
     const pattern = /\*\*([^*\n]+)\*\*|\[([^\]\n]+)\]\(([^\s()]+)\)/g;
     let html = '', offset = 0;
     for (const match of line.matchAll(pattern)) {
@@ -2994,6 +3171,7 @@ function goBackInApp() {
 }
 
 window.addEventListener('popstate', event => {
+  if (closePdfFromHistory()) return;
   if (runnerSession) {
     void saveAndExitReadingQuiz({ fromHistory: true });
     return;
@@ -3773,7 +3951,7 @@ function getAllHassaniModelsCatalog() {
   ];
 
   for (const group of frequentParts()) {
-    fallback.push({ id: `hassani-frequent-${group.key}-${group.key==="reading"?"pdf":"part"}-${group.number}`, number: group.number,
+    fallback.push({ id: frequentSetId(group.key, group.number), number: group.number,
       title:group.title, sectionLabel:'الأكثر تكراراً • ' + secs.find(s=>s.key===group.key).label });
   }
 
@@ -4099,6 +4277,7 @@ function importPlanFromCodeInput() {
       dailyTasks: parsed.dailyTasks,
       daySelections: parsed.daySelections
     };
+    migrateFrequentProgress(state);
     selectedCustomPlanDay = 1;
     generatedPlanShareCode = buildShareablePlanCode();
     saveState();
@@ -6001,9 +6180,9 @@ function toggleLessonComplete(lessonId) {
     const originals = new Map(HASSANI_MAIN_SECTIONS.flatMap(({key}) =>
       data[key].flatMap(m => m.questions.map(q => [q.id, q]))));
     for (const group of frequentParts()) {
-      const {key, number, title, credit, pdf, page} = group;
+      const {key, number, title, credit, pdf, page, topics} = group;
       const label = FREQUENT_SUB_SECTIONS.find(s => s.key === key).label;
-      const id = `hassani-frequent-${key}-${key==="reading"?"pdf":"part"}-${number}`;
+      const id = frequentSetId(key, number);
       const source = `الأكثر تكراراً · ${label}`;
       const questions = [];
       for (const item of group.questions) {
@@ -6056,7 +6235,7 @@ function toggleLessonComplete(lessonId) {
       }
       const model = {id, number, section:'frequent', targetSection:key, targetSectionLabel:label,
         sectionLabel:source, source, title, credit, isFrequent:true, questions, pdfUrl:`${pdf}#page=${page}`,
-        summary:`${questions.length} سؤالًا · ${key === 'grammar' ? 'شرح بعد كل إجابة' : key === 'listening' ? 'تدريب نصي دون تسجيلات صوتية' : 'القطع بالترتيب'} · من صفحة ${page}`};
+        summary:`${arabicCount(questions.length, 'سؤال', 'سؤالان', 'أسئلة', 'سؤالًا')}${key === 'grammar' ? ' في ' + topics.join('، ') : key === 'listening' ? ' · تدريب نصي دون تسجيلات صوتية' : ' في ' + arabicCount(new Set(questions.map(q => q.passageId || q.id)).size, 'قطعة واحدة', 'قطعتين', 'قطع', 'قطعة')} · من صفحة ${page}`};
       data.frequent.push(model);
       registerCentralModelItem(model);
     }
@@ -6131,8 +6310,7 @@ function toggleLessonComplete(lessonId) {
       if (typeof showToast === 'function') showToast('ملف PDF غير مرفق لهذا النموذج حالياً.');
       return;
     }
-    const url = model.pdfUrl;
-    window.open(url, '_blank', 'noopener,noreferrer');
+    void openPdf(model.pdfUrl);
   }
 
   function startSingleHassaniModelQuiz(modelId) {
@@ -6638,7 +6816,11 @@ function toggleLessonComplete(lessonId) {
       triggerSoftFade(groupContent);
     }
 
+    const countOf = (el, text) => { const word = [...(el?.childNodes || [])].find(n => n.nodeType === 3 && n.data.trim()); if (word && word.data.trim() !== text) word.data = text; };
+    countOf(document.querySelector('#frequentMainSelectorCard .accent-badge.rounded-full'), arabicCount(HASSANI_MODELS.frequent.length, 'مجموعة واحدة', 'مجموعتان', 'مجموعات', 'مجموعة') + ' • 3 أقسام');
     document.querySelectorAll('.freq-sub-btn').forEach(btn => {
+      const label = FREQUENT_SUB_SECTIONS.find(s => s.key === btn.dataset.freqSub)?.label;
+      if (label) countOf(btn, `${label} (${HASSANI_MODELS.frequent.filter(m => m.targetSection === btn.dataset.freqSub).length})`);
       const isSubActive = isFrequentActive && btn.dataset.freqSub === activeFrequentSubTab;
       btn.className = `freq-sub-btn py-2.5 px-3 rounded-xl text-xs sm:text-sm font-semibold cursor-pointer text-center ${isSubActive ? 'accent-btn' : 'subtle-box'}`;
     });
@@ -7344,6 +7526,94 @@ function startMistakesReview(section, hassaniOnly = false) {
   });
 }
 
+/* quizside:start */
+/* The numbers beside an ordinary quiz, as in the simulator: where every question stands, a mark to come back to, and the result so far. */
+const PRACTICE_FLAG = '<svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 21V4M6 5h11l-2.500 3.500L17 12H6"/></svg>';
+const PRACTICE_CHECK = '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h9M4 12h6M4 17h5M12.500 16l2.800 2.800L20.500 12"/></svg>';
+function practiceSide() {
+  return `<aside class="practice-side surface-card" aria-label="قائمة الأسئلة">
+      <div class="practice-side-head"><h2>الأسئلة</h2><p id="practiceTally"></p></div>
+      <div id="practiceGrid" class="practice-grid"></div>
+      <div class="practice-side-acts">
+        <button type="button" id="practiceFlagBtn" class="subtle-box" onclick="togglePracticeFlag()" aria-pressed="false">${PRACTICE_FLAG}<span class="long"></span><span class="short">تعليم</span></button>
+        <button type="button" class="subtle-box" id="shufflePractice" onclick="shuffleRemainingPractice()"><span class="long">${stepLayout.button("shuffleQuestions")}</span><span class="short">خلط المتبقي</span></button>
+        <button type="button" id="practiceCheckBtn" class="accent-btn" onclick="showPracticeResult()">${PRACTICE_CHECK}<span class="long">صحّح الأسئلة الحالية</span><span class="short">صحّح الحالية</span></button>
+      </div>
+    </aside>`;
+}
+function practiceStand(session = runnerSession) {
+  const flags = new Set(session.flaggedIds || []), stand = { right: [], wrong: [], done: [], open: [], flagged: [], states: [] };
+  session.questions.forEach((q, i) => {
+    const chosen = session.answers[q.id], is = chosen === undefined ? 'open' : !isGradableQuizQuestion(q) ? 'done' : chosen === q.correctIndex ? 'right' : 'wrong';
+    stand[is].push(i); stand.states.push(is);
+    if (flags.has(q.id)) stand.flagged.push(i);
+  });
+  return stand;
+}
+function renderPracticeSide() {
+  const grid = document.getElementById('practiceGrid');
+  if (!grid || !runnerSession || runnerSession.mode === 'mock_quiz') return;
+  const { questions, currentIndex } = runnerSession, stand = practiceStand(), flagged = new Set(stand.flagged);
+  if (grid.ownQuestions !== questions) {
+    grid.ownQuestions = questions;
+    grid.innerHTML = questions.map((_, i) => `<button type="button" onclick="jumpPracticeQuestion(${i})">${i + 1}</button>`).join('');
+  }
+  const told = { right: '، إجابتك صحيحة', wrong: '، إجابتك خاطئة', done: '، أجبت عنه', open: '' };
+  stand.states.forEach((is, i) => {
+    const cell = grid.children[i], label = `السؤال ${i + 1}${told[is]}${flagged.has(i) ? '، للمراجعة' : ''}`;
+    if (cell.dataset.is !== is) cell.dataset.is = is;
+    if (cell.hasAttribute('data-flag') !== flagged.has(i)) cell.toggleAttribute('data-flag', flagged.has(i));
+    if (cell.hasAttribute('aria-current') !== (i === currentIndex)) { if (i === currentIndex) cell.setAttribute('aria-current', 'true'); else cell.removeAttribute('aria-current'); }
+    if (cell.getAttribute('aria-label') !== label) cell.setAttribute('aria-label', label);
+  });
+  const here = grid.children[currentIndex], list = grid.getBoundingClientRect(), box = here?.getBoundingClientRect();
+  if (box && (box.top < list.top || box.bottom > list.bottom)) grid.scrollTop += box.top - list.top - (list.height - box.height) / 2;
+  if (box && (box.left < list.left + 4 || box.right > list.right - 4)) grid.scrollLeft += box.left - list.left - (list.width - box.width) / 2;
+  document.getElementById('practiceTally').textContent = `صحيحة ${stand.right.length} · خاطئة ${stand.wrong.length} · للمراجعة ${flagged.size}`;
+  const on = flagged.has(currentIndex), flag = document.getElementById('practiceFlagBtn');
+  flag.setAttribute('aria-pressed', String(on));
+  flag.querySelector('.long').textContent = on ? 'إزالة علامة المراجعة' : 'تعليم السؤال للمراجعة';
+  flag.querySelector('.short').textContent = on ? 'إزالة العلامة' : 'تعليم';
+}
+function jumpPracticeQuestion(index) {
+  if (!runnerSession || runnerSession.mode === 'mock_quiz' || !runnerSession.questions[index] || index === runnerSession.currentIndex) return;
+  runnerSession.currentIndex = index;
+  persistRunnerProgress(false, true);
+  saveState();
+  renderRunnerQuestion();
+}
+function togglePracticeFlag() {
+  if (!runnerSession || runnerSession.mode === 'mock_quiz') return;
+  const id = runnerSession.questions[runnerSession.currentIndex].id, flags = new Set(runnerSession.flaggedIds || []);
+  if (!flags.delete(id)) flags.add(id);
+  runnerSession.flaggedIds = [...flags];
+  persistRunnerProgress(false, true);
+  saveState();
+  renderPracticeSide();
+}
+function showPracticeResult() {
+  if (!runnerSession || runnerSession.mode === 'mock_quiz' || document.querySelector('.practice-result')) return;
+  const stand = practiceStand(), graded = stand.right.length + stand.wrong.length, total = runnerSession.questions.length;
+  if (!graded) { showToast('حل سؤالًا واحدًا على الأقل، ثم صحّح.'); return; }
+  const percent = Math.round(stand.right.length / graded * 100), box = document.createElement('dialog');
+  const chips = (title, list, is) => list.length ? `<h3>${title}</h3><div class="practice-chips">${list.map(i => `<button type="button" data-jump="${i}" data-is="${is}">${i + 1}</button>`).join('')}</div>` : '';
+  box.className = 'report-box practice-result'; box.dir = 'rtl'; box.setAttribute('aria-labelledby', 'practiceResultHeading');
+  box.innerHTML = `<h2 id="practiceResultHeading">نتيجتك حتى الآن</h2>
+    <div class="practice-score"><strong>${stand.right.length}<small> من ${graded}</small></strong><b>${percent}%</b></div>
+    <div class="practice-bar" aria-hidden="true"><i data-is="right" style="flex-grow:${stand.right.length}"></i><i data-is="wrong" style="flex-grow:${stand.wrong.length}"></i><i style="flex-grow:${stand.open.length + stand.done.length}"></i></div>
+    <p>${[`صحيحة ${stand.right.length}`, `خاطئة ${stand.wrong.length}`, stand.done.length ? `بلا إجابة في المصدر ${stand.done.length}` : '', `متبقية ${stand.open.length} من ${total}`].filter(Boolean).join(' · ')}</p>
+    ${chips('الأسئلة الخاطئة', stand.wrong, 'wrong')}${chips('للمراجعة', stand.flagged, 'flag')}
+    <div class="practice-ends">${stand.open.length ? `<button type="button" class="accent-btn" data-jump="${stand.open.find(i => i > runnerSession.currentIndex) ?? stand.open[0]}">أكمل الأسئلة المتبقية</button>` : ''}<button type="button" class="subtle-box" data-close>إغلاق</button></div>`;
+  const close = then => (window.stepMelt || (change => change()))(() => { box.close(); then?.(); });
+  box.addEventListener('close', () => box.remove());
+  box.addEventListener('click', event => {
+    const jump = event.target.closest('[data-jump]'), r = box.getBoundingClientRect();
+    if (jump) close(() => jumpPracticeQuestion(Number(jump.dataset.jump)));
+    else if (event.target.closest('[data-close]') || event.target === box && (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom)) close();
+  });
+  document.body.append(box); box.showModal();
+}
+/* quizside:end */
 function getStandardQuizRunnerMarkup() {
   return `<div class="practice">
     <header class="surface-card">
@@ -7353,35 +7623,15 @@ function getStandardQuizRunnerMarkup() {
         <button type="button" id="runnerSaveExitBtn" class="elevated-box">خروج</button></div>
       <h1 id="runnerQuizTitle"></h1>
       <div class="practice-row"><b id="runnerCounterText"></b><span id="practiceAnswered"></span>
-      <button type="button" class="subtle-box" id="shufflePractice" onclick="shuffleRemainingPractice()">${stepLayout.button("shuffleQuestions")}</button>
-      <button type="button" class="subtle-box" onclick="practiceJump()">انتقل لسؤال ↓</button></div>
+</div>
       <div class="practice-track"><div id="runnerProgressBar"></div></div>
     </header>
+    ${practiceSide()}
     <div id="runnerPieceTitle" class="practice-piece"></div>
     <main id="runnerQuestionStage" class="surface-card space-y-5"></main>
     <footer class="practice-row surface-card"><button type="button" id="runnerPrevBtn" onclick="runnerPrevQuestion()" class="elevated-box">السؤال السابق</button>
     <button type="button" id="runnerNextBtn" onclick="runnerNextQuestion()" class="accent-btn">التالي</button></footer>
-    <dialog id="practiceJump"><form><label>رقم السؤال<input required type="number" min="1" dir="ltr"></label>
-    <button class="accent-btn">انتقل</button><button type="button" class="elevated-box" onclick="this.closest('dialog').close()">إلغاء</button></form></dialog>
   </div>`;
-}
-
-function practiceJump() {
-  const dialog = document.getElementById('practiceJump');
-  if (!dialog || !runnerSession || runnerSession.mode === 'mock_quiz') return;
-  const field = dialog.querySelector('input');
-  field.max = runnerSession.questions.length;
-  field.value = runnerSession.currentIndex + 1;
-  dialog.querySelector('form').onsubmit = event => {
-    event.preventDefault();
-    if (!field.checkValidity()) return;
-    runnerSession.currentIndex = Number(field.value) - 1;
-    dialog.close();
-    persistRunnerProgress();
-    renderRunnerQuestion();
-  };
-  dialog.showModal();
-  field.select();
 }
 
 function ensureQuizRunnerView(forMock = false) {
@@ -7896,7 +8146,6 @@ function renderRunnerQuestion() {
 
   const practiceText = key => stepLayout.text('copy',key);
   document.querySelector('.practice-clock span').textContent=practiceText('clock');
-  document.querySelector('.practice [onclick="practiceJump()"]').textContent=practiceText('jump');
   document.getElementById('runnerSaveExitBtn').textContent=practiceText('exit');
   document.getElementById('runnerPrevBtn').textContent=practiceText('prev');
   if (badgeEl) badgeEl.textContent = sectionLabel;
@@ -7909,6 +8158,7 @@ function renderRunnerQuestion() {
   const view = document.getElementById('quizRunnerView');
   view.dataset.question = q.id;
   const letters = ['A', 'B', 'C', 'D'];
+  renderPracticeSide();
   const shuffleButton = document.getElementById('shufflePractice');
   if (shuffleButton) shuffleButton.disabled = runnerSession.questions.filter(item => runnerSession.answers[item.id] === undefined).length < 2;
   const stage = document.getElementById('runnerQuestionStage');
@@ -7985,7 +8235,7 @@ function renderRunnerQuestion() {
         <p class="text-sm leading-relaxed" dir="${q.section === 'grammar' ? 'rtl' : 'auto'}">${escapeHtml(q.section === 'grammar' ? grammarExplanationFor(q) : q.explanation)}</p>
       </div>
     ` : ''}
-    ${stepReportButton(q,currentIndex,runnerSession)}
+    <div class="question-ends">${questionPlaceButton(q)}${stepReportButton(q,currentIndex,runnerSession)}</div>
   `;
 
   stage.querySelectorAll('img[data-quiz-image]').forEach(img => {
@@ -8339,7 +8589,7 @@ function renderMistakesSection() {
         </div>
 
         <p class="text-xs leading-relaxed" style="color: var(--text-secondary);">${escapeHtml(m.section === 'grammar' ? grammarExplanationFor(m) : m.explanation || '')}</p>
-        ${stepReportButton(m,i)}
+        <div class="question-ends">${questionPlaceButton(m)}${stepReportButton(m,i)}</div>
       </div>
     `;
   }).join('');
@@ -8590,14 +8840,14 @@ function renderProfileSection() {
 }
 
 function buildExportProgressCode() {
-  const jsonStr = JSON.stringify(state);
+  const jsonStr = JSON.stringify({ ...state, pdfNotes: undefined });
   const bytes = new TextEncoder().encode(jsonStr);
   return 'STEP-' + encodeBase64Url(bytes);
 }
 
 async function buildCompressedTransferCode() {
   const payload = {
-    appState: sanitizeStateObject(state),
+    appState: { ...sanitizeStateObject(state), pdfNotes: undefined },
     runnerProgress: { ...(state.runnerProgress || {}), ...getRunnerProgressMap() },
     exportedAt: new Date().toISOString()
   };
