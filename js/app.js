@@ -3122,11 +3122,22 @@ const TAB_STEPS = {
     document.getElementById(group === 'frequent' ? 'frequentMainSelectorCard' : 'fullModelsSelectorCard')?.click();
     if (section) press(group === 'frequent' ? '[data-freq-sub]' : '[data-full-sec]', group === 'frequent' ? 'freqSub' : 'fullSec', section);
     if (id) press('[data-hassani-trigger]', 'hassaniTrigger', id);
-    if (act === 'quiz') press('[data-hassani-quiz-btn]', 'hassaniQuizBtn', id);
+    if (act === 'section') document.getElementById('hassaniStartSectionQuizBtn')?.click();
+    else if (act === 'quiz') press('[data-hassani-quiz-btn]', 'hassaniQuizBtn', id);
     else if (id) [...document.querySelectorAll('[data-hassani-card]')].find(c => c.dataset.hassaniCard === id)?.scrollIntoView({ block: 'center' });
   },
+  // The windows that stand before a quiz: the new tab opens the same window, then presses the same button in it.
+  pressStart: key => { if (START_KEYS.includes(key)) document.querySelector(`[data-${key}]`)?.click(); },
+  openTraining: (section, tab) => { navigateTo('plan'); switchPlanSection(section); tabPress('[data-grammar-tab]', 'grammarTab', tab); },
+  openRule: rule => { TAB_STEPS.openTraining('grammar', 'training'); tabPress('[data-rule]', 'rule', rule); },
+  openPlanDay: (day, category = '') => { navigateTo('plans'); tabPress('[data-plan-day]', 'planDay', String(day)); if (category) tabPress('[data-day-picker-cat]', 'dayPickerCat', category); },
+  openMockResult: index => { navigateTo('mocks'); if (state.mockExamResults[index]) showMockResult(state.mockExamResults[index]); },
+  openReport: kind => { [...document.querySelectorAll('[data-report]')].find(b => { try { return JSON.parse(b.dataset.report).kind === kind; } catch { return false; } })?.click(); },
   openPdf: (url, page, top, end, note) => { if (/^pdf\/[^/\\]+$/.test(url)) void openPdf(url, { page: page || undefined, top: top || undefined, end: end || undefined, note: String(note || '') }); }
 };
+const START_KEYS = ['quiz-start', 'quiz-resume', 'quiz-restart', 'resume-quiz', 'restart-quiz', 'mock-instructions-start'];
+const tabPress = (sel, key, value) => [...document.querySelectorAll(sel)].find(b => b.dataset[key] === value)?.click();
+let tabLastSteps = null;   // what opened the window that is on the screen now
 const DOOR_STEPS = ['openWelcomeAuth', 'proceedToProfileSetup'];
 
 function tabStepsOf(target) {
@@ -3138,6 +3149,17 @@ function tabStepsOf(target) {
     const q = JSON.parse(data.questionPlace), running = el.closest('#runnerQuestionStage') && runnerSession, { url, ...place } = questionPlace(q, !running || running.answers[q.id] !== undefined);
     return pdf(url, place);
   }
+  const start = START_KEYS.find(key => el.hasAttribute('data-' + key));
+  if (start) return tabLastSteps ? [...tabLastSteps, ['pressStart', start]] : null;
+  if (el.id === 'hassaniStartSectionQuizBtn') {
+    const group = document.querySelector('[data-freq-sub].accent-btn') ? 'frequent' : 'full', on = document.querySelector(group === 'frequent' ? '[data-freq-sub].accent-btn' : '[data-full-sec].accent-btn');
+    return [['openModels', group, on?.dataset.freqSub || on?.dataset.fullSec || '', '', 'section']];
+  }
+  if (data.grammarTab) return [['openTraining', activePlanSection, data.grammarTab]];
+  if (data.rule) return [['openRule', data.rule]];
+  if (data.planDay) return [['openPlanDay', data.planDay]];
+  if (data.dayPickerCat) return [['openPlanDay', String(selectedCustomPlanDay), data.dayPickerCat]];
+  if (data.report && !document.body.classList.contains('quiz-running')) { const { kind } = JSON.parse(data.report); return kind === 'question' ? null : [['navigateTo', activeNav], ['openReport', kind]]; }
   if (data.nav) return [['navigateTo', data.nav]];
   if (data.faqTarget) return [['openFAQDestination', data.faqTarget]];
   if (el.matches('.step-faq-trigger')) return [['openFaqItem', el.getAttribute('aria-controls')]];
@@ -3152,6 +3174,8 @@ function tabStepsOf(target) {
     if (data.hassaniPdfBtn) return model.pdfUrl ? pdf(model.pdfUrl) : null;
     return [['openModels', model.isFrequent ? 'frequent' : 'full', model.targetSection || model.section, id, data.hassaniQuizBtn ? 'quiz' : '']];
   }
+  const result = /^showMockResult\(state\.mockExamResults\[(\d+)\]\)$/.exec(el.getAttribute('onclick') || '');
+  if (result) return [['openMockResult', Number(result[1])]];
   const said = tabCallText.exec((el.getAttribute('onclick') || '').trim().replace(/;$/, ''));
   if (said) {
     const [, name, list] = said, args = [...list.matchAll(/'([^']*)'|(\d+)/g)].map(m => m[2] === undefined ? m[1] : Number(m[2]));
@@ -3171,24 +3195,36 @@ const TAB_GUEST = 'step-tab-guest';
 let guestTabId = crypto.randomUUID?.() || String(Math.random());
 const pressedWheel = event => { if (event.button !== 1 || window.stepPreview) return null; try { return tabStepsOf(event.target); } catch { return null; } };
 // Without this the browser starts its own wheel scrolling instead.
-document.addEventListener('mousedown', event => { if (pressedWheel(event)) event.preventDefault(); }, true);
-document.addEventListener('auxclick', event => {
+let wheelDown = null;
+document.addEventListener('mousedown', event => {
   const steps = pressedWheel(event);
-  if (!steps) return;
-  event.preventDefault(); event.stopPropagation();
+  wheelDown = steps && { steps, x: event.clientX, y: event.clientY };
+  if (steps) event.preventDefault();
+}, true);
+// The place is remembered from the press, so a page that redraws itself under the pointer cannot lose it.
+document.addEventListener('mouseup', event => {
+  if (event.button !== 1 || !wheelDown) return;
+  const { steps, x, y } = wheelDown;
+  if (Math.hypot(event.clientX - x, event.clientY - y) > 24) { wheelDown = null; return; }
+  event.preventDefault();
+  openInTab(steps);
+}, true);
+document.addEventListener('auxclick', event => { if (event.button === 1 && wheelDown) { event.preventDefault(); event.stopPropagation(); wheelDown = null; } }, true);
+document.addEventListener('click', event => { if (!event.target.closest?.('dialog,[role=dialog],.start-model-dialog,.fixed.inset-0')) try { tabLastSteps = tabStepsOf(event.target) || tabLastSteps; } catch { /* not a button that leads somewhere */ } }, true);
+function openInTab(steps) {
   // A visitor's progress lives only in the page, so the new tab is handed a copy.
   const visitor = !currentUser && state.onboarded;
   try { if (visitor) sessionStorage.setItem(TAB_GUEST, JSON.stringify({ id: guestTabId, state })); } catch { /* the tab opens at the welcome screen */ }
   const opened = window.open(location.pathname + '#go=' + encodeURIComponent(JSON.stringify(steps)), '_blank');
   try { sessionStorage.removeItem(TAB_GUEST); } catch { /* nothing was kept */ }
   if (!opened) showToast('منع المتصفح فتح التبويب. اسمح بالنوافذ المنبثقة للمنصة.');
-}, true);
+}
 
 let tabTarget = null;
 if (location.hash.startsWith('#go=')) {
   try {
     const steps = JSON.parse(decodeURIComponent(location.hash.slice(4)));
-    if (Array.isArray(steps) && steps.length < 6 && steps.every(s => Array.isArray(s) && Object.hasOwn(TAB_STEPS, s[0]) && s.slice(1).every(v => typeof v === 'string' || Number.isFinite(v)))) tabTarget = steps;
+    if (Array.isArray(steps) && steps.length < 8 && steps.every(s => Array.isArray(s) && Object.hasOwn(TAB_STEPS, s[0]) && s.slice(1).every(v => typeof v === 'string' || Number.isFinite(v)))) tabTarget = steps;
   } catch { /* a broken address opens the platform as usual */ }
   history.replaceState(history.state, '', location.pathname + location.search);
 }
