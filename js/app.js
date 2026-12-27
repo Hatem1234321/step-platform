@@ -419,6 +419,7 @@ function saveProgressToCloud(progressData,id=currentUser?.id){
 }
 
 function scheduleCloudSave(){
+  tellTabs();
   const id=currentUser?.id;
   if(!canSync(id))return;
   saveAccountDraft(id,state);
@@ -1370,7 +1371,8 @@ async function initAuthAndCloudSync() {
     await applyCloudProgressToPlatform(session.user);
   }else{
     learnMail();
-    const notice=!session&&!currentUser&&doorNotice(hadSession);
+    takeGuestTab();
+    const notice=!session&&!currentUser&&!state.onboarded&&doorNotice(hadSession);
     if(notice)openWelcomeAuth('login');
     syncScreens({scrollTop:false});
     if(notice){setAuthInlineError(notice);document.getElementById('authInlineErrorBox').classList.add('auth-notice')}
@@ -2488,6 +2490,7 @@ function syncScreens(options = {}) {
     if (dateEl) dateEl.value = state.profile.examDate || '';
     setOnboardingStep(forceAuthGateScreen ? 'auth' : (currentUser || guestEnteredSetup ? 'profile' : 'auth'));
     applySectionFade();
+    goToTabTarget(false);
   } else {
     onboarding.classList.add('hidden');
     mainApp.classList.remove('hidden');
@@ -2496,6 +2499,7 @@ function syncScreens(options = {}) {
     renderAll();
     const restoredView = history.state?.stepView;
     if (restoredView && restoredView !== activeNav) navigateTo(restoredView, { recordHistory: false });
+    goToTabTarget(true);
   }
   syncAllUserAvatarsEverywhere();
   updateAuthUI(currentUser);
@@ -3098,6 +3102,140 @@ function positionLinksAboveSettings() {
   repairSidebarOnce();
 }
 
+/* tabs:start */
+/* The mouse wheel pressed on a button that leads somewhere opens that place in another tab, as it does on links.
+   The address carries only named steps from the list below, never code. Open tabs tell each other what changed, so none saves over another. */
+const tabCallText = /^(\w+)\(\s*((?:'[^'\\]*'|\d+)?(?:\s*,\s*(?:'[^'\\]*'|\d+))*)\s*\)$/;
+const TAB_STEPS = {
+  navigateTo: view => navigateTo(view), jumpToLesson: (section, id) => jumpToLesson(section, id), openLessonQuiz: (section, id) => openLessonQuiz(section, id),
+  switchPlanSection: section => switchPlanSection(section), setUnitsView: view => setUnitsView(view), setListeningUnitsTab: tab => setListeningUnitsTab(tab),
+  switchMistakeTab: tab => switchMistakeTab(tab), switchHassaniMistakeSection: section => switchHassaniMistakeSection(section), launchMistakeSectionQuiz: () => launchMistakeSectionQuiz(),
+  launchMockExam: count => launchMockExam(count), startNewMockExam: count => startNewMockExam(count), openFAQDestination: place => openFAQDestination(place),
+  openWelcomeAuth: mode => openWelcomeAuth(mode), proceedToProfileSetup: () => proceedToProfileSetup(),
+  openFaqItem: id => {
+    navigateTo('faq');
+    for (const part of new Set([id.split('-').slice(0, 3).join('-'), id])) [...document.querySelectorAll('.step-faq-trigger')].find(b => b.getAttribute('aria-controls') === part)?.click();
+  },
+  openModels: (group, section, id = '', act = '') => {
+    navigateTo('hassani');
+    const press = (sel, key, value) => [...document.querySelectorAll(sel)].find(b => b.dataset[key] === value)?.click();
+    document.getElementById(group === 'frequent' ? 'frequentMainSelectorCard' : 'fullModelsSelectorCard')?.click();
+    if (section) press(group === 'frequent' ? '[data-freq-sub]' : '[data-full-sec]', group === 'frequent' ? 'freqSub' : 'fullSec', section);
+    if (id) press('[data-hassani-trigger]', 'hassaniTrigger', id);
+    if (act === 'quiz') press('[data-hassani-quiz-btn]', 'hassaniQuizBtn', id);
+    else if (id) [...document.querySelectorAll('[data-hassani-card]')].find(c => c.dataset.hassaniCard === id)?.scrollIntoView({ block: 'center' });
+  },
+  openPdf: (url, page, top, end, note) => { if (/^pdf\/[^/\\]+$/.test(url)) void openPdf(url, { page: page || undefined, top: top || undefined, end: end || undefined, note: String(note || '') }); }
+};
+const DOOR_STEPS = ['openWelcomeAuth', 'proceedToProfileSetup'];
+
+function tabStepsOf(target) {
+  const el = target.closest?.('button,a[href],[role=button],[data-home-bound],[data-freq-sub],[data-full-sec],#frequentMainSelectorCard,#fullModelsSelectorCard');
+  if (!el || el.disabled || el.closest('.reader')) return null;
+  const data = el.dataset, pdf = (url, place = {}) => { const at = new URL(url, document.baseURI); return [['openPdf', 'pdf/' + at.pathname.split('/').pop(), place.page || pdfPageOf(url), place.top || 0, place.end || 0, place.note || '']]; };
+  if (el.matches('a')) return !el.hasAttribute('download') && location.protocol !== 'file:' && el.origin === location.origin && pdfFileOf(el) ? pdf(el.href) : null;
+  if (data.questionPlace) {
+    const q = JSON.parse(data.questionPlace), running = el.closest('#runnerQuestionStage') && runnerSession, { url, ...place } = questionPlace(q, !running || running.answers[q.id] !== undefined);
+    return pdf(url, place);
+  }
+  if (data.nav) return [['navigateTo', data.nav]];
+  if (data.faqTarget) return [['openFAQDestination', data.faqTarget]];
+  if (el.matches('.step-faq-trigger')) return [['openFaqItem', el.getAttribute('aria-controls')]];
+  if (el.id === 'frequentMainSelectorCard') return [['openModels', 'frequent', '']];
+  if (el.id === 'fullModelsSelectorCard') return [['openModels', 'full', '']];
+  if (data.freqSub) return [['openModels', 'frequent', data.freqSub]];
+  if (data.fullSec) return [['openModels', 'full', data.fullSec]];
+  const id = data.hassaniTrigger || data.hassaniQuizBtn || data.hassaniPdfBtn;
+  if (id) {
+    const model = Object.values(window.HASSANI_MODELS_DATA || {}).flat().find(m => m.id === id);
+    if (!model) return null;
+    if (data.hassaniPdfBtn) return model.pdfUrl ? pdf(model.pdfUrl) : null;
+    return [['openModels', model.isFrequent ? 'frequent' : 'full', model.targetSection || model.section, id, data.hassaniQuizBtn ? 'quiz' : '']];
+  }
+  const said = tabCallText.exec((el.getAttribute('onclick') || '').trim().replace(/;$/, ''));
+  if (said) {
+    const [, name, list] = said, args = [...list.matchAll(/'([^']*)'|(\d+)/g)].map(m => m[2] === undefined ? m[1] : Number(m[2]));
+    if (name === 'toggleLessonAccordion') return [['jumpToLesson', activePlanSection, args[0]]];
+    if (!Object.hasOwn(TAB_STEPS, name)) return null;
+    const before = { switchPlanSection: [['navigateTo', 'plan']], setUnitsView: [['navigateTo', 'plan'], ['switchPlanSection', activePlanSection]], setListeningUnitsTab: [['navigateTo', 'plan'], ['switchPlanSection', 'listening']],
+      switchMistakeTab: [['navigateTo', 'mistakes']], switchHassaniMistakeSection: [['navigateTo', 'mistakes'], ['switchMistakeTab', 'hassani']],
+      launchMockExam: [['navigateTo', 'mocks']], startNewMockExam: [['navigateTo', 'mocks']] }[name] || [];
+    if (name === 'launchMistakeSectionQuiz') before.push(['navigateTo', 'mistakes'], ['switchMistakeTab', activeMistakeTab], ...(activeMistakeTab === 'hassani' ? [['switchHassaniMistakeSection', activeHassaniMistakeSection]] : []));
+    return [...before, [name, ...args]];
+  }
+  if (el.id === 'reviewMistakesBtn') return [['navigateTo', 'mistakes'], ['switchMistakeTab', activeMistakeTab], ...(activeMistakeTab === 'hassani' ? [['switchHassaniMistakeSection', activeHassaniMistakeSection]] : []), ['launchMistakeSectionQuiz']];
+  return el.hasAttribute('data-home-bound') ? [['navigateTo', 'dashboard']] : null;
+}
+
+const TAB_GUEST = 'step-tab-guest';
+let guestTabId = crypto.randomUUID?.() || String(Math.random());
+const pressedWheel = event => { if (event.button !== 1 || window.stepPreview) return null; try { return tabStepsOf(event.target); } catch { return null; } };
+// Without this the browser starts its own wheel scrolling instead.
+document.addEventListener('mousedown', event => { if (pressedWheel(event)) event.preventDefault(); }, true);
+document.addEventListener('auxclick', event => {
+  const steps = pressedWheel(event);
+  if (!steps) return;
+  event.preventDefault(); event.stopPropagation();
+  // A visitor's progress lives only in the page, so the new tab is handed a copy.
+  const visitor = !currentUser && state.onboarded;
+  try { if (visitor) sessionStorage.setItem(TAB_GUEST, JSON.stringify({ id: guestTabId, state })); } catch { /* the tab opens at the welcome screen */ }
+  const opened = window.open(location.pathname + '#go=' + encodeURIComponent(JSON.stringify(steps)), '_blank');
+  try { sessionStorage.removeItem(TAB_GUEST); } catch { /* nothing was kept */ }
+  if (!opened) showToast('منع المتصفح فتح التبويب. اسمح بالنوافذ المنبثقة للمنصة.');
+}, true);
+
+let tabTarget = null;
+if (location.hash.startsWith('#go=')) {
+  try {
+    const steps = JSON.parse(decodeURIComponent(location.hash.slice(4)));
+    if (Array.isArray(steps) && steps.length < 6 && steps.every(s => Array.isArray(s) && Object.hasOwn(TAB_STEPS, s[0]) && s.slice(1).every(v => typeof v === 'string' || Number.isFinite(v)))) tabTarget = steps;
+  } catch { /* a broken address opens the platform as usual */ }
+  history.replaceState(history.state, '', location.pathname + location.search);
+}
+function takeGuestTab() {
+  try {
+    const kept = JSON.parse(sessionStorage.getItem(TAB_GUEST) || 'null');
+    sessionStorage.removeItem(TAB_GUEST);
+    if (!kept?.state || currentUser) return;
+    guestTabId = String(kept.id); state = sanitizeStateObject(kept.state); activePlanSection = state.activePlanSection;
+    guestEnteredSetup = true; forceAuthGateScreen = false; applyAppearance();
+  } catch { /* the welcome screen is shown */ }
+}
+function goToTabTarget(inside) {
+  if (!tabTarget || !inside && !DOOR_STEPS.includes(tabTarget[0][0])) return;
+  const steps = tabTarget; tabTarget = null;
+  if (inside && DOOR_STEPS.includes(steps[0][0])) return;
+  setTimeout(() => { try { for (const [name, ...args] of steps) TAB_STEPS[name](...args); } catch (error) { console.error('new tab', error); } }, 0);
+}
+
+const otherTabs = typeof BroadcastChannel === 'function' && !window.stepPreview ? new BroadcastChannel('step-platform-tabs') : null;
+let tabsTimer = 0, tabsStale = false;
+const tabOwner = () => currentUser ? loadedAccountId === currentUser.id && 'user:' + currentUser.id : state.onboarded && 'guest:' + guestTabId;
+function tellTabs() {
+  if (!otherTabs || tabsTimer) return;
+  tabsTimer = setTimeout(() => { tabsTimer = 0; const owner = tabOwner(); if (owner) try { otherTabs.postMessage({ owner, state: JSON.stringify(state) }); } catch { /* the other tabs keep what they have */ } }, 60);
+}
+function showTabsChange() {
+  if (!tabsStale || document.hidden || runnerSession || activeLessonVideo || pdfReader?.isOpen()) return;
+  tabsStale = false; applyAppearance(); renderAll();
+}
+if (otherTabs) {
+  otherTabs.onmessage = ({ data }) => {
+    if (!data?.state || data.owner !== tabOwner()) return;
+    const fresh = sanitizeStateObject(JSON.parse(data.state));
+    // Same object, new contents: an open lesson video goes on saving its place into it.
+    for (const key of Object.keys(state)) delete state[key];
+    Object.assign(state, fresh);
+    if (runnerSession && runnerExitCheckpoint) {   // leaving a quiz without saving takes back that quiz alone
+      const key = runnerSession.progressKey || getRunnerProgressKey(runnerSession), before = runnerExitCheckpoint.state.runnerProgress?.[key], next = structuredClone(fresh);
+      if (before) next.runnerProgress[key] = before; else delete next.runnerProgress[key];
+      runnerExitCheckpoint.state = next;
+    }
+    tabsStale = true; showTabsChange();
+  };
+  document.addEventListener('visibilitychange', showTabsChange);
+}
+/* tabs:end */
 function navigateTo(view, { recordHistory = true, keepModels = false } = {}) {
   const allViews = ['dashboard', 'plan', 'plans', 'mistakes', 'mocks', 'links', 'faq', 'feedback', 'profile', 'settings', 'hassani'];
   if (!allViews.includes(view)) return;
