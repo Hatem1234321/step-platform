@@ -9079,9 +9079,9 @@ const pictureSign = path => `<svg aria-hidden="true" width="20" height="20" view
 
 /* Moves and enlarges a picture under a mouse, one finger or two. `frame` is the part that must stay filled; a picture smaller than it rests in the middle.
    Places are counted from the middle of the stage, sizes in screen pixels for one pixel of the picture. */
-function pictureHands(stage, img, { frame, least, most, changed = () => {}, tapped = () => {} }) {
+function pictureHands(stage, img, { frame, least, most, changed = () => {}, tapped = () => {}, clicked, swiped }) {
   const wide = img.naturalWidth, high = img.naturalHeight, down = new Map();
-  let size = least, x = 0, y = 0, moved = 0, last = 0, lastAt = null;
+  let size = least, x = 0, y = 0, moved = 0, last = 0, lastAt = null, start = null, two = false;
   const keep = (value, room) => room > 0 ? Math.min(room, Math.max(-room, value)) : 0;
   const draw = (smooth = false) => {
     const { w, h } = frame();
@@ -9100,7 +9100,7 @@ function pictureHands(stage, img, { frame, least, most, changed = () => {}, tapp
   stage.addEventListener('pointerdown', event => {
     if (event.button) return;
     stage.setPointerCapture(event.pointerId);
-    if (!down.size) moved = 0;
+    if (!down.size) { moved = 0; two = false; start = spot(event); } else two = true;
     down.set(event.pointerId, spot(event));
   });
   stage.addEventListener('pointermove', event => {
@@ -9117,8 +9117,17 @@ function pictureHands(stage, img, { frame, least, most, changed = () => {}, tapp
     }
   });
   const up = event => {
-    if (!down.delete(event.pointerId) || down.size || event.type === 'pointercancel' || moved > 8) return;
+    if (!down.delete(event.pointerId) || down.size || event.type === 'pointercancel') return;
+    // A finger drawn across a picture that already fits turns to the next one, and drawn downwards puts it away.
+    if (swiped && !two && moved > 8 && event.pointerType !== 'mouse' && size <= least * 1.01) {
+      const end = spot(event), dx = end.x - start.x, dy = end.y - start.y;
+      if (dy > 90 && dy > Math.abs(dx) * 1.5) swiped('down');
+      else if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) swiped(dx > 0 ? 'right' : 'left');
+    }
+    if (moved > 8) return;
     const at = spot(event), on = Math.abs(at.x - x) <= wide * size / 2 && Math.abs(at.y - y) <= high * size / 2;
+    // Under a mouse one press is enough; a finger presses twice, so that touching the picture does nothing by accident.
+    if (on && clicked && event.pointerType === 'mouse') { zoom(size > least * 1.01 ? least : least * 2.6, at, true); return; }
     if (on && event.timeStamp - last < 320 && Math.hypot(at.x - lastAt.x, at.y - lastAt.y) < 30) { last = 0; zoom(size > least * 1.2 ? least : least * 2.6, at, true); return; }
     last = event.timeStamp; lastAt = at; tapped(on);
   };
@@ -9139,31 +9148,55 @@ const closePicture = box => (window.stepMelt || (change => change()))(() => box.
 async function openPicture(from) {
   const own = from.matches('img') ? from : from.querySelector('img');
   if (!own || document.querySelector('.picture-view')) return;
+  // Pictures that stand together are leafed through without closing.
+  const group = from.closest('.practice-scan,.review-list,.step-faq-image')?.parentElement;
+  const all = group ? [...group.querySelectorAll(PICTURES)] : [];
+  if (!all.includes(from)) all.splice(0, all.length, from);
+  const many = all.length > 1;
   const box = document.createElement('dialog');
-  box.className = 'picture-view'; box.dir = 'rtl'; box.setAttribute('aria-label', own.alt || 'صورة');
-  box.innerHTML = `<div class="picture-stage" tabindex="0" autofocus><img alt="" draggable="false"></div>
-    <div class="picture-bar" dir="ltr"><button type="button" data-stay data-by=".667" aria-label="تصغير">${pictureSign('M5 12h14')}</button><output aria-live="polite">100%</output><button type="button" data-stay data-by="1.5" aria-label="تكبير">${pictureSign('M12 5v14M5 12h14')}</button></div>
+  box.className = 'picture-view'; box.dir = 'rtl';
+  box.innerHTML = `<div class="picture-stage" tabindex="0" autofocus></div>
+    ${many ? `<button type="button" data-stay class="picture-turn is-back" data-turn="-1" aria-label="الصورة السابقة">${pictureSign('M9 6l6 6-6 6')}</button><button type="button" data-stay class="picture-turn is-on" data-turn="1" aria-label="الصورة التالية">${pictureSign('M15 6l-6 6 6 6')}</button>` : ''}
+    <div class="picture-bar" dir="ltr"><button type="button" data-stay data-by=".667" aria-label="تصغير">${pictureSign('M5 12h14')}</button><button type="button" data-stay data-fit aria-label="إرجاع الحجم" title="إرجاع الحجم"><output aria-live="polite">100%</output></button><button type="button" data-stay data-by="1.5" aria-label="تكبير">${pictureSign('M12 5v14M5 12h14')}</button>${many ? '<span class="picture-count" aria-live="polite"></span>' : ''}</div>
     <button type="button" class="picture-close" aria-label="إغلاق الصورة">${pictureSign('M6 6l12 12M18 6 6 18')}</button>`;
-  const stage = box.querySelector('.picture-stage'), img = box.querySelector('img'), told = box.querySelector('output');
-  img.src = from.matches('a') ? from.href : own.currentSrc || own.src; img.alt = own.alt;
+  const told = box.querySelector('output'), count = box.querySelector('.picture-count');
+  let at = all.indexOf(from), hands = null, fit = null, stage = box.querySelector('.picture-stage');
+  const turn = way => { const next = at + way; if (next >= 0 && next < all.length) show(next); };
+  const show = async index => {
+    at = index; hands = null;
+    const link = all[at], mine = link.matches('img') ? link : link.querySelector('img');
+    const fresh = stage.cloneNode(false); fresh.className = 'picture-stage';
+    const img = new Image(); img.draggable = false; img.alt = mine.alt; img.src = link.matches('a') ? link.href : mine.currentSrc || mine.src;
+    fresh.append(img);
+    const held = stage.contains(document.activeElement);
+    stage.replaceWith(fresh); stage = fresh; if (held) fresh.focus();
+    box.setAttribute('aria-label', mine.alt || 'صورة'); told.textContent = '100%';
+    if (count) { count.textContent = `${at + 1} / ${all.length}`; box.querySelector('.is-back').disabled = !at; box.querySelector('.is-on').disabled = at === all.length - 1; }
+    try { await img.decode(); } catch { if (box.open) { box.close(); showToast('تعذر فتح الصورة.'); } return; }
+    if (!box.open || stage !== fresh) return;
+    const seen = Math.min(mine.clientWidth / (mine.naturalWidth || 1), mine.clientHeight / (mine.naturalHeight || 1));
+    fit = () => {
+      // Whole, clear of the buttons below, and never smaller than it already was in the page.
+      const least = Math.min((fresh.clientWidth - 24) / img.naturalWidth, (fresh.clientHeight - 150) / img.naturalHeight, Math.max(1.6, seen * 1.2));
+      return { least, most: Math.max(least * 4, 2) };
+    };
+    hands = pictureHands(fresh, img, { ...fit(), frame: () => ({ w: fresh.clientWidth, h: fresh.clientHeight }),
+      changed: k => { told.textContent = Math.round(k * 100) + '%'; }, tapped: on => { if (!on) closePicture(box); }, clicked: true,
+      swiped: way => { if (way === 'down') closePicture(box); else turn(way === 'right' ? 1 : -1); } });
+    fresh.classList.add('is-ready');
+  };
+  const refit = () => hands?.refit(fit());
   box.addEventListener('close', () => { removeEventListener('resize', refit); box.remove(); });
   box.querySelector('.picture-close').onclick = () => box.close();
-  const seen = Math.min(own.clientWidth / (own.naturalWidth || 1), own.clientHeight / (own.naturalHeight || 1));
-  const fit = () => {
-    // Whole, clear of the buttons below, and never smaller than it already was in the page.
-    const least = Math.min((stage.clientWidth - 24) / img.naturalWidth, (stage.clientHeight - 150) / img.naturalHeight, Math.max(1.6, seen * 1.2));
-    return { least, most: Math.max(least * 4, 2) };
-  };
-  let hands = null;
-  const refit = () => hands?.refit(fit());
+  box.querySelectorAll('[data-by]').forEach(button => { button.onclick = () => hands?.by(Number(button.dataset.by)); });
+  box.querySelector('[data-fit]').onclick = () => hands?.to(1);
+  box.querySelectorAll('[data-turn]').forEach(button => { button.onclick = () => turn(Number(button.dataset.turn)); });
+  box.addEventListener('keydown', event => {
+    if (stage.classList.contains('is-larger')) return;
+    if (event.key === 'ArrowLeft') turn(1); else if (event.key === 'ArrowRight') turn(-1);
+  });
   document.body.append(box); box.showModal();
-  try { await img.decode(); } catch { if (box.open) box.close(); showToast('تعذر فتح الصورة.'); return; }
-  if (!box.open) return;
-  hands = pictureHands(stage, img, { ...fit(), frame: () => ({ w: stage.clientWidth, h: stage.clientHeight }),
-    changed: k => { told.textContent = Math.round(k * 100) + '%'; }, tapped: on => { if (!on) closePicture(box); } });
-  box.classList.add('is-ready');
-  box.querySelectorAll('[data-by]').forEach(button => { button.onclick = () => hands.by(Number(button.dataset.by)); });
-  addEventListener('resize', refit);
+  show(at);
 }
 
 document.addEventListener('click', event => {
