@@ -530,7 +530,10 @@
     count(); next.toggleAttribute('data-ready', done);
     if (same && done && !now.done) verdict(true, from);
     else if (!same) {
-      you.classList.remove('on'); go.classList.remove('on'); if (done) verdict(false);
+      you.classList.remove('on'); go.classList.remove('on');
+      // Left where a long question had it, it would keep a shorter one's page just as long.
+      for (const p of [you, go]) if (parseFloat(p.style.getPropertyValue('--y')) + parseFloat(p.style.getPropertyValue('--h')) > natural) { p.classList.add('now'); p.style.setProperty('--y', '0px'); p.offsetWidth; p.classList.remove('now'); }
+      if (done) verdict(false);
       if (shownQ === null) {   // the quiz opens like any other page: its two cards land and the answers follow
         move($('.practice>header'), [{ transform: 'translateY(9px)' }, { transform: 'none' }], soft); rise($('#runnerQuizTitle'), 20);
         move(desk, [{ transform: 'translateY(13px)' }, { transform: 'none' }], soft, { delay: 20 }); rise(q, 50);

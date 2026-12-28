@@ -78,7 +78,7 @@
  // Reconstruct the location in the isolated preview. Never navigate to a URL supplied by a report.
  function findQuestion(p){
   if(!p.question_id)return;
-  const models=[...Object.values(window.HASSANI_MODELS_DATA).flat(),...Object.values(getSafeUnits()).flat(),...window.GRAMMAR_RULE_BANK];
+  const models=[...Object.values(window.HASSANI_MODELS_DATA).flat(),...Object.values(getSafeUnits()).flat(),...window.GRAMMAR_RULE_BANK,...window.READING_SKILL_BANK];
   const candidates=[];
   for(const m of models){
    for(const q of m.questions||[]){

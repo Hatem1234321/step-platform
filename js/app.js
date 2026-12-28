@@ -3130,6 +3130,7 @@ const TAB_STEPS = {
   pressStart: key => { if (START_KEYS.includes(key)) document.querySelector(`[data-${key}]`)?.click(); },
   openTraining: (section, tab) => { navigateTo('plan'); switchPlanSection(section); tabPress('[data-grammar-tab]', 'grammarTab', tab); },
   openRule: rule => { TAB_STEPS.openTraining('grammar', 'training'); tabPress('[data-rule]', 'rule', rule); },
+  openSkill: skill => { TAB_STEPS.openTraining('reading', 'training'); tabPress('[data-skill]', 'skill', skill); },
   openPlanDay: (day, category = '') => { navigateTo('plans'); tabPress('[data-plan-day]', 'planDay', String(day)); if (category) tabPress('[data-day-picker-cat]', 'dayPickerCat', category); },
   openMockResult: index => { navigateTo('mocks'); if (state.mockExamResults[index]) showMockResult(state.mockExamResults[index]); },
   openReport: kind => { [...document.querySelectorAll('[data-report]')].find(b => { try { return JSON.parse(b.dataset.report).kind === kind; } catch { return false; } })?.click(); },
@@ -3157,6 +3158,7 @@ function tabStepsOf(target) {
   }
   if (data.grammarTab) return [['openTraining', activePlanSection, data.grammarTab]];
   if (data.rule) return [['openRule', data.rule]];
+  if (data.skill) return [['openSkill', data.skill]];
   if (data.planDay) return [['openPlanDay', data.planDay]];
   if (data.dayPickerCat) return [['openPlanDay', String(selectedCustomPlanDay), data.dayPickerCat]];
   if (data.report && !document.body.classList.contains('quiz-running')) { const { kind } = JSON.parse(data.report); return kind === 'question' ? null : [['navigateTo', activeNav], ['openReport', kind]]; }
@@ -6415,6 +6417,7 @@ function toggleLessonComplete(lessonId) {
     }
 
     rebuildGrammarPractice(data.grammar);
+    rebuildReadingPractice(data);
     return data;
   }
   let HASSANI_MODELS = buildModels();
@@ -7215,7 +7218,7 @@ function restoreReadingContext(questions) {
   const originals = new Map([...bank.reading, ...bank.frequent.filter(m => m.targetSection === 'reading')]
     .flatMap(model => model.questions.map(q => [q.id, q])));
   return questions.map(q => {
-    if (q.section !== 'reading') return q;
+    if (q.section !== 'reading' || q.modelPractice) return q;
     const original = originals.get(q.originalQuestionId || q.id);
     if (!original) return q;
     const { passage, passageId, pieceName, passageIntro } = original;
@@ -8555,6 +8558,8 @@ function finishRunnerQuiz() {
       state.completedLessons.push(completedSession.lessonId);
     }
   }
+
+  if (completedSession.mode === 'reading_skill' && !state.completedQuizzes.includes(completedSession.progressKey)) state.completedQuizzes.push(completedSession.progressKey);
 
   if (completedSession.mode === 'mock_quiz') {
     const questions = completedSession.questions || [];
