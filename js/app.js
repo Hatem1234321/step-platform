@@ -2715,7 +2715,9 @@ const PDF_FILES = {
   'قرامر_مكرر_النسخة_المحلولة_عمر_و_هيوكا.pdf': { key: 'frequent-grammar', bytes: 87211992, title: 'القرامر الأكثر تكرارًا', badge: 'محلول', pages: 183, mega: 83, text: 'frequent-grammar' },
   'القطع المكرره (2).pdf': { key: 'frequent-reading', bytes: 39538229, title: 'القطع المكررة', badge: 'محلول', pages: 214, mega: 38, text: 'frequent-reading',
     heights: 'cbabbaaaababbbbabbbbababaabaaaababbabbaaabaabaabbbbaaabbbbabbbbbaabaaaaabaabaaabbababbabbaaabbbbababaaaabbabbababbbbbbbaabbbaabbbbbbaabbabbbabaabaaaabbabababbababababbabbbabaaabbbaabaaababadaaaaaaaaaaaaaaaaaaaaaaef' },
-  'استماع مكرر_ 04 _.pdf': { key: 'frequent-listening', bytes: 744714, title: 'الاستماع الأكثر تكرارًا', badge: 'محلول', pages: 19, mega: 1, text: 'frequent-listening' }
+  'استماع مكرر_ 04 _.pdf': { key: 'frequent-listening', bytes: 744714, title: 'الاستماع الأكثر تكرارًا', badge: 'محلول', pages: 19, mega: 1, text: 'frequent-listening' },
+  'reading-practice.pdf': { key: 'practice', bytes: 420490, title: 'قطع محاكية من إعداد المنصة', badge: 'محلول', pages: 20, mega: 1, text: 'practice' },
+  'reading-practice-blank.pdf': { key: 'practice-blank', bytes: 392781, title: 'قطع محاكية من إعداد المنصة', badge: 'غير محلول', pages: 20, mega: 1, text: 'practice' }
 };
 const PDF_HEIGHTS = { a: 842, b: 420, c: 894, d: 303, e: 832, f: 402 };
 /* Where the unsolved listening file differs from the solved one, by the end of the question's id: another place, or not in it at all.
@@ -2732,6 +2734,7 @@ const pdfPageOf = url => Number(/#page=(\d+)/.exec(url || '')?.[1]) || 0;
 
 function pdfContents(key) {
   const data = window.HASSANI_MODELS_DATA || {}, blank = key.replace('-blank', '');
+  if (blank === 'practice') return Object.values(READING_OWN_TEXTS).map((t, i) => ({ title: t.title, page: READING_OWN_STARTS[i] }));
   if (key.endsWith('-blank')) return HASSANI_PRACTICE_STARTS[blank].map((page, i) => ({ title: `نموذج ${i + 1}`, page }));
   if (data[key]) return data[key].map(m => ({ title: /نموذج/.test(m.title) ? m.title.replace(/^.*?(نموذج)/, '$1') : m.title, page: pdfPageOf(m.pdfUrl) })).filter(m => m.page).sort((a, b) => a.page - b.page);
   const section = key.replace('frequent-', '');
@@ -2834,6 +2837,8 @@ function questionPlace(q, answered) {
     if (edited) return { url: 'pdf/' + solved, page };
     return { url: 'pdf/' + encodeURIComponent(blank ? HASSANI_PRACTICE_FILES[section] : solved), page: at, top, end, note: `نموذج ${model} · صفحة ${at}` };
   }
+  const ours = READING_OWN_PLACES[own.find(v => Object.hasOwn(READING_OWN_PLACES, v))];   // written for the platform, in a file of their own
+  if (ours) return { url: `pdf/reading-practice${answered ? '' : '-blank'}.pdf`, page: ours[0], top: ours[1], end: ours[2], note: `قطع المنصة · صفحة ${ours[0]}` };
   if (!kept.startsWith('pdf/') || !page) return null;
   const top = own.map(v => PDF_PLACES.tops[v.split('-').pop()]).find(Boolean);
   return { url: kept, page, top, note: answered || !q.isFrequent ? '' : 'هذا الملف محلول، والإجابة ظاهرة فيه.' };
