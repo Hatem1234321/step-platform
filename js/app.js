@@ -2803,7 +2803,7 @@ async function openPdf(url, place = {}) {
     void pdfReader.openReader({
       ...file, ...place, url: address.href, file: decodeURIComponent(address.pathname.split('/').pop()),
       page: place.page || pdfPageOf(url), heights: file.heights && [...file.heights].map(c => PDF_HEIGHTS[c]),
-      text: `pdf/search/${file.text}.js`, ending: `pdf/search/${file.key}-pages.js`, contents: pdfContents(file.key), keep: pdfKeep(file.key), close: closePdf
+      text: `pdf/search/${file.text}.js`, ending: `pdf/search/${file.key}-pages.bin`, contents: pdfContents(file.key), keep: pdfKeep(file.key), close: closePdf
     });
   } catch (error) {
     console.error('تعذر فتح المستعرض:', error);
