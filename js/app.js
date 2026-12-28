@@ -8346,18 +8346,19 @@ function passagePaneOf(q) {
   const figure = image ? `<figure class="quiz-reference-figure"><img tabindex="0" role="button" src="${escapeHtml(resolvePlatformAssetUrl(image))}" alt="${escapeHtml(q.imageAlt || 'شكل توضيحي مرتبط بالسؤال')}" decoding="async">${q.imagePage || q.page ? `<figcaption>من ملف النموذج — صفحة ${escapeHtml(q.imagePage || q.page)}</figcaption>` : ''}</figure>` : '';
   const body = figure + (q.passageIntro?.trim() ? `<p class="reading-intro" dir="auto">${escapeHtml(q.passageIntro)}</p>` : '') + (text ? `<div class="reading-words font-en" dir="auto">${escapeHtml(text)}</div>` : scan);
   return body ? { key: [questionPiece(q), image, text.length].join('|'), name, body }
-    : { key: 'none|' + q.id, name, body: `<p class="reading-none">نص هذه القطعة غير محفوظ في المنصة.${questionPlaceButton(q) ? ' ابحث عنه في الملف بزر «فتح في النموذج» أسفل السؤال.' : ''}</p>` };
+    : { key: 'none|' + q.id, name, body: `<p class="reading-none">لا يوجد نص هذه القطعة حتى الآن</p>`, missing: true };
 }
 function placePassagePane(root, pane, q) {
   const on = isReadingQuestion(q);
   root.toggleAttribute('data-split', on);
   pane.hidden = !on;
   if (!on) { pane.dataset.piece = ''; return false; }
-  const { key, name, body } = passagePaneOf(q);
+  const { key, name, body, missing } = passagePaneOf(q);
+  const title = name || (missing ? 'لا يوجد اسم للقطعة' : '');
   if (pane.dataset.piece === key) return true;
   pane.dataset.piece = key;
   pane.classList.remove('is-tall');
-  pane.innerHTML = `<div class="reading-head${name ? '' : ' is-bare'}"><h2 dir="ltr">${escapeHtml(name)}</h2><button type="button" class="reading-grow" onclick="growPassagePane(this)" aria-expanded="false">تكبير القطعة</button></div>
+  pane.innerHTML = `<div class="reading-head${title ? '' : ' is-bare'}"><h2 dir="${name ? 'ltr' : 'rtl'}"${name ? '' : ' style="text-align:right"'}>${escapeHtml(title)}</h2>${missing ? '' : '<button type="button" class="reading-grow" onclick="growPassagePane(this)" aria-expanded="false">تكبير القطعة</button>'}</div>
     <div class="reading-text" tabindex="0" role="region" aria-label="نص القطعة">${body}</div>`;
   pane.querySelectorAll('.quiz-reference-figure img').forEach(img => img.addEventListener('error', () => { img.closest('figure').classList.add('quiz-reference-figure--missing'); img.remove(); }, { once: true }));
   return true;
