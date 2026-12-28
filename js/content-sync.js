@@ -18,6 +18,16 @@ function grammarExplanationFor(question, original = publishedGrammarQuestions.ge
   const original = { ...window.STEP_QUESTION_MODELS, reading:window.HASSANI_READING_QUIZZES };
   const units = Object.fromEntries(Object.entries(UNITS_BY_SECTION).map(([k,list])=>[k,list.slice()]));
   let current = -1, checking = false;
+  // Corrections made in the developer's panel to questions that stand only in the practice banks: the simulator's recordings and
+  // the passages written for the platform. Those files load after this one, so each list is corrected as it is handed over.
+  let recordings, skills;
+  const corrected = list => list?.map(q=>window.practiceQuestion(q));
+  Object.defineProperty(window,'LISTENING_BANK',{configurable:true,get:()=>corrected(recordings),set:list=>{recordings=list}});
+  Object.defineProperty(window,'READING_SKILL_BANK',{configurable:true,get:()=>skills,set:list=>{
+    // The quiz of a lesson holds the same objects, so they are corrected in place.
+    for(const q of new Set(list?.flatMap(skill=>skill.questions))) if(String(q.id).startsWith('own-')) Object.assign(q,window.practiceQuestion(q));
+    skills=list;
+  }});
   function apply(patch) {
     if (!patch || !Number.isSafeInteger(patch.revision) || patch.revision <= current) return;
     const models = Object.values(patch.models);
