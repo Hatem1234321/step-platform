@@ -599,7 +599,7 @@
     const w = e.target; if (w.matches?.('dialog[open]')) { const r = w.getBoundingClientRect(); return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom ? w : null; }
     return w.matches?.(VEIL) && w.id !== 'sidebarBackdrop' ? w : null;
   };
-  const CANCEL = '[data-quiz-close],[data-resume-close],[data-mock-instructions-close],[data-mock-restart-cancel],[data-duplicate-action="cancel"],[data-cancel-import],[onclick^="cancelMark"],[onclick^="closeQuizReport"],[data-start-listening-section]';
+  const CANCEL = '[data-quiz-close],[data-resume-close],[data-mock-instructions-close],[data-mock-restart-cancel],[data-duplicate-action="cancel"],[data-cancel-import],[onclick^="cancelMark"],[onclick^="closeQuizReport"]';
   const stays = w => {   // a report half written or on its way, or an exam whose time is up: the window only stirs
     if ([...w.querySelectorAll('textarea,input[name]')].some(i => i.value.trim() && i.value !== i.defaultValue) || w.matches('.report-box') && $('button:disabled', w)) return true;
     if (w.id !== 'mockSectionReviewDialog' || typeof runnerSession === 'undefined' || !runnerSession) return false;
@@ -634,8 +634,8 @@
       e.preventDefault(); e.stopImmediatePropagation(); melt(() => e.target.dispatchEvent(again(e)), ink ? 240 : 170, target, ink); return;
     }
     if (!target) return;
-    const was = remember(target), pick = target.closest('#runnerQuestionStage button[aria-pressed]:not(.quiz-option)') && spot($('#runnerQuestionStage button.mock-selected'));
-    requestAnimationFrame(() => { after(was); if (pick) glide(pick, spot($('#runnerQuestionStage button.mock-selected'))); });
+    const was = remember(target), own = target.closest('.listen-q') || $('#runnerQuestionStage'), chosen = () => own && $('button.mock-selected', own.isConnected ? own : $('#runnerQuestionStage')), pick = target.closest('#runnerQuestionStage button[aria-pressed]:not(.quiz-option)') && spot(chosen());
+    requestAnimationFrame(() => { after(was); if (pick) glide(pick, spot(chosen())); });
   }, true);
   addEventListener('submit', e => {
     if (e.target.id !== 'onboardingForm' || !able()) { requestAnimationFrame(() => sync()); return; }

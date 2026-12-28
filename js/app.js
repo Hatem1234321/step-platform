@@ -2216,6 +2216,9 @@ function getMockQuestionPools() {
       .flatMap(model => model.questions || []).filter(valid)
       .map(q => ({ ...q, isFrequent: true }));
   }
+  // The listening questions of the models have no sound, so the simulator takes its own recordings.
+  basic.listening = window.LISTENING_BANK || [];
+  frequent.listening = [];
   return { basic, frequent };
 }
 
@@ -2261,14 +2264,14 @@ function generateBalancedMockQuestions(totalCount = 100, pools = getMockQuestion
     ...selectMockReading(uniqueQuizQuestions(pools.basic.reading.filter(q => !frequentReading.some(f => f.ref === q.id)), readingKeys), readingCount - frequentReading.length),
     ...frequentReading
   ];
-  const frequentListeningCount = isSmall ? 1 : 2;
+  const frequentListeningCount = 0;
   const frequentGrammarCount = frequentTotal - frequentReading.length - frequentListeningCount;
   const sampleSection = (section, count, frequentCount) => {
     const frequent = pickRandomSample(uniqueQuizQuestions(pools.frequent[section]), frequentCount);
     const used = new Set(frequent.map(quizQuestionKey));
     return [...pickRandomSample(uniqueQuizQuestions(pools.basic[section], used), count - frequentCount), ...frequent];
   };
-  const listening = sampleSection('listening', listeningCount, frequentListeningCount);
+  const listening = selectMockReading(uniqueQuizQuestions(pools.basic.listening), listeningCount);   // whole recordings, with all of their questions
   const grammar = sampleSection('grammar', grammarCount, frequentGrammarCount);
   if (listening.length !== listeningCount || reading.length !== readingCount || grammar.length !== grammarCount) return [];
   const shuffleQuestionGroups = (questions, section) => {
@@ -7291,6 +7294,7 @@ function startMockExam(totalCount = 100, { newAttempt = false } = {}) {
     return;
   }
 
+  readyExamSound();   // while the press that opened the exam still counts
   const config = {
     mode: 'mock_quiz', section: 'mixed', sectionLabel: 'Listening · Reading · Grammar',
     title, lessonId: null, questions, progressKey,
@@ -7379,31 +7383,44 @@ function beginMockExamWithInstructions(totalCount = 100) {
   });
 }
 
+// The questions stay out of sight until the student has read this and starts the part.
 function showMockListeningInstructions() {
   if (!runnerSession || runnerSession.mode !== 'mock_quiz') return;
   const current = runnerSession.questions[runnerSession.currentIndex];
   if (runnerSession.currentIndex !== 0 || current?.examSection !== 'listening' || current.examPart !== 1 || runnerSession.listeningBriefAcknowledged) return;
   stopRunnerTimer();
   document.getElementById('mockListeningInstructions')?.remove();
-  const isSmall = runnerSession.questions.length === 50;
+  const rows = runnerSession.questions.filter(q => q.examSection === 'listening'), talks = new Set(rows.map(q => q.passageId)).size, minutes = getMockPartDurationSeconds(current) / 60;
   const overlay = document.createElement('div');
   overlay.id = 'mockListeningInstructions';
   overlay.className = 'fixed inset-0 z-[1100] flex items-center justify-center p-4';
   overlay.style.cssText = 'background:rgba(3,7,18,.78);backdrop-filter:blur(7px)';
-  overlay.innerHTML = `<section role="dialog" aria-modal="true" dir="rtl" class="surface-card w-full max-w-xl rounded-3xl p-5 sm:p-7 space-y-4 shadow-2xl border" style="border-color:var(--border-color)">
-    <span class="rounded-full px-3 py-1 text-xs font-bold bg-amber-400/15 text-amber-200">تعليمات قسم الاستماع</span>
-    <h2 class="text-xl font-extrabold">${isSmall ? '10' : '20'} سؤالاً · ${isSmall ? '15' : '30'} دقيقة</h2>
-    <p class="text-sm leading-7" style="color:var(--text-secondary)">تأكد من إجابتك قبل الانتقال. لا تتاح مراجعة الأسئلة أو تعليمها في قسم الاستماع. ملفات المصدر الحالية لا تتضمن صوتاً، لذلك ستظهر الأسئلة وخياراتها النصية.</p>
-    <button type="button" data-start-listening-section class="accent-btn rounded-xl px-5 py-3 text-sm font-bold">بدء قسم الاستماع</button>
+  overlay.innerHTML = `<section role="dialog" aria-modal="true" aria-labelledby="listenBriefTitle" dir="rtl" class="surface-card w-full max-w-xl rounded-3xl p-5 sm:p-7 space-y-5 shadow-2xl border" style="border-color:var(--border-color)">
+    <h2 id="listenBriefTitle" class="text-xl font-extrabold">تعليمات قسم الاستماع</h2>
+    <p class="text-sm leading-7" style="color:var(--text-secondary)">${arabicCount(talks, 'مقطع واحد', 'مقطعان', 'مقاطع', 'مقطعًا')}، ${arabicCount(rows.length, 'سؤال واحد', 'سؤالان', 'أسئلة', 'سؤالًا')}، ${arabicCount(minutes, 'دقيقة', 'دقيقتان', 'دقائق', 'دقيقة')}.</p>
+    <ul class="listen-rules">
+      <li>تظهر أسئلة المقطع أولًا، ولك ${LISTEN_READ_SECONDS} ثانية لكل سؤال لتقرأه مع خياراته.</li>
+      <li>يبدأ المقطع وحده عند انتهاء العدّ، ويُسمع مرة واحدة.</li>
+      <li>لا يمكن إيقاف المقطع أو إعادته أو تقديمه.</li>
+      <li>بعد انتهائه أكمل إجاباتك واضغط «التالي». لا يمكنك الرجوع إلى مقطع سابق.</li>
+    </ul>
+    <div class="flex flex-wrap gap-2"><button type="button" data-start-listening-section class="accent-btn rounded-xl px-5 py-3 text-sm font-bold">بدء قسم الاستماع</button><button type="button" data-sound-check class="subtle-box rounded-xl px-5 py-3 text-sm font-semibold">تجربة الصوت</button></div>
   </section>`;
   document.body.appendChild(overlay);
   overlay.addEventListener('click', event => {
-    const target = event.target instanceof Element ? event.target.closest('[data-start-listening-section]') : null;
-    if (!target) return;
+    const target = event.target instanceof Element ? event.target : null, sound = readyExamSound();
+    if (target?.closest('[data-sound-check]')) {
+      sound.src = resolvePlatformAssetUrl('assets/listening/sound-check.mp3');
+      sound.play().catch(() => showToast('تعذّر تشغيل الصوت. تحقق من اتصالك ومن إعدادات المتصفح.'));
+      return;
+    }
+    if (!target?.closest('[data-start-listening-section]')) return;
+    sound.pause();
     runnerSession.listeningBriefAcknowledged = true;
     persistRunnerProgress(false, true);
     overlay.remove();
     startRunnerTimer(runnerElapsedSeconds);
+    renderRunnerQuestion();
   });
 }
 
@@ -7420,7 +7437,7 @@ function renderMocksSection() {
         <article class="subtle-box rounded-2xl p-5 space-y-4"><h2 class="font-bold text-lg">المحاكي الأساسي</h2><p class="text-sm leading-7" style="color:var(--text-secondary)">100 سؤال: 20 استماع، 40 قراءة، 40 قرامر. المدة 130 دقيقة.</p><div class="flex flex-wrap items-center gap-3"><button type="button" onclick="launchMockExam(100)" class="accent-btn rounded-xl px-6 py-3 text-sm font-bold">${fullSaved && !fullSaved.completed ? 'استكمال الاختبار المحاكي' : 'بدء الاختبار المحاكي'}</button>${fullSaved && !fullSaved.completed ? '<button type="button" onclick="startNewMockExam(100)" class="subtle-box rounded-xl px-4 py-3 text-sm">بدء اختبار جديد</button>' : ''}</div></article>
         <article class="subtle-box rounded-2xl p-5 space-y-4"><h2 class="font-bold text-lg">المحاكي الصغير</h2><p class="text-sm leading-7" style="color:var(--text-secondary)">50 سؤال: 10 استماع، 20 قراءة، 20 قرامر.</p><div class="flex flex-wrap items-center gap-3"><button type="button" onclick="launchMockExam(50)" class="accent-btn rounded-xl px-6 py-3 text-sm font-bold">${smallSaved && !smallSaved.completed ? 'استكمال المحاكي الصغير' : 'بدء المحاكي الصغير'}</button>${smallSaved && !smallSaved.completed ? '<button type="button" onclick="startNewMockExam(50)" class="subtle-box rounded-xl px-4 py-3 text-sm">بدء اختبار جديد</button>' : ''}</div></article>
       </div>
-      <p class="text-xs leading-6" style="color:var(--text-muted)">ملفات الاستماع المتاحة لا تحتوي مقاطع صوتية؛ سيظهر السؤال وخياراته حتى تضاف ملفات الصوت.</p>
+      <p class="text-xs leading-6" style="color:var(--text-muted)">قسم الاستماع بمقاطع صوتية تعمل مرة واحدة: مقاطع محاكية من إعداد المنصة بأصوات آلية، ومقاطع من <a class="underline" href="https://learningenglish.voanews.com" target="_blank" rel="noopener noreferrer">VOA Learning English</a>. جهّز سماعتك قبل البدء.</p>
     </section>`;
   view.insertAdjacentHTML('beforeend', mockHistory());
   applySectionFade();
@@ -7808,11 +7825,13 @@ function getStandardQuizRunnerMarkup() {
 </div>
       <div class="practice-track"><div id="runnerProgressBar"></div></div>
     </header>
+    <section id="readingPane" class="reading-pane surface-card" hidden></section>
     ${practiceSide()}
+    <div class="reading-ask"><div class="reading-ask-scroll">
     <div id="runnerPieceTitle" class="practice-piece"></div>
-    <main id="runnerQuestionStage" class="surface-card space-y-5"></main>
+    <main id="runnerQuestionStage" class="surface-card space-y-5"></main></div>
     <footer class="practice-row surface-card"><button type="button" id="runnerPrevBtn" onclick="runnerPrevQuestion()" class="elevated-box">السؤال السابق</button>
-    <button type="button" id="runnerNextBtn" onclick="runnerNextQuestion()" class="accent-btn">التالي</button></footer>
+    <button type="button" id="runnerNextBtn" onclick="runnerNextQuestion()" class="accent-btn">التالي</button></footer></div>
   </div>`;
 }
 
@@ -7958,6 +7977,7 @@ function persistRunnerProgress(completed = false, includeCloud = false) {
     flaggedIds: [...(runnerSession.flaggedIds || [])], partElapsedSeconds: Number(runnerSession.partElapsedSeconds) || 0,
     playedAudioKeys: [...(runnerSession.playedAudioKeys || [])],
     listeningBriefAcknowledged: Boolean(runnerSession.listeningBriefAcknowledged),
+    ...(runnerSession.listeningState ? { listeningState: { ...runnerSession.listeningState } } : {}),
     ...(runnerSession.mockReviewQueue?.length ? { mockReviewQueue: [...runnerSession.mockReviewQueue], mockReviewCursor: runnerSession.mockReviewCursor || 0, mockReviewSectionEnd: runnerSession.mockReviewSectionEnd } : {}),
     questionOrder: Array.isArray(runnerSession.questionOrder) ? [...runnerSession.questionOrder] : questions.map(q => `${q.modelId || ''}::${q.id}`),
     ...(runnerSession.mode === 'mock_quiz' ? { mockQuestions: questions.map(q => ({ ...q, options: [...(q.options || [])] })) } : {}),
@@ -8065,15 +8085,16 @@ function renderMockExamQuestion() {
         <div class="flex flex-wrap items-center justify-between gap-3"><div><span id="runnerSectionBadge" class="accent-badge rounded-full px-3 py-1 text-xs font-bold"></span><h1 id="runnerQuizTitle" class="mt-2 text-xl sm:text-2xl font-extrabold"></h1></div><div class="flex items-center gap-4"><div class="text-center"><div class="text-[11px]" style="color:var(--text-muted)">الوقت المتبقي للقسم</div><strong id="runnerElapsedTimer" class="font-en text-xl" style="color:var(--accent-text)">00:00</strong></div><button id="runnerSaveExitBtn" type="button" onclick="openRunnerExitDialog()" class="elevated-box rounded-xl px-4 py-2.5 text-xs sm:text-sm font-bold">خروج</button></div></div>
         <div class="flex items-center justify-between text-xs"><span id="runnerCounterText"></span><span id="mockAnswerSummary" style="color:var(--text-secondary)"></span></div><div class="h-2 rounded-full subtle-box overflow-hidden"><div id="runnerProgressBar" class="h-full rounded-full accent-btn transition-all" style="width:0%"></div></div>
       </header>
-      <div class="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_18rem] gap-4 items-start">
-        <main class="surface-card rounded-2xl p-4 sm:p-6 space-y-5"><div id="runnerPieceTitle" class="hidden"></div><div class="flex items-center justify-between gap-3"><span class="text-xs font-bold" style="color:var(--text-secondary)">رقم السؤال</span><div dir="ltr" class="flex items-center gap-1.5"><button type="button" onclick="changeMockFontSize(2)" class="subtle-box rounded-lg px-3 py-1.5 text-xs font-bold" aria-label="تكبير الخط">A+</button><button type="button" onclick="changeMockFontSize(0)" class="subtle-box rounded-lg px-3 py-1.5 text-xs font-bold" aria-label="حجم الخط الافتراضي">A</button><button type="button" onclick="changeMockFontSize(-2)" class="subtle-box rounded-lg px-3 py-1.5 text-xs font-bold" aria-label="تصغير الخط">A-</button></div></div><div id="runnerQuestionStage" class="space-y-5"></div>
+      <div class="exam-body grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_18rem] gap-4 items-start">
+        <section id="examPane" class="reading-pane surface-card" hidden></section>
+        <main class="exam-ask surface-card rounded-2xl p-4 sm:p-6 space-y-5"><div id="runnerPieceTitle" class="hidden"></div><div class="flex items-center justify-between gap-3"><span class="text-xs font-bold" style="color:var(--text-secondary)">رقم السؤال</span><div dir="ltr" class="flex items-center gap-1.5"><button type="button" onclick="changeMockFontSize(2)" class="subtle-box rounded-lg px-3 py-1.5 text-xs font-bold" aria-label="تكبير الخط">A+</button><button type="button" onclick="changeMockFontSize(0)" class="subtle-box rounded-lg px-3 py-1.5 text-xs font-bold" aria-label="حجم الخط الافتراضي">A</button><button type="button" onclick="changeMockFontSize(-2)" class="subtle-box rounded-lg px-3 py-1.5 text-xs font-bold" aria-label="تصغير الخط">A-</button></div></div><div id="runnerQuestionStage" class="space-y-5"></div>
           <div dir="ltr" class="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-3 border-t" style="border-color:var(--border-color)">
             <button dir="rtl" type="button" onclick="toggleMockQuestionFlag()" id="mockFlagBtn" class="subtle-box rounded-xl px-3 py-3 text-xs sm:text-sm font-bold">تعليم السؤال للمراجعة</button>
             <button dir="rtl" id="runnerPrevBtn" type="button" onclick="runnerPrevQuestion()" class="elevated-box rounded-xl px-3 py-3 text-xs sm:text-sm font-semibold">السابق</button>
             <button dir="rtl" id="runnerNextBtn" type="button" onclick="runnerNextQuestion()" class="accent-btn rounded-xl px-3 py-3 text-xs sm:text-sm font-bold">حفظ والتالي</button>
           </div>
         </main>
-        <aside class="surface-card rounded-2xl p-4 space-y-4 lg:sticky lg:top-4">
+        <aside class="exam-side surface-card rounded-2xl p-4 space-y-4 lg:sticky lg:top-4">
           <div><h2 id="mockSidebarHeading" class="font-extrabold"></h2><p id="mockSidebarDescription" class="mt-1 text-xs leading-5" style="color:var(--text-secondary)"></p></div>
           <div id="mockQuestionGrid" class="grid grid-cols-5 sm:grid-cols-10 lg:grid-cols-5 gap-1.5 max-h-56 lg:max-h-[25rem] overflow-auto"></div>
         </aside>
@@ -8087,13 +8108,14 @@ function renderMockExamQuestion() {
   const range = getMockSectionRange(q.examSection);
   const sectionIndex = questions.slice(0, idx).filter(x => x.examSection === q.examSection).length + 1;
   const sectionTotal = questions.filter(x => x.examSection === q.examSection).length;
-  const partName = `السؤال ${sectionIndex} من ${sectionTotal}`;
+  const group = listeningGroup();
+  const partName = group ? `الأسئلة ${sectionIndex - (idx - group.start)}–${sectionIndex + group.end - idx} من ${sectionTotal}` : `السؤال ${sectionIndex} من ${sectionTotal}`;
   const title = document.getElementById('runnerQuizTitle');
   const badge = document.getElementById('runnerSectionBadge');
   if (title) title.textContent = 'الاختبار المحاكي';
   if (badge) badge.textContent = `${sectionNames[q.examSection]} — ${partName}`;
   const counter = document.getElementById('runnerCounterText');
-  if (counter) counter.textContent = `${sectionIndex} من ${sectionTotal} سؤالاً في القسم · السؤال ${idx + 1} من ${questions.length}`;
+  if (counter) counter.textContent = group ? `المقطع ${group.number} من ${group.total} · ${partName}` : `${sectionIndex} من ${sectionTotal} سؤالاً في القسم · السؤال ${idx + 1} من ${questions.length}`;
   const answered = Object.keys(runnerSession.answers || {}).length;
   const flags = new Set(runnerSession.flaggedIds || []);
   const summary = document.getElementById('mockAnswerSummary');
@@ -8106,13 +8128,16 @@ function renderMockExamQuestion() {
   animateStudyQuestion(stage, q.id);
   const audioKey = String(q.passageId || q.pieceName || q.audio || q.id);
   runnerSession.playedAudioKeys = runnerSession.playedAudioKeys || [];
-  const shouldPlayAudio = Boolean(q.audio) && !runnerSession.playedAudioKeys.includes(audioKey);
-  stage.innerHTML = `
-    ${q.pieceName ? `<h3 class="accent-badge inline-flex rounded-xl px-3 py-2 text-sm font-bold" dir="auto">${escapeHtml(q.pieceName)}</h3>` : ''}
-    ${q.passage?.trim() ? `<div class="subtle-box rounded-xl p-4 text-sm leading-7 font-en whitespace-pre-line" dir="ltr">${escapeHtml(q.passage)}</div>` : renderPassageScan(q)}
+  const examBody = quizView.querySelector('.exam-body'), examPane = document.getElementById('examPane'), beside = placePassagePane(examBody, examPane, q);
+  examBody.toggleAttribute('data-listening', Boolean(group));
+  const shouldPlayAudio = !group && Boolean(q.audio) && !runnerSession.playedAudioKeys.includes(audioKey);
+  if (group) showListeningScreen(examBody, examPane, stage, group);
+  else stage.innerHTML = `
+    ${q.pieceName && !beside ? `<h3 class="accent-badge inline-flex rounded-xl px-3 py-2 text-sm font-bold" dir="auto">${escapeHtml(q.pieceName)}</h3>` : ''}
+    ${beside ? '' : q.passage?.trim() ? `<div class="subtle-box rounded-xl p-4 text-sm leading-7 font-en whitespace-pre-line" dir="ltr">${escapeHtml(q.passage)}</div>` : renderPassageScan(q)}
     ${shouldPlayAudio ? `<audio data-mock-audio="${escapeHtml(audioKey)}" src="${escapeHtml(resolvePlatformAssetUrl(q.audio))}" autoplay preload="auto" class="hidden"></audio>` : ''}
     <h2 class="font-en font-bold leading-relaxed" style="font-size:${runnerSession.mockFontSize || 18}px" dir="ltr">${renderPromptWithLines(q)}</h2>
-    ${q.image ? `<figure class="quiz-reference-figure"><img tabindex="0" role="button" src="${escapeHtml(resolvePlatformAssetUrl(q.image))}" alt="${escapeHtml(q.imageAlt || 'صورة توضيحية للسؤال')}" loading="eager"></figure>` : ''}
+    ${q.image && !beside ? `<figure class="quiz-reference-figure"><img tabindex="0" role="button" src="${escapeHtml(resolvePlatformAssetUrl(q.image))}" alt="${escapeHtml(q.imageAlt || 'صورة توضيحية للسؤال')}" loading="eager"></figure>` : ''}
     <div class="space-y-2.5">${q.options.map((option, optionIndex) => {
       const style = optionIndex === chosen ? 'mock-selected' : 'subtle-box';
       return `<button type="button" aria-pressed="${optionIndex === chosen}" onclick="selectRunnerOption(${optionIndex})" style="font-size:${Math.max(14, (runnerSession.mockFontSize || 18) - 2)}px" class="${style} w-full rounded-xl p-3.5 sm:p-4 text-right font-en flex items-center justify-between gap-3 transition cursor-pointer"><span>${escapeHtml(option)}</span><span class="text-xs font-bold">${['A','B','C','D'][optionIndex] || optionIndex + 1}</span></button>`;
@@ -8127,10 +8152,10 @@ function renderMockExamQuestion() {
   if (grid) grid.innerHTML = questions.map((question, questionIndex) => {
     const done = runnerSession.answers[question.id] !== undefined;
     const flagged = flags.has(question.id);
-    const isCurrent = questionIndex === idx;
+    const isCurrent = !group && questionIndex === idx;
     const outsideReviewQueue = isReviewing && !runnerSession.mockReviewQueue.includes(questionIndex);
     const isOutsideCurrentPart = !isReviewing && question.examSection !== q.examSection;
-    const isLockedPrevious = !isReviewing && q.examSection === 'listening' && questionIndex < idx;
+    const isLockedPrevious = !isReviewing && q.examSection === 'listening' && (group ? questionIndex < group.start || questionIndex > group.end : questionIndex < idx);
     const cls = isCurrent ? 'accent-btn' : flagged ? 'bg-amber-300/25 border-amber-300/70 text-amber-200' : done ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-200' : 'subtle-box';
     return `<button type="button" ${(isLockedPrevious || outsideReviewQueue || isOutsideCurrentPart) ? 'disabled' : `onclick="jumpMockQuestion(${questionIndex})"`} aria-label="السؤال ${questionIndex + 1}${flagged ? ' للمراجعة' : ''}" class="${cls} border rounded-lg min-h-9 text-[11px] font-bold disabled:opacity-35">${questionIndex + 1}</button>`;
   }).join('');
@@ -8138,18 +8163,21 @@ function renderMockExamQuestion() {
   if (here) {
     const list = grid.getBoundingClientRect(), box = here.getBoundingClientRect();
     if (box.top < list.top || box.bottom > list.bottom) grid.scrollTop += box.top - list.top - (list.height - box.height) / 2;
+    if (box.left < list.left + 4 || box.right > list.right - 4) grid.scrollLeft += box.left - list.left - (list.width - box.width) / 2;
   }
   showFromStart(quizView, q);
   const head = document.getElementById('mockSidebarHeading');
   const desc = document.getElementById('mockSidebarDescription');
   if (head) head.textContent = `${sectionNames[q.examSection]} — ${sectionIndex}/${sectionTotal}`;
-  if (desc) desc.textContent = `${partName} · ${range ? 'القسم ' + (questions.findIndex(x => x.examSection === q.examSection) + 1) : ''}`;
+  if (desc) desc.textContent = partName;
   const prev = document.getElementById('runnerPrevBtn');
   if (prev) prev.disabled = isReviewing ? (runnerSession.mockReviewCursor || 0) <= 0 : (q.examSection === 'listening' || idx <= (range?.start ?? 0));
   const next = document.getElementById('runnerNextBtn');
-  if (next) next.textContent = idx === questions.length - 1 ? 'إنهاء الاختبار' : 'حفظ والتالي';
+  if (next) next.textContent = group ? 'التالي' : idx === questions.length - 1 ? 'إنهاء الاختبار' : 'حفظ والتالي';
+  if (next && !group) next.disabled = false;
   const flagBtn = document.getElementById('mockFlagBtn');
   if (flagBtn) {
+    if (beside) examBody.querySelector('.exam-side').append(flagBtn); else prev.parentElement.prepend(flagBtn);
     flagBtn.hidden = q.examSection === 'listening';
     flagBtn.textContent = flags.has(q.id) ? 'إزالة علامة المراجعة' : 'تعليم السؤال للمراجعة';
     flagBtn.classList.toggle('bg-amber-300/20', flags.has(q.id));
@@ -8184,6 +8212,7 @@ function jumpMockQuestion(index) {
     return;
   }
   if (target.examSection !== current.examSection) return;
+  if (current.audio && current.examSection === 'listening') { document.querySelector(`[data-listen-question="${index}"]`)?.scrollIntoView({ block: 'start', behavior: 'smooth' }); return; }
   if (current.examSection === 'listening' && index < runnerSession.currentIndex) return;
   runnerSession.currentIndex = index;
   persistRunnerProgress(false, true);
@@ -8277,6 +8306,237 @@ function advanceMockExamPart(timedOut = false) {
   renderRunnerQuestion();
 }
 
+/* split:start */
+/* A reading question stands beside its passage: the passage on the left with the numbers and the review mark under it, the question on the right.
+   On a phone the passage stays in sight at the top while the question moves under it. */
+const isReadingQuestion = q => (q?.examSection || q?.section) === 'reading';
+
+// Wherever a reading question asks what a word refers to, that word stands in quotation marks.
+function quotedReference(prompt) {
+  const text = String(prompt || '');
+  if (!/\brefer(?:s|ring)?\b|\bpronouns?\b/i.test(text)) return text;
+  const set = words => `“${words.trim()}”`, tidy = out => out.replace(/([.…])\s*["”]\s*$/, '$1').replace(/”(?=[A-Za-z])/g, '” ').replace(/([a-z])“/g, '$1 “').replace(/\s+([?:])/g, '$1');
+  const quoted = /(?:''|["“”‘’]|(?<![A-Za-z])')\s*([A-Za-z][A-Za-z ]*?)\s*(?:''|["“”‘’]|'(?![A-Za-z]))/;
+  if (quoted.test(text)) return tidy(text.replace(quoted, (all, words) => set(words)));
+  const named = /\b((?:pronouns?|words?)\s+)(?:\(\s*([A-Za-z][A-Za-z ]*?)\s*\)|(?!refers?\b)([A-Za-z][A-Za-z ]*?))(?=\s+(?:in|refers?|from|throughout)\b)/i;
+  if (named.test(text)) return tidy(text.replace(named, (all, lead, held, bare) => lead + set(held || bare)));
+  return tidy(text.replace(/^\s*(?!(?:what|which|why|who|the (?:word|pronoun))\b)([A-Za-z][A-Za-z ]*?)\s*(?:''|["“”])?(?=\s+(?:of the passage\s+)?refers?\b)/i, (all, words) => set(words)));
+}
+
+// A passage goes by its English name. One that has none, or whose only English word is the word it asks about, goes without a name.
+const PASSAGE_NAMES = { 'Compulsive Disorder - Obsessive': 'Obsessive-Compulsive Disorder', 'Exploring the Human Bod y': 'Exploring the Human Body', 'innovation engineering': 'Engineering Innovation', 'The fire': 'The Fire', 'cape': '' };
+function englishPassageName(name) {
+  const text = String(name || '');
+  if (/^(?:مفردات|مرجع|استخدام كلمة)/.test(text)) return '';
+  const runs = text.replace(/[\u0600-\u06ff]+/g, '|').split(/[|·()]/).map(run => run.replace(/^[\s:;,.،–-]+|[\s:;,،–-]+$/g, '')).filter(run => /[A-Za-z]{2}/.test(run));
+  const longest = runs.sort((a, b) => b.length - a.length)[0] || '', known = PASSAGE_NAMES[longest] ?? longest;
+  const tidy = known.replace(/^(?:Passage\s+)?[AB]\b:?\s+(?=[A-Z])/, '').replace(/\b(Non|Pre|roller|Company) - /i, '$1-');
+  return tidy && tidy[0].toUpperCase() + tidy.slice(1);
+}
+
+// Some passages are missing or cut short in the models but stand whole in their PDF.
+let restoredPassages = null;
+function restoredPassage(q) {
+  restoredPassages ||= new Map(Object.entries(READING_RESTORED).flatMap(([key, ids]) => ids.map(id => ['pdf-reading-' + id, READING_RESTORED_TEXTS[key]])));
+  return [q.ref, q.originalQuestionId, q.id].map(id => restoredPassages.get(String(id || '').split(':').pop())).find(Boolean);
+}
+function passagePaneOf(q) {
+  const scan = q.passage?.trim() ? '' : renderPassageScan(q), whole = scan ? null : restoredPassage(q);
+  const name = englishPassageName(whole?.title || q.pieceName), image = q.image || '', text = whole?.text || (q.passage?.trim() ? q.passage : '');
+  const figure = image ? `<figure class="quiz-reference-figure"><img tabindex="0" role="button" src="${escapeHtml(resolvePlatformAssetUrl(image))}" alt="${escapeHtml(q.imageAlt || 'شكل توضيحي مرتبط بالسؤال')}" decoding="async">${q.imagePage || q.page ? `<figcaption>من ملف النموذج — صفحة ${escapeHtml(q.imagePage || q.page)}</figcaption>` : ''}</figure>` : '';
+  const body = figure + (q.passageIntro?.trim() ? `<p class="reading-intro" dir="auto">${escapeHtml(q.passageIntro)}</p>` : '') + (text ? `<div class="reading-words font-en" dir="auto">${escapeHtml(text)}</div>` : scan);
+  return body ? { key: [questionPiece(q), image, text.length].join('|'), name, body }
+    : { key: 'none|' + q.id, name, body: `<p class="reading-none">نص هذه القطعة غير محفوظ في المنصة.${questionPlaceButton(q) ? ' ابحث عنه في الملف بزر «فتح في النموذج» أسفل السؤال.' : ''}</p>` };
+}
+function placePassagePane(root, pane, q) {
+  const on = isReadingQuestion(q);
+  root.toggleAttribute('data-split', on);
+  pane.hidden = !on;
+  if (!on) { pane.dataset.piece = ''; return false; }
+  const { key, name, body } = passagePaneOf(q);
+  if (pane.dataset.piece === key) return true;
+  pane.dataset.piece = key;
+  pane.classList.remove('is-tall');
+  pane.innerHTML = `<div class="reading-head${name ? '' : ' is-bare'}"><h2 dir="ltr">${escapeHtml(name)}</h2><button type="button" class="reading-grow" onclick="growPassagePane(this)" aria-expanded="false">تكبير القطعة</button></div>
+    <div class="reading-text" tabindex="0" role="region" aria-label="نص القطعة">${body}</div>`;
+  pane.querySelectorAll('.quiz-reference-figure img').forEach(img => img.addEventListener('error', () => { img.closest('figure').classList.add('quiz-reference-figure--missing'); img.remove(); }, { once: true }));
+  return true;
+}
+function growPassagePane(button) {
+  const tall = button.closest('.reading-pane').classList.toggle('is-tall');
+  button.setAttribute('aria-expanded', String(tall));
+  button.textContent = tall ? 'تصغير القطعة' : 'تكبير القطعة';
+}
+// Where the question scrolls by itself, a new one starts from its first line and the passage does not move.
+function settleSplit(view, q) {
+  const root = view.querySelector('[data-split]'), box = root?.querySelector('.reading-ask-scroll,.exam-ask>#runnerQuestionStage');
+  if (!box || getComputedStyle(box).overflowY !== 'auto') return false;
+  if (view.dataset.shown !== String(q.id)) box.scrollTop = 0;
+  view.dataset.piece = questionPiece(q); view.dataset.shown = q.id;
+  return true;
+}
+
+/* The listening part of the simulator. Every recording has its own screen with all of its questions: fifteen seconds for each question to read them,
+   then the recording starts by itself, once. It cannot be stopped, moved or heard again, and the way on opens when it ends. */
+const LISTEN_READ_SECONDS = 15;
+const LISTEN_SILENCE = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';
+let examSound = null, listeningRun = null, listeningAsked = '';
+// One player serves the whole exam: a phone lets sound start by itself only on a player that a press has started before.
+function readyExamSound() {
+  if (examSound) return examSound;
+  examSound = new Audio(LISTEN_SILENCE);
+  examSound.play().catch(() => {});
+  examSound.addEventListener('timeupdate', () => { const at = runnerSession?.listeningState; if (listeningRun && at?.phase === 'play' && examSound.currentTime > at.at) at.at = examSound.currentTime; });
+  examSound.addEventListener('ended', () => { if (listeningRun && runnerSession?.listeningState?.phase === 'play') turnListening('done'); });
+  examSound.addEventListener('error', () => { if (listeningRun && runnerSession?.listeningState && runnerSession.listeningState.phase !== 'done') listeningRun.failed = true, paintListening(); });
+  // Headphones and the keyboard have pause keys of their own.
+  examSound.addEventListener('pause', () => { if (listeningRun && !examSound.ended && runnerSession?.listeningState?.phase === 'play' && !listeningRun.failed) setTimeout(playListening, 0); });
+  if ('mediaSession' in navigator) for (const key of ['play', 'pause', 'stop', 'seekbackward', 'seekforward', 'seekto', 'previoustrack', 'nexttrack']) try { navigator.mediaSession.setActionHandler(key, () => {}); } catch { /* this browser has no such key */ }
+  return examSound;
+}
+function listeningGroup(session = runnerSession) {
+  const q = session?.mode === 'mock_quiz' && session.questions[session.currentIndex];
+  if (!q || q.examSection !== 'listening' || !q.audio) return null;
+  let start = session.currentIndex, end = start;
+  while (session.questions[start - 1]?.passageId === q.passageId) start--;
+  while (session.questions[end + 1]?.passageId === q.passageId) end++;
+  const talks = [...new Set(session.questions.filter(x => x.examSection === 'listening').map(x => x.passageId))];
+  return { key: q.passageId, audio: q.audio, start, end, items: session.questions.slice(start, end + 1), number: talks.indexOf(q.passageId) + 1, total: talks.length, source: q.source };
+}
+function stopListening() {
+  if (!listeningRun) return;
+  clearInterval(listeningRun.timer);
+  listeningRun = null;
+  examSound?.pause();
+}
+function turnListening(phase) {
+  runnerSession.listeningState.phase = phase;
+  persistRunnerProgress(false, true);
+  saveState();
+  paintListening();
+}
+function playListening() {
+  const at = runnerSession?.listeningState;
+  if (!listeningRun || at?.phase !== 'play') return;
+  if (Math.abs(examSound.currentTime - at.at) > .6) examSound.currentTime = at.at;
+  examSound.play().then(() => { if (listeningRun) { listeningRun.blocked = listeningRun.failed = false; paintListening(); } })
+    .catch(error => { if (listeningRun && error?.name === 'NotAllowedError') { listeningRun.blocked = true; paintListening(); } });
+}
+function retryListening() {
+  if (!listeningRun) return;
+  listeningRun.blocked = listeningRun.failed = false;
+  if (examSound.error) { examSound.src = listeningRun.url; examSound.load(); }
+  paintListening();
+  playListening();
+}
+function runListening(group) {
+  const session = runnerSession;
+  if (listeningRun?.session === session && listeningRun.key === group.key) { paintListening(); return; }
+  stopListening();
+  if (session.listeningState?.key !== group.key) session.listeningState = { key: group.key, phase: 'read', left: LISTEN_READ_SECONDS * group.items.length, at: 0 };
+  const sound = readyExamSound(), url = resolvePlatformAssetUrl(group.audio);
+  sound.src = url; sound.preload = 'auto'; sound.load();
+  listeningRun = { key: group.key, session, url, last: performance.now(), group };
+  listeningRun.timer = setInterval(() => {
+    const at = runnerSession?.listeningState, view = document.getElementById('quizRunnerView');
+    if (runnerSession !== session || at?.key !== group.key || view.classList.contains('hidden') || document.getElementById('mockSectionReviewDialog')) { stopListening(); return; }
+    const now = performance.now(), passed = (now - listeningRun.last) / 1000;
+    listeningRun.last = now;
+    if (at.phase !== 'read') { if (at.phase === 'play') paintListening(); return; }
+    at.left = Math.max(0, at.left - passed);
+    if (at.left) paintListening(); else { turnListening('play'); playListening(); }
+  }, 200);
+  if (session.listeningState.phase === 'play') playListening();
+  paintListening();
+}
+const LISTEN_STEPS = [['read', 'اقرأ الأسئلة'], ['play', 'استمع'], ['done', 'أكمل إجاباتك']];
+function listeningPane(group) {
+  return `<div class="listen" data-listen>
+    <div class="listen-head"><h2>المقطع ${group.number} من ${group.total}</h2><span>${arabicCount(group.items.length, 'سؤال واحد', 'سؤالان', 'أسئلة', 'سؤالًا')}</span></div>
+    <ol class="listen-steps">${LISTEN_STEPS.map(([id, name]) => `<li data-step="${id}">${name}</li>`).join('')}</ol>
+    <div class="listen-face"><div class="listen-mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div><strong id="listenClock" dir="ltr"></strong></div>
+    <p id="listenTold" role="status"></p>
+    <div class="listen-track" aria-hidden="true"><i id="listenBar"></i></div>
+    <button type="button" id="listenRetry" class="accent-btn" onclick="retryListening()" hidden></button>
+  </div>`;
+}
+function paintListening() {
+  const at = runnerSession?.listeningState, box = document.querySelector('[data-listen]');
+  if (!at || !box || !listeningRun) return;
+  const { group, blocked, failed } = listeningRun, whole = LISTEN_READ_SECONDS * group.items.length, long = Number(group.items[0].seconds) || examSound.duration || 1, left = Math.max(0, long - at.at);
+  const phase = failed ? 'failed' : blocked ? 'blocked' : at.phase, put = (id, text) => { const e = document.getElementById(id); if (e.textContent !== text) e.textContent = text; };
+  if (box.dataset.phase !== phase) {
+    box.dataset.phase = phase;
+    const order = LISTEN_STEPS.findIndex(([id]) => id === at.phase);
+    box.querySelectorAll('[data-step]').forEach((step, i) => { step.dataset.is = i < order ? 'past' : i === order ? 'now' : ''; if (i === order) step.setAttribute('aria-current', 'step'); else step.removeAttribute('aria-current'); });
+    put('listenTold', { read: 'اقرأ الأسئلة وخياراتها الآن. يبدأ المقطع وحده عند انتهاء العدّ.', play: 'المقطع يعمل الآن مرة واحدة فقط. اختر إجاباتك وأنت تسمع.', done: 'انتهى المقطع. أكمل إجاباتك، ثم اضغط «التالي». لا يمكنك الرجوع بعدها.',
+      blocked: 'منع متصفحك تشغيل الصوت وحده. اضغط الزر ليبدأ المقطع.', failed: 'تعذّر تحميل المقطع. تحقق من اتصالك ثم أعد المحاولة، أو أجب وانتقل.' }[phase]);
+    const retry = document.getElementById('listenRetry');
+    retry.hidden = !blocked && !failed; retry.textContent = failed ? 'إعادة المحاولة' : 'تشغيل المقطع';
+    const next = document.getElementById('runnerNextBtn');
+    if (next) next.disabled = !(at.phase === 'done' || failed);
+  }
+  put('listenClock', at.phase === 'done' ? '✓' : formatElapsedClock(Math.ceil(at.phase === 'read' ? at.left : left)));
+  document.getElementById('listenBar').style.width = (at.phase === 'done' ? 100 : at.phase === 'read' ? 100 * (1 - at.left / whole) : Math.min(100, 100 * at.at / long)).toFixed(1) + '%';
+}
+function renderListeningScreen(stage, group) {
+  const size = runnerSession.mockFontSize || 18;
+  stage.innerHTML = group.items.map((q, k) => {
+    const index = group.start + k, chosen = runnerSession.answers[q.id];
+    return `<section class="listen-q" data-listen-question="${index}">
+      <h3 class="font-en" dir="ltr" style="font-size:${size}px"><b>${index + 1}</b>${escapeHtml(q.prompt)}</h3>
+      <div class="space-y-2.5">${q.options.map((option, i) => `<button type="button" aria-pressed="${i === chosen}" onclick="selectListeningAnswer(${index},${i})" style="font-size:${Math.max(14, size - 2)}px" class="${i === chosen ? 'mock-selected' : 'subtle-box'} w-full rounded-xl p-3.5 text-right font-en flex items-center justify-between gap-3 cursor-pointer"><span>${escapeHtml(option)}</span><span class="text-xs font-bold">${'ABCD'[i]}</span></button>`).join('')}</div>
+      ${stepReportButton(q, index, runnerSession)}</section>`;
+  }).join('');
+}
+function showListeningScreen(body, pane, stage, group) {
+  body.setAttribute('data-split', '');
+  pane.hidden = false;
+  // An attempt that was already past the first question has no instructions to wait for.
+  if (!runnerSession.listeningBriefAcknowledged && runnerSession.currentIndex === 0) {
+    pane.dataset.piece = 'wait';
+    pane.innerHTML = '<div class="listen-wait">يبدأ القسم بعد قراءة التعليمات.</div>';
+    stage.innerHTML = '<div class="listen-wait">تظهر الأسئلة هنا عند بدء القسم.</div>';
+    const next = document.getElementById('runnerNextBtn');
+    if (next) next.disabled = true;
+    return;
+  }
+  if (pane.dataset.piece !== group.key) { pane.dataset.piece = group.key; pane.innerHTML = listeningPane(group); stage.scrollTop = 0; }
+  renderListeningScreen(stage, group);
+  runListening(group);
+}
+function selectListeningAnswer(index, option) {
+  const group = listeningGroup(), q = runnerSession?.questions[index];
+  if (!group || index < group.start || index > group.end || !q.options[option]) return;
+  runnerSession.answers[q.id] = option;
+  persistRunnerProgress(false, true);
+  saveState();
+  document.querySelectorAll(`[data-listen-question="${index}"] button[aria-pressed]`).forEach((button, i) => {
+    button.classList.toggle('mock-selected', i === option);
+    button.classList.toggle('subtle-box', i !== option);
+    button.setAttribute('aria-pressed', String(i === option));
+  });
+  const cell = document.getElementById('mockQuestionGrid')?.children[index];
+  if (cell) { cell.classList.remove('subtle-box'); cell.classList.add('bg-emerald-500/15', 'border-emerald-400/40', 'text-emerald-200'); }
+  const answered = Object.keys(runnerSession.answers).length, summary = document.getElementById('mockAnswerSummary');
+  if (summary) summary.textContent = `تمت الإجابة ${answered} · للمراجعة ${(runnerSession.flaggedIds || []).length} · غير محلول ${runnerSession.questions.length - answered}`;
+}
+// On to the next recording: not before this one has ended, and with one warning if a question was left without an answer.
+function leaveListening() {
+  const group = listeningGroup();
+  if (!group) return true;
+  if (runnerSession.listeningState?.phase !== 'done' && !listeningRun?.failed) return false;
+  const open = group.items.filter(q => runnerSession.answers[q.id] === undefined).length;
+  if (open && listeningAsked !== group.key) {
+    listeningAsked = group.key;
+    showToast(`${arabicCount(open, 'بقي سؤال واحد', 'بقي سؤالان', 'أسئلة', 'سؤالًا')} بلا إجابة. اضغط «التالي» مرة ثانية للانتقال.`);
+    return false;
+  }
+  stopListening();
+  runnerSession.currentIndex = group.end;
+  return true;
+}
+/* split:end */
 function renderPassageScan(q) {
   if (q.passage?.trim()) return "";
   if (!/^assets\/frequent\/reading-\d+\.png$/.test(q.passageImage || '')) return '';
@@ -8293,13 +8553,14 @@ function questionPiece(q) {
 }
 // A new passage is seen from its first line, any other question from its own text. If that is in sight already, the page does not move.
 function showFromStart(view, q) {
+  if (settleSplit(view, q)) return;
   const piece = questionPiece(q), fresh = view.dataset.piece !== piece, turned = view.dataset.shown !== String(q.id);
   view.dataset.piece = piece;
   view.dataset.shown = q.id;
   if (!turned || !view.scrollTop) return;
   const stage = document.getElementById('runnerQuestionStage'), title = document.getElementById('runnerPieceTitle');
   const start = fresh && piece !== String(q.id) ? (title?.offsetHeight ? title : stage) : stage.querySelector('.study-question-text,h2') || stage;
-  const hidden = Math.max(0, view.querySelector('header').getBoundingClientRect().bottom) + 12 - start.getBoundingClientRect().top;
+  const hidden = Math.max(0, view.querySelector('header').getBoundingClientRect().bottom, view.querySelector('.reading-pane:not([hidden])')?.getBoundingClientRect().bottom || 0) + 12 - start.getBoundingClientRect().top;
   if (hidden > 0) view.scrollTop = fresh ? 0 : view.scrollTop - hidden;
 }
 
@@ -8315,7 +8576,7 @@ function renderRunnerQuestion() {
   const isMockQuiz = runnerSession.mode === 'mock_quiz';
   const pieceName = isMockQuiz && /(?:قطعة\s+من\s+النموذج|\bmodel\s*\d+|نموذج\s*\d+)/i.test(String(q.pieceName || ''))
     ? ''
-    : q.pieceName;
+    : isReadingQuestion(q) ? englishPassageName(q.pieceName) : q.pieceName;
   const chosenIndex = runnerSession.answers[q.id];
   const hasAnswered = chosenIndex !== undefined;
   const isGradable = isGradableQuizQuestion(q);
@@ -8347,21 +8608,23 @@ function renderRunnerQuestion() {
   if (!stage) return;
 
   const pieceTitle = document.getElementById('runnerPieceTitle');
+  const beside = placePassagePane(view.querySelector('.practice'), document.getElementById('readingPane'), q);   // the passage has a place of its own
   animateStudyQuestion(stage, q.id);
   if (pieceTitle) {
     pieceTitle.dataset.passageId=q.passageId||'';
     pieceTitle.textContent = pieceName ? (q.section === 'listening' ? 'المقطع: ' : 'القطعة: ') + pieceName : '';
-    pieceTitle.classList.toggle('hidden', !pieceName);
+    pieceTitle.classList.toggle('hidden', !pieceName || beside);
   }
   stage.innerHTML = `
     <div class="space-y-2">
       ${q.source && !isMockQuiz ? `<div class="text-xs font-semibold" style="color: var(--text-muted);">المصدر: ${escapeHtml(q.source)}</div>` : ''}
       ${!isGradable ? '<div class="rounded-lg px-3 py-2 text-xs leading-6 border border-amber-400/25 bg-amber-400/5" style="color:var(--text-secondary)">لا يحدد ملف المصدر إجابة لهذا السؤال؛ سيظهر للتدريب خارج الدرجة.</div>' : ''}
-      ${renderPassageScan(q)}
-      ${q.passageIntro ? `<div class="subtle-box rounded-xl p-3 text-sm leading-7 whitespace-pre-line" dir="auto">${escapeHtml(q.passageIntro)}</div>` : ''}
-      ${q.passage ? `<div class="subtle-box rounded-xl p-4 text-sm leading-7 font-en whitespace-pre-line" dir="auto">${escapeHtml(q.passage)}</div>` : ''}
+      ${beside ? '' : renderPassageScan(q)}
+      ${!beside && q.passageIntro ? `<div class="subtle-box rounded-xl p-3 text-sm leading-7 whitespace-pre-line" dir="auto">${escapeHtml(q.passageIntro)}</div>` : ''}
+      ${q.section === 'listening' && q.audio ? `<audio class="quiz-sound" controls preload="none" src="${escapeHtml(resolvePlatformAssetUrl(q.audio))}"></audio>` : ''}
+      ${!beside && q.passage ? `<div class="subtle-box rounded-xl p-4 text-sm leading-7 font-en whitespace-pre-line" dir="auto">${escapeHtml(q.passage)}</div>` : ''}
       <div class="study-question-text ${/^[ء-ي]/.test(q.prompt) ? 'text-right' : 'font-en'} font-bold whitespace-pre-line" dir="auto">${renderPromptWithLines(q)}</div>
-      ${q.image ? `
+      ${q.image && !beside ? `
         <figure class="quiz-reference-figure">
           <img tabindex="0" role="button" data-quiz-image="${escapeHtml(q.image)}" alt="${escapeHtml(q.imageAlt || 'شكل توضيحي مرتبط بالسؤال')}" loading="eager" decoding="async">
           ${!isMockQuiz && (q.imagePage || q.page) ? `<figcaption>من ملف النموذج — صفحة ${escapeHtml(q.imagePage || q.page)}</figcaption>` : ''}
@@ -8530,6 +8793,7 @@ function runnerNextQuestion() {
       }
       return;
     }
+    if (!leaveListening()) return;
     advanceMockExamPart(false);
     return;
   }
@@ -8754,7 +9018,7 @@ function renderMistakesSection() {
           </button>
         </div>
 
-        ${m.pieceName ? '<div class="text-xs font-bold" style="color:var(--accent-text)">القطعة: ' + escapeHtml(m.pieceName) + '</div>' : ''}
+        ${englishPassageName(m.pieceName) ? '<div class="text-xs font-bold" style="color:var(--accent-text)">القطعة: <bdi>' + escapeHtml(englishPassageName(m.pieceName)) + '</bdi></div>' : ''}
         ${renderPassageScan(m)}
         ${m.passage ? '<div class="subtle-box rounded-xl p-3 text-xs leading-6 font-en whitespace-pre-line" dir="ltr">' + escapeHtml(m.passage) + '</div>' : ''}
         <div class="font-en text-sm sm:text-base font-bold leading-relaxed">${renderPromptWithLines(m)}</div>
@@ -9211,7 +9475,7 @@ function renderAll() {
 }
 
 function renderPromptWithLines(q) {
-  const text = String(q.prompt || '');
+  const text = isReadingQuestion(q) ? quotedReference(q.prompt) : String(q.prompt || '');
   const marks = q.promptUnderlines || (/underlin/i.test(text) && window.grammarEmphasis?.(text, q.sourcePage || q.page)?.ranges);
   if (!Array.isArray(marks) || !marks.length) return escapeHtml(text);
   let html = '', cursor = 0;
