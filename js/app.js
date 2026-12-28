@@ -14,8 +14,8 @@ const MOCK_EXAMS_ENABLED = true;
 // The most repeated questions come in sets of 30, and the last set takes what is left. A passage is never cut in two and a set never asks the same thing twice.
 // One character for each question, in the order of the file: the number of its set. The membership is fixed, so saved progress always finds its questions.
 const FREQUENT_SETS = {
-  grammar: '000000000000000000000000000000111111111111111111111111111111222222222222222222223222222222233333333333333333333333333333444444444444444444444444444444555555555555555555555555555555666766666666666666666766666666667777777877777777777777777777788888888888888888888888888888999999999999999999999999999aa999aaaaaaaaaaaaaaaaaaaaaaaaaaaabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbccccccccccccccccccccccccccccccdddddddddddddddddddddddddddddedeeeeeeeeeeeeeeeeeeeeeeeeeeeeeffffffffffffffffffffffffffffffgggggggggggggggggggggggggggggghhhhhhhhhhhhhhhhhhhhhhhhhhhhhhiiiiiiiiiiiiiiiiiii',
-  reading: '00000000000000000000000000001111111111111111111111111111122220022222222222222222222212333333333333322223333333333333333444444444444444444444444444455555555555555555555555555556666666666346666556666666666777777777777777777777777777766668888888888888888999999999999999999998888aaaaaaaaaaaa888888999999994668888aaaaaaaaaaaaaaaaaabbbbb77bbbbbbbbbb99bbbbbbbbbbbbcccccbbbccccccccccccccccccccccdddddddddddddddddddddcccddddddddeeeeeeeeeeeedeeeeeeeeeeeeeeeeefffffffffffffffefffffffffffffgggggggfggggggggggfgggggggggggghhhhhhhhhhhhhhhhhhhhhhhhhghhhhhiiii',
+  grammar: '000000000000000000000000000000111111111111111111111111111111222222222222222222223222222222233333333333333333333333333333444444444444444444444444444444555555555555555555555555555555666766666666666666666766666666667777777877777777777777777777788888888888888888888888888888999999999999999999999999999aa999aaaaaaaaaaaaaaaaaaaaaaaaaaaabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbccccccccccccccccccccccccccccccdddddddddddddddddddddddddddddedeeeeeeeeeeeeeeeeeeeeeeeeeeeeeffffffffffffffffffffffffffffffgggggggggggggggggggggggggggggghhhhhhhhhhhhhhhhhhhhhhhhhhhhhhiiiiiiiiiiiiiiiiiiijjjjjjjjjjjjjjjjjjjjjjjjjjjjjj',
+  reading: '00000000000000000000000000001111111111111111111111111111122220022222222222222222222212333333333333322223333333333333333444444444444444444444444444455555555555555555555555555556666666666346666556666666666777777777777777777777777777766668888888888888888999999999999999999998888aaaaaaaaaaaa888888999999994668888aaaaaaaaaaaaaaaaaabbbbb77bbbbbbbbbb99bbbbbbbbbbbbcccccbbbccccccccccccccccccccccdddddddddddddddddddddcccddddddddeeeeeeeeeeeedeeeeeeeeeeeeeeeeefffffffffffffffefffffffffffffgggggggfggggggggggfgggggggggggghhhhhhhhhhhhhhhhhhhhhhhhhhhhhghhhhhiiiijjjjjjjjjjjjjjjjj',
   listening: '00000000000000000000000000011110111111100111111111111111112221122222222222222222222222222233333333333333333333333333333444444434'
 };
 const arabicCount = (n, one, two, few, many) => n === 1 ? one : n === 2 ? two : `${n} ${n % 100 > 2 && n % 100 < 11 ? few : many}`;
@@ -24,12 +24,16 @@ const frequentSetId = (key, number) => `hassani-frequent-${key}-set-${number}`;
 function frequentParts() {
   const source = window.STEP_FREQUENT || [], result = [];
   for (const key of ['grammar', 'reading', 'listening']) {
-    const groups = source.filter(g => g.key === key), rows = groups.flatMap(g => g.questions.map(q => ({ q, topic: g.title })));
+    const groups = source.filter(g => g.key === key), rows = groups.flatMap(g => g.questions.map(q => ({ q, group: g })));
     const plan = FREQUENT_SETS[key].length === rows.length ? [...FREQUENT_SETS[key]].map(c => parseInt(c, 36)) : rows.map((_, i) => Math.floor(i / 30));
     const sets = [];
     rows.forEach((row, i) => { (sets[plan[i]] ||= []).push(row); });
-    sets.forEach((set, i) => result.push({ ...groups[0], title: `الجزء ${i + 1} · ${FREQUENT_NAMES[key]}`, number: i + 1, page: Math.min(...set.map(r => r.q.page)),
-      questions: set.map(r => r.q), topics: key === 'grammar' ? [...new Set(set.map(r => r.topic))] : [] }));
+    // A later model brings its own file and its own credit: as a set of its own, or as questions added to a passage that was there.
+    sets.forEach((set, i) => {
+      const { group } = set[0], fileOf = r => r.q.pdf || r.group.pdf, credits = set.map(r => groups.find(g => g.pdf === fileOf(r))?.credit || r.group.credit);
+      result.push({ ...group, title: `الجزء ${i + 1} · ${FREQUENT_NAMES[key]}${group.added ? ` · نموذج ${group.added}` : ''}`, number: i + 1, credit: [...new Set(credits)].join(' ومعه أسئلة من نموذج 52: '),
+        page: Math.min(...set.filter(r => fileOf(r) === group.pdf).map(r => r.q.page)), questions: set.map(r => r.q), topics: key === 'grammar' ? [...new Set(set.map(r => r.group.title))] : [] });
+    });
   }
   return result;
 }
@@ -38,7 +42,7 @@ function frequentParts() {
 function oldFrequentParts() {
   const old = {};
   for (const [key, parts] of [['grammar', 3], ['reading', 0], ['listening', 2]]) {
-    const groups = (window.STEP_FREQUENT || []).filter(g => g.key === key), rows = groups.flatMap(g => g.questions), ids = list => list.map(q => q.id);
+    const was = list => list.filter(q => !q.added), groups = (window.STEP_FREQUENT || []).filter(g => g.key === key && !g.added), rows = was(groups.flatMap(g => g.questions)), ids = list => was(list).map(q => q.id);
     if (!parts) { for (const g of groups) old[`hassani-frequent-${key}-pdf-${g.number}`] = { key, ids: ids(g.questions) }; continue; }
     old[key === 'grammar' ? 'hassani-frequent-grammar-mixed' : 'hassani-frequent-listening-pdf-1'] = { key, ids: ids(rows) };
     let start = 0;
@@ -56,14 +60,28 @@ function oldFrequentParts() {
   return old;
 }
 
+// The quiz of a whole section is saved under the numbers of its sets. When model 52 brought set 20, an attempt at the first 19 moves on with it.
+function growFrequentProgress(data) {
+  const map = data.runnerProgress || {}, upTo = n => Array.from({ length: n }, (_, i) => i + 1).join('-');
+  let moved = false;
+  for (const section of ['grammar', 'reading']) for (const order of ['source', 'shuffle']) {
+    const start = `hassani-pdf-v1:frequent:${section}:${order}:`, from = start + upTo(19), to = start + upTo(20), old = map[from];
+    if (!old || typeof old !== 'object') continue;
+    if (!map[to] || Date.parse(old.savedAt || 0) > Date.parse(map[to].savedAt || 0)) map[to] = { ...old, progressKey: to };
+    delete map[from]; moved = true;
+  }
+  return moved;
+}
+
 // Moves saved plans, completions, attempts and mistakes from the old parts to the sets by question ID. Never infer answers from a position.
 function migrateFrequentProgress(data) {
-  if (!/hassani-frequent-(?:grammar-(?:mixed|part)|listening-(?:pdf|part)|reading-pdf)|hassani-pdf-v1:frequent:\w+:(?:source|shuffle):(?:1|1-2|1-2-3)"/.test(JSON.stringify(data))) return false;
+  const grown = growFrequentProgress(data);
+  if (!/hassani-frequent-(?:grammar-(?:mixed|part)|listening-(?:pdf|part)|reading-pdf)|hassani-pdf-v1:frequent:\w+:(?:source|shuffle):(?:1|1-2|1-2-3)"/.test(JSON.stringify(data))) return grown;
   const models = (window.HASSANI_MODELS_DATA?.frequent || []), old = oldFrequentParts(), prefix = 'hassani-pdf-v1:';
-  if (!models.length) return false;
+  if (!models.length) return grown;
   const home = new Map(models.flatMap(m => m.questions.map(q => [q.id, m])));
   const setsOf = id => [...new Set(old[id].ids.map(q => home.get(q)).filter(Boolean))].filter(m => old[id].ids.includes(m.questions[0].id)).map(m => m.id);
-  const wholly = ids => { const known = new Set(ids.filter(id => old[id]).flatMap(id => old[id].ids)); return models.filter(m => m.questions.every(q => known.has(q.id))).map(m => m.id); };
+  const wholly = ids => { const known = new Set(ids.filter(id => old[id]).flatMap(id => old[id].ids)); return models.filter(m => m.questions.some(q => known.has(q.id)) && m.questions.every(q => q.added || known.has(q.id))).map(m => m.id); };
   const expand = (list, how) => Array.isArray(list) && list.some(id => old[id]) ? [...new Set(list.flatMap(id => old[id] ? how(id, list) : [id]))] : list;
   data.completedHassaniModels = expand(data.completedHassaniModels, (id, list) => wholly(list));
   for (const plan of [data.customPlan, ...(data.savedCustomPlans || []).map(row => row.plan)]) {
@@ -2697,6 +2715,8 @@ const HASSANI_PRACTICE_STARTS = {
 };
 
 function getHassaniPracticePdf(section, modelNumber) {
+  const later = PDF_OWN_MODELS[`${section}-${modelNumber}`];
+  if (later) return `pdf/${encodeURIComponent(later.blank)}#page=${later.page}`;
   const file = HASSANI_PRACTICE_FILES[section];
   if (typeof file !== 'string') return '';
   const path = 'pdf/' + encodeURIComponent(file);
@@ -2719,9 +2739,13 @@ const PDF_FILES = {
   'القطع المكرره (2).pdf': { key: 'frequent-reading', bytes: 39538229, title: 'القطع المكررة', badge: 'محلول', pages: 214, mega: 38, text: 'frequent-reading',
     heights: 'cbabbaaaababbbbabbbbababaabaaaababbabbaaabaabaabbbbaaabbbbabbbbbaabaaaaabaabaaabbababbabbaaabbbbababaaaabbabbababbbbbbbaabbbaabbbbbbaabbabbbabaabaaaabbabababbababababbabbbabaaabbbaabaaababadaaaaaaaaaaaaaaaaaaaaaaef' },
   'استماع مكرر_ 04 _.pdf': { key: 'frequent-listening', bytes: 744714, title: 'الاستماع الأكثر تكرارًا', badge: 'محلول', pages: 19, mega: 1, text: 'frequent-listening' },
+  'نموذج_52__angel_.pdf': { key: 'model-52', bytes: 716181, title: 'نموذج 52 · angel', badge: 'محلول', pages: 39, mega: 1, text: 'model-52' },
+  'نموذج_52__angel__غير_محلول.pdf': { key: 'model-52-blank', bytes: 437664, title: 'نموذج 52 · angel', badge: 'غير محلول', pages: 39, mega: 1, text: 'model-52-blank' },
   'reading-practice.pdf': { key: 'practice', bytes: 420490, title: 'قطع محاكية من إعداد المنصة', badge: 'محلول', pages: 20, mega: 1, text: 'practice' },
   'reading-practice-blank.pdf': { key: 'practice-blank', bytes: 392781, title: 'قطع محاكية من إعداد المنصة', badge: 'غير محلول', pages: 20, mega: 1, text: 'practice' }
 };
+/* A model that came later as a file of its own, holding both sections. */
+const PDF_OWN_MODELS = Object.fromEntries([['grammar-45', 27], ['reading-50', 1]].map(([model, page]) => [model, { solved: 'نموذج_52__angel_.pdf', blank: 'نموذج_52__angel__غير_محلول.pdf', page }]));
 const PDF_HEIGHTS = { a: 842, b: 420, c: 894, d: 303, e: 832, f: 402 };
 /* Where the unsolved listening file differs from the solved one, by the end of the question's id: another place, or not in it at all.
    Last, the height of the questions that stand only in the "most repeated" files. */
@@ -2738,12 +2762,17 @@ const pdfPageOf = url => Number(/#page=(\d+)/.exec(url || '')?.[1]) || 0;
 function pdfContents(key) {
   const data = window.HASSANI_MODELS_DATA || {}, blank = key.replace('-blank', '');
   if (blank === 'practice') return Object.values(READING_OWN_TEXTS).map((t, i) => ({ title: t.title, page: READING_OWN_STARTS[i] }));
+  if (blank === 'model-52') {
+    const starts = [...new Map((data.reading || []).find(m => m.number === 50)?.questions.map(q => [q.pieceName, { title: q.pieceName, page: Number(/^r-50-(\d+)/.exec(q.passageId)?.[1]) || q.page }])).values()];
+    return [...starts, { title: 'القرامر', page: 27 }];
+  }
   if (key.endsWith('-blank')) return HASSANI_PRACTICE_STARTS[blank].map((page, i) => ({ title: `نموذج ${i + 1}`, page }));
-  if (data[key]) return data[key].map(m => ({ title: /نموذج/.test(m.title) ? m.title.replace(/^.*?(نموذج)/, '$1') : m.title, page: pdfPageOf(m.pdfUrl) })).filter(m => m.page).sort((a, b) => a.page - b.page);
+  const here = url => { const own = PDF_FILES[String(url || '').split('/').pop().split('#')[0]]; return !own || own.key === key; };   // a later model stands in another file
+  if (data[key]) return data[key].filter(m => here(m.pdfUrl)).map(m => ({ title: /نموذج/.test(m.title) ? m.title.replace(/^.*?(نموذج)/, '$1') : m.title, page: pdfPageOf(m.pdfUrl) })).filter(m => m.page).sort((a, b) => a.page - b.page);
   const section = key.replace('frequent-', '');
-  if (section === 'grammar') return (window.STEP_FREQUENT || []).filter(g => g.key === section).map(g => ({ title: g.title, page: g.page }));
+  if (section === 'grammar') return (window.STEP_FREQUENT || []).filter(g => g.key === section && !g.added).map(g => ({ title: g.title, page: g.page }));
   const seen = new Set(), rows = [];
-  for (const m of data.frequent || []) if (m.targetSection === section) for (const q of m.questions) if (q.pieceName && !seen.has(q.pieceName)) { seen.add(q.pieceName); rows.push({ title: q.pieceName, page: q.sourcePage }); }
+  for (const m of data.frequent || []) if (m.targetSection === section) for (const q of m.questions) if (q.pieceName && !q.added && !seen.has(q.pieceName)) { seen.add(q.pieceName); rows.push({ title: q.pieceName, page: q.sourcePage }); }
   return rows.sort((a, b) => a.page - b.page);
 }
 
@@ -2828,7 +2857,7 @@ function questionPlace(q, answered) {
   const own = [q.ref, q.originalQuestionId, q.id].map(v => String(v || '').split(':').pop()), id = own.find(v => PDF_QUESTION.test(v));
   const kept = q.sourceUrl || '', page = Number(q.sourcePage || q.page) || pdfPageOf(kept);
   if (id) {
-    const [, section, model, first, high, tail] = PDF_QUESTION.exec(id), solved = `${section}-models-${{ grammar: 44, reading: 49, listening: 26 }[section]}.pdf`;
+    const [, section, model, first, high, tail] = PDF_QUESTION.exec(id), later = PDF_OWN_MODELS[`${section}-${model}`], solved = later?.solved || `${section}-models-${{ grammar: 44, reading: 49, listening: 26 }[section]}.pdf`;
     const moved = section === 'listening' && PDF_PLACES.moved[tail], blank = !answered && !(section === 'listening' && PDF_PLACES.absent.includes(tail));
     const edited = !q.isFrequent && page && page !== Number(first);   // moved to another page from the developer's panel
     let top = Number(high) / 100, at = Number(first), end = 0;
@@ -2837,8 +2866,8 @@ function questionPlace(q, answered) {
       for (const other of m.questions) { const o = PDF_QUESTION.exec(String(other.originalQuestionId || other.id)); if (o && o[3] === first && o[4] / 100 > top + 8 && (!end || o[4] / 100 < end)) end = o[4] / 100; }
     }
     if (blank && moved) { const by = moved[1] - top; at = moved[0]; top = moved[1]; end = end && end + by; }
-    if (edited) return { url: 'pdf/' + solved, page };
-    return { url: 'pdf/' + encodeURIComponent(blank ? HASSANI_PRACTICE_FILES[section] : solved), page: at, top, end, note: `نموذج ${model} · صفحة ${at}` };
+    if (edited) return { url: 'pdf/' + encodeURIComponent(solved), page };
+    return { url: 'pdf/' + encodeURIComponent(blank ? later?.blank || HASSANI_PRACTICE_FILES[section] : solved), page: at, top, end, note: `نموذج ${model} · صفحة ${at}` };
   }
   const ours = READING_OWN_PLACES[own.find(v => Object.hasOwn(READING_OWN_PLACES, v))];   // written for the platform, in a file of their own
   if (ours) return { url: `pdf/reading-practice${answered ? '' : '-blank'}.pdf`, page: ours[0], top: ours[1], end: ours[2], note: `قطع المنصة · صفحة ${ours[0]}` };
@@ -3474,7 +3503,7 @@ function siteFooterHtml() {
       </div>
 
       <div class="subtle-box rounded-xl px-4 py-3 text-xs leading-relaxed" style="color: var(--text-secondary);">
-        نماذج القراءة والقرامر والاستماع من ملفات الحساني: إعداد وترجمة عبدالله الحساني، بإشراف الأستاذة فاطم، وتأسيس الأكاديمية للمهندس أنور. حقوق المواد لأصحابها.
+        نماذج القراءة والقرامر والاستماع من ملفات الحساني: إعداد وترجمة عبدالله الحساني، بإشراف الأستاذة فاطم، وتأسيس الأكاديمية للمهندس أنور. النموذج 52 (قرامر 45 وريدنق 50): جمع وترتيب angel (@Real_MaL4Kx9)، قناة t.me/STEP_5117، وحقوقه لـ angel. حقوق المواد لأصحابها.
       </div>
 
       <div class="subtle-box rounded-xl px-4 py-3 text-xs leading-relaxed" style="color: var(--text-secondary);">
@@ -6338,7 +6367,7 @@ function toggleLessonComplete(lessonId) {
         const number = reading ? entry.model : entry.number;
         const id = `hassani-${key}-${number}`;
         const title = entry.displayTitle || `${prefix} — نموذج ${String(number).padStart(2, '0')}`;
-        const source = `نماذج الحساني (${label})`;
+        const source = entry.credit ? entry.source : `نماذج الحساني (${label})`;
         const questions = (entry.questions || []).map(q => {
           const passage = entry.passages?.[q.passageId];
           return {
@@ -6352,8 +6381,9 @@ function toggleLessonComplete(lessonId) {
         const startPage = entry.sourcePage || HASSANI_READING_PDF_STARTS[number - 1] || questions[0]?.page;
         const model = {
           id, number, section: key, sectionLabel: label, source, isFrequent: false, title, questions,
-          pdfUrl: reading ? `pdf/reading-models-49.pdf#page=${startPage}` : entry.pdfUrl,
-          summary: `كويز من ${questions.length} سؤالاً. ${HASSANI_CREDITS[key]}`
+          credit: entry.credit,   // of a model that is not from the Hassani files
+          pdfUrl: reading && !entry.credit ? `pdf/reading-models-49.pdf#page=${startPage}` : entry.pdfUrl,
+          summary: `كويز من ${questions.length} سؤالاً. ${entry.credit || HASSANI_CREDITS[key]}`
         };
         data[key].push(model);
         if (typeof registerCentralModelItem === 'function') registerCentralModelItem(model);
@@ -6374,8 +6404,8 @@ function toggleLessonComplete(lessonId) {
         if (item.ref && !original) continue; // hidden model or removed question
         const question = {
           ...original, ...item, modelId:id, modelTitle:title, section:key, isFrequent:true,
-          source:`${source} · ص ${item.page}`, sourcePage:item.page,
-          sourcePages:item.sourcePages || [item.page], sourceUrl:`${pdf}#page=${item.page}`,
+          source:`${source}${item.added ? ` · نموذج ${item.added} (angel)` : ''} · ص ${item.page}`, sourcePage:item.page,
+          sourcePages:item.sourcePages || [item.page], sourceUrl:`${item.pdf || pdf}#page=${item.page}`,
           originalSourceUrl:original?.sourceUrl, sourceQuestionNumber:item.sourceQuestionNumber ?? null
         };
         if (!original) {
