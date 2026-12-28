@@ -8340,13 +8340,15 @@ function restoredPassage(q) {
   restoredPassages ||= new Map(Object.entries(READING_RESTORED).flatMap(([key, ids]) => ids.map(id => ['pdf-reading-' + id, READING_RESTORED_TEXTS[key]])));
   return [q.ref, q.originalQuestionId, q.id].map(id => restoredPassages.get(String(id || '').split(':').pop())).find(Boolean);
 }
+// With no text to show, a passage that has only an Arabic name goes by it. A label of a lone question is not a name.
+const arabicPassageName = name => /^(?:مفردات|مرجع|استخدام كلمة|أسئلة قراءة|فهرس|محفوظات|مرادفات|قطعة من النموذج)/.test(String(name || '').trim()) ? '' : String(name || '').trim();
 function passagePaneOf(q) {
   const scan = q.passage?.trim() ? '' : renderPassageScan(q), whole = scan ? null : restoredPassage(q);
   const name = englishPassageName(whole?.title || q.pieceName), image = q.image || '', text = whole?.text || (q.passage?.trim() ? q.passage : '');
   const figure = image ? `<figure class="quiz-reference-figure"><img tabindex="0" role="button" src="${escapeHtml(resolvePlatformAssetUrl(image))}" alt="${escapeHtml(q.imageAlt || 'شكل توضيحي مرتبط بالسؤال')}" decoding="async">${q.imagePage || q.page ? `<figcaption>من ملف النموذج — صفحة ${escapeHtml(q.imagePage || q.page)}</figcaption>` : ''}</figure>` : '';
   const body = figure + (q.passageIntro?.trim() ? `<p class="reading-intro" dir="auto">${escapeHtml(q.passageIntro)}</p>` : '') + (text ? `<div class="reading-words font-en" dir="auto">${escapeHtml(text)}</div>` : scan);
   return body ? { key: [questionPiece(q), image, text.length].join('|'), name, body }
-    : { key: 'none|' + q.id, name, body: `<p class="reading-none">لا يوجد نص هذه القطعة حتى الآن</p>`, missing: true };
+    : { key: 'none|' + q.id, name, body: `<p class="reading-none">لا يوجد نص هذه القطعة حتى الآن</p>`, name: name || arabicPassageName(q.pieceName), missing: true };
 }
 function placePassagePane(root, pane, q) {
   const on = isReadingQuestion(q);
@@ -8358,7 +8360,7 @@ function placePassagePane(root, pane, q) {
   if (pane.dataset.piece === key) return true;
   pane.dataset.piece = key;
   pane.classList.remove('is-tall');
-  pane.innerHTML = `<div class="reading-head${title ? '' : ' is-bare'}"><h2 dir="${name ? 'ltr' : 'rtl'}"${name ? '' : ' style="text-align:right"'}>${escapeHtml(title)}</h2>${missing ? '' : '<button type="button" class="reading-grow" onclick="growPassagePane(this)" aria-expanded="false">تكبير القطعة</button>'}</div>
+  pane.innerHTML = `<div class="reading-head${title ? '' : ' is-bare'}"><h2 ${/[\u0600-\u06ff]/.test(title) ? 'dir="rtl" style="text-align:right"' : 'dir="ltr"'}>${escapeHtml(title)}</h2>${missing ? '' : '<button type="button" class="reading-grow" onclick="growPassagePane(this)" aria-expanded="false">تكبير القطعة</button>'}</div>
     <div class="reading-text" tabindex="0" role="region" aria-label="نص القطعة">${body}</div>`;
   pane.querySelectorAll('.quiz-reference-figure img').forEach(img => img.addEventListener('error', () => { img.closest('figure').classList.add('quiz-reference-figure--missing'); img.remove(); }, { once: true }));
   return true;
