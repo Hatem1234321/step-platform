@@ -262,7 +262,7 @@
 
   /* ---------- done has a green edge: the site marks its cards itself, these are the ones it leaves plain ---------- */
   const dressPlans = () => {
-    $$('#view-plans :is([data-day-lesson-done],[data-day-model-done])').forEach(b => b.closest('.elevated-box')?.toggleAttribute('data-done', b.textContent.trim() === 'إلغاء'));
+    $$('#view-plans :is([data-day-lesson-done],[data-day-model-done])').forEach(b => b.closest('.elevated-box')?.toggleAttribute('data-done', ['إلغاء', 'Cancel'].includes(b.textContent.trim())));
     $$('#view-plans [data-toggle-task]').forEach(b => b.parentElement.toggleAttribute('data-done', !!$('.line-through', b)));
     rail();   // last, because it measures the page
   };

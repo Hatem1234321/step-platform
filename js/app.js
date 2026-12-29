@@ -2387,7 +2387,7 @@ function findTopBrandTargets() {
   const titlePlaces = 'header *, nav *, aside *, #mainApp *';
   const allEls = Array.from(document.querySelectorAll('[data-brand-home], #brandTitle, #appTitle, #topBrandTitle'));
   const titleWords = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-  while (titleWords.nextNode()) if (titleWords.currentNode.data.includes('منصة ستيب')) allEls.push(titleWords.currentNode.parentElement);
+  while (titleWords.nextNode()) if (/منصة ستيب|STEP Platform/.test(titleWords.currentNode.data)) allEls.push(titleWords.currentNode.parentElement);
 
   allEls.forEach(el => {
     if (!el.matches(titlePlaces)) return;
@@ -2402,7 +2402,7 @@ function findTopBrandTargets() {
 
     if (
       el.matches('[data-brand-home], #brandTitle, #appTitle, #topBrandTitle') ||
-      directText.includes('منصة ستيب')
+      /منصة ستيب|STEP Platform/.test(directText)
     ) {
       const clickable = el.matches('a, button') ? el : (el.closest('a, button') || el);
       if (!clickable.querySelector('#closeSidebarBtn, #openSidebarBtn, #mobileMenuBtn, button')) {
@@ -2470,7 +2470,7 @@ function applyBetaBadgeNextToPlatformName() {
 
     if (!labelEl || labelEl.querySelector('[data-platform-beta="1"]')) return;
     const text = (labelEl.textContent || '').trim();
-    if (!text.includes('منصة ستيب')) return;
+    if (!/منصة ستيب|STEP Platform/.test(text)) return;
 
     const betaSpan = document.createElement('span');
     betaSpan.dataset.platformBeta = '1';
@@ -2478,7 +2478,7 @@ function applyBetaBadgeNextToPlatformName() {
     betaSpan.textContent = 'BETA';
 
     const textNode = Array.from(labelEl.childNodes).find(
-      n => n.nodeType === Node.TEXT_NODE && (n.textContent || '').includes('منصة ستيب')
+      n => n.nodeType === Node.TEXT_NODE && /منصة ستيب|STEP Platform/.test(n.textContent || '')
     );
 
     if (textNode) {
@@ -2913,6 +2913,7 @@ document.addEventListener('click', event => {
 });
 /* pdf:end */
 function renderFAQAnswer(answer) {
+  answer = window.stepI18n?.t(answer) ?? answer;
   const internal = /^#(?:plan(?::(?:grammar(?::g-(?:17|18))?|grammar-training|reading|listening|listening-training))?|hassani(?::(?:listening|reading|reading-frequent))?|mocks|mistakes)$/;
   const tidy = line => /\]\(/.test(line) ? line : line.replace(/^\s*(?:(?:\p{Extended_Pictographic}|\ufe0f|\u200d)+\s*)+/u, '').replace(/^\s*[-–]\s*(?=\S)/, '• ')
     .replace(/(^|[.،:]\s*)([^()\n.،:]{2,60}?)\s*\((https:\/\/[^\s()]+)\)/g, '$1[$2]($3)').replace(/(^|[\s(])(https:\/\/[^\s()\]]+)(?=$|[\s)])/g, (all, before, url) => `${before}[${url}](${url})`);
@@ -4059,7 +4060,7 @@ function startBrandNewCustomPlan() {
     snapshot.active = false;
     archived.unshift({
       id: `plan-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      savedAt: new Date().toLocaleDateString('ar-SA'),
+      savedAt: new Date().toLocaleDateString(window.stepLang?.now === 'en' ? 'en-GB' : 'ar-SA'),
       plan: snapshot
     });
   }
@@ -4096,7 +4097,7 @@ function loadArchivedCustomPlan(archiveId) {
     currentSnapshot.active = false;
     archived.unshift({
       id: `plan-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      savedAt: new Date().toLocaleDateString('ar-SA'),
+      savedAt: new Date().toLocaleDateString(window.stepLang?.now === 'en' ? 'en-GB' : 'ar-SA'),
       plan: currentSnapshot
     });
   }
@@ -5025,7 +5026,7 @@ function renderPlansSection() {
   const filteredLessonsForPicker = allLessonsCatalog.filter(l => {
     const secOk = l.section === dayLessonFilterSection;
     const q = dayLessonSearchText.trim().toLowerCase();
-    const txtOk = !q || `${l.title} ${l.sectionLabel} ${l.id}`.toLowerCase().includes(q);
+    const txtOk = !q || `${l.title} ${l.sectionLabel} ${l.id} ${window.stepI18n?.t(l.title) ?? ''} ${window.stepI18n?.t(l.sectionLabel) ?? ''}`.toLowerCase().includes(q);
     return secOk && txtOk;
   });
 
@@ -5057,7 +5058,7 @@ function renderPlansSection() {
     if (!q) return true;
     const numMatch = /^\d+$/.test(q) ? parseInt(q, 10) : null;
     if (numMatch !== null && m.number === numMatch) return true;
-    return `${m.title} ${m.sectionLabel} ${m.number}`.toLowerCase().includes(q);
+    return `${m.title} ${m.sectionLabel} ${m.number} ${window.stepI18n?.t(m.title) ?? ''} ${window.stepI18n?.t(m.sectionLabel) ?? ''}`.toLowerCase().includes(q);
   });
 
   const dayButtonsHtml = Array.from({ length: totalDays }, (_, idx) => {
@@ -9009,7 +9010,7 @@ function addQuestionToMistakes(section, questionObj, userChoiceIdx) {
   const entry = {
     ...questionObj,
     lastWrongIndex: userChoiceIdx,
-    savedAt: new Date().toLocaleDateString('ar-SA')
+    savedAt: new Date().toLocaleDateString(window.stepLang?.now === 'en' ? 'en-GB' : 'ar-SA')
   };
 
   if (existingIdx !== -1) {
@@ -9480,6 +9481,10 @@ function renderSettingsUI() {
   const lightBtn = document.getElementById('modeLightBtn');
   if (darkBtn) darkBtn.className = `py-3 px-4 rounded-xl text-sm font-semibold cursor-pointer transition ${isDark ? 'accent-btn' : 'subtle-box'}`;
   if (lightBtn) lightBtn.className = `py-3 px-4 rounded-xl text-sm font-semibold cursor-pointer transition ${!isDark ? 'accent-btn' : 'subtle-box'}`;
+  for (const [id, code] of [['langArBtn', 'ar'], ['langEnBtn', 'en']]) {
+    const button = document.getElementById(id);
+    if (button) button.className = `py-3 px-4 rounded-xl text-sm font-semibold cursor-pointer transition ${window.stepLang?.now === code ? 'accent-btn' : 'subtle-box'}`;
+  }
 
   const picker = document.getElementById('accentColorPicker');
   const label = document.getElementById('accentHexLabel');

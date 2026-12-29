@@ -59,7 +59,7 @@ function mockHistory() {
     <h2 class="font-bold">نتائج محاولاتي</h2>
     ${results.map((result,index) => `<button type="button" onclick="showMockResult(state.mockExamResults[${index}])">
       ${mockScore(result)}<span><b>${mockResultTitle(result)}</b>
-      <small>${new Date(result.date).toLocaleDateString('ar-SA-u-ca-gregory')} · <bdi>${formatDurationArabic(result.elapsedSeconds || 0).clock}</bdi></small></span>
+      <small>${new Date(result.date).toLocaleDateString(window.stepLang?.now === 'en' ? 'en-GB' : 'ar-SA-u-ca-gregory')} · <bdi>${formatDurationArabic(result.elapsedSeconds || 0).clock}</bdi></small></span>
       <span>عرض التحليل ‹</span></button>`).join('')}
   </section>`;
 }
