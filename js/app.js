@@ -3187,7 +3187,9 @@ const TAB_STEPS = {
   pressStart: key => { if (START_KEYS.includes(key)) document.querySelector(`[data-${key}]`)?.click(); },
   openTraining: (section, tab) => { navigateTo('plan'); switchPlanSection(section); tabPress('[data-grammar-tab]', 'grammarTab', tab); },
   openRule: rule => { TAB_STEPS.openTraining('grammar', 'training'); tabPress('[data-rule]', 'rule', rule); },
-  openSkill: skill => { TAB_STEPS.openTraining('reading', 'training'); tabPress('[data-skill]', 'skill', skill); },
+  openSkill: skill => { TAB_STEPS.openReadingWay('skills'); tabPress('[data-skill]', 'skill', skill); },
+  openReadingWay: way => { TAB_STEPS.openTraining('reading', 'training'); tabPress('[data-reading-way]', 'readingWay', way); },
+  openPassage: key => { TAB_STEPS.openReadingWay('passages'); tabPress('[data-passage]', 'passage', key); },
   openPlanDay: (day, category = '') => { navigateTo('plans'); tabPress('[data-plan-day]', 'planDay', String(day)); if (category) tabPress('[data-day-picker-cat]', 'dayPickerCat', category); },
   openMockResult: index => { navigateTo('mocks'); if (state.mockExamResults[index]) showMockResult(state.mockExamResults[index]); },
   openReport: kind => { [...document.querySelectorAll('[data-report]')].find(b => { try { return JSON.parse(b.dataset.report).kind === kind; } catch { return false; } })?.click(); },
@@ -3216,6 +3218,8 @@ function tabStepsOf(target) {
   if (data.grammarTab) return [['openTraining', activePlanSection, data.grammarTab]];
   if (data.rule) return [['openRule', data.rule]];
   if (data.skill) return [['openSkill', data.skill]];
+  if (data.readingWay) return [['openReadingWay', data.readingWay]];
+  if (data.passage) return [['openPassage', data.passage]];
   if (data.planDay) return [['openPlanDay', data.planDay]];
   if (data.dayPickerCat) return [['openPlanDay', String(selectedCustomPlanDay), data.dayPickerCat]];
   if (data.report && !document.body.classList.contains('quiz-running')) { const { kind } = JSON.parse(data.report); return kind === 'question' ? null : [['navigateTo', activeNav], ['openReport', kind]]; }
@@ -6476,6 +6480,7 @@ function toggleLessonComplete(lessonId) {
 
     rebuildGrammarPractice(data.grammar);
     rebuildReadingPractice(data);
+    rebuildReadingPassages(data);
     return data;
   }
   let HASSANI_MODELS = buildModels();

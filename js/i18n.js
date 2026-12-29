@@ -15,5 +15,5 @@
   document.documentElement.lang = 'en';
   document.documentElement.dir = 'ltr';
   // Written in place so they run, in this order, before the site's own deferred scripts.
-  for (const name of ['lang-en-ui', 'lang-en-content', 'i18n-en']) document.write(`<script defer src="js/${name}.js?v=en2"><\/script>`);
+  for (const name of ['lang-en-ui', 'lang-en-content', 'i18n-en']) document.write(`<script defer src="js/${name}.js?v=en3"><\/script>`);
 })();

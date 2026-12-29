@@ -120,7 +120,6 @@ const testEnglishLinks = [
     "level": "B1+"
   }
 ];
-const blogPage = (title, page) => ({ title, url: `https://stepenglishtest.blogspot.com/p/${page}.html` });
 const councilPage = level => (title, page) => ({ title, level, url: `https://learnenglish.britishcouncil.org/free-resources/reading/${level.toLowerCase()}/${page}` });
 const councilB1 = councilPage('B1'), councilB2 = councilPage('B2');
 const eslStory = (title, page) => ({ title, url: `https://www.esl-lab.com/stories/${page}/` });
@@ -128,14 +127,6 @@ const cambridgePage = (title, page) => ({ title, url: `https://www.cambridgeengl
 const linguaPage = (title, page, level = 'B2') => ({ title, level, url: `https://lingua.com/english/reading/${page}/` });
 // Only texts as hard as the passages of the models and the published B1+ tests were taken from each site.
 const READING_SOURCES = [
-  { id: 'step-blog', title: 'اختبار ستيب بدون تعقيد', level: 'بأسلوب ستيب',
-    about: 'موقع عربي مخصص لاختبار ستيب. قطعه مكتوبة بأسلوب الاختبار، وبعضها من القطع المتكررة مثل الأم الكورية وجسر الملك فهد.',
-    use: 'اقرأ القطعة، ثم حل أسئلتها في الصفحة نفسها. ابدأ به إذا كان اختبارك قريبًا.',
-    links: [
-      blogPage('الأم الكورية', 'blog-page_8'), blogPage('جسر الملك فهد', 'blog-page_10'), blogPage('النجوم', 'blog-page_11'),
-      blogPage('الحرب العالمية الثانية', 'blog-page_13'), blogPage('صفار البيض', 'import-urlhttpsfonts'), blogPage('تاريخ صناعة الورق', 'passage-6'),
-      blogPage('جزر هاواي وسبب ظهورها', 'passage-7'), blogPage('عمل المساعد القانوني', 'passage-8'), blogPage('فراولة كاليفورنيا', 'passage-9')
-    ] },
   { id: 'british-council', title: 'British Council', level: 'B1 – B2',
     about: 'موقع المجلس الثقافي البريطاني لتعلم الإنجليزية. يبدأ الدرس بتمرين على المفردات، وبعده النص، ثم أسئلة تصحح نفسها.',
     use: 'لا تتجاوز تمرين المفردات؛ فهو يجهزك للنص ويزيد حصيلتك لأسئلة المصطلحات.',
@@ -193,9 +184,46 @@ function openReadingSkill(id, part = 0) {
   else startRunner(config);
 }
 
+const readingPassageKey = passage => `reading-passage:v1:${passage.key}`;
+function openReadingPassage(key) {
+  const passage = (window.READING_PASSAGE_BANK || []).flatMap(topic => topic.passages).find(item => item.key === key);
+  if (!passage) return;
+  const config = { mode: 'reading_skill', section: 'reading', sectionLabel: 'تدريب القراءة', title: passage.title, progressKey: readingPassageKey(passage), questions: passage.questions };
+  const saved = getSavedRunnerProgress(config.progressKey);
+  if (saved && !saved.completed) showRunnerResumeDialog(config, saved);
+  else startRunner(config);
+}
+
+// The page is two ways to practise. The chosen one stays chosen while the platform is open.
+let readingWay = 'skills';
 function renderReadingPractice(container) {
-  const skills = window.READING_SKILL_BANK || [];
-  const skillCards = skills.map(skill => {
+  const skills = window.READING_SKILL_BANK || [], topics = window.READING_PASSAGE_BANK || [], passages = topics.flatMap(topic => topic.passages);
+  const count = list => list.reduce((n, item) => n + item.questions.length, 0);
+  const way = (id, title, text, total) => `<button type="button" class="${readingWay === id ? 'accent-btn' : 'subtle-box'} rounded-2xl" data-reading-way="${id}" aria-pressed="${readingWay === id}">
+      <strong>${title}</strong><span>${text}</span><small>${total}</small></button>`;
+  container.innerHTML = `<div class="reading-ways">${way('skills', 'تدريب على مهارة محددة', 'اختر نوع السؤال الذي يصعب عليك وتدرب عليه وحده.', readingCount(count(skills)))}${
+    way('passages', 'تدريب على القطع', 'اختر قطعة من النماذج، اقرأ نصها وحل أسئلتها.', arabicCount(passages.length, 'قطعة', 'قطعتان', 'قطع', 'قطعة') + ' · ' + readingCount(count(passages)))}</div>`
+    + (readingWay === 'skills' ? readingSkillCards(skills) : readingPassageLists(topics) + readingSourceLists());
+  for (const button of container.querySelectorAll('[data-reading-way]')) button.onclick = () => {
+    if (readingWay === button.dataset.readingWay) return;
+    readingWay = button.dataset.readingWay;
+    renderReadingPractice(container);
+    container.querySelector('[data-reading-way][aria-pressed=true]').focus({ preventScroll: true });
+  };
+  for (const button of container.querySelectorAll('[data-skill]')) {
+    const [id, part] = button.dataset.skill.split(':');
+    button.onclick = () => openReadingSkill(id, Number(part));
+  }
+  for (const button of container.querySelectorAll('[data-passage]')) button.onclick = () => openReadingPassage(button.dataset.passage);
+  container.querySelectorAll('[data-reading-list]').forEach(details => details.addEventListener('toggle', () => {
+    if (details.open) window.__activeReadingList = details.dataset.readingList;
+    else if (window.__activeReadingList === details.dataset.readingList) window.__activeReadingList = null;
+  }));
+  bindTrainingCompletion(container);
+}
+
+function readingSkillCards(skills) {
+  return `<div class="rule-training-grid">${skills.map(skill => {
     const states = skill.parts.map((questions, part) => {
       const key = readingPartKey(skill, part);
       return getSavedRunnerProgress(key) ? 'open' : state.completedQuizzes.includes(key) ? 'done' : '';
@@ -207,42 +235,45 @@ function renderReadingPractice(container) {
       <p class="text-sm">${readingCount(skill.questions.length)}${status ? ' · ' + status : ''}</p>
       <p class="skill-hint text-xs leading-6">${escapeHtml(skill.hint)}</p>
       <div class="skill-parts">${skill.parts.map((questions, part) => `<button type="button" class="accent-btn rounded-xl px-4 py-2 text-sm font-bold" data-skill="${skill.id}:${part}" aria-label="${escapeHtml(skill.title)}، ${skill.parts.length > 1 ? `الجزء ${part + 1}، ` : ''}${readingCount(questions.length)}">${label(states[part], part)}</button>`).join('')}</div></article>`;
-  }).join('');
-  const intro = (title, text, badge) => `<div class="surface-card rounded-2xl p-4 sm:p-5 space-y-2">
-      <h2 class="font-bold text-base">${title}</h2>
-      <p class="text-xs sm:text-sm leading-6" style="color:var(--text-muted)">${text}</p>
-      <div class="accent-badge inline-flex rounded-full px-3 py-1 text-[11px] font-semibold">${badge}</div>
-    </div>`;
-  const sources = READING_SOURCES.map(source => {
-    const done = source.links.filter(link => state.completedLessons.includes(readingLinkId(source, link.url))).length;
-    return `<details class="surface-card rounded-2xl overflow-hidden listening-training-category" data-reading-source="${source.id}" ${window.__activeReadingSource === source.id ? 'open' : ''}>
+  }).join('')}</div>`;
+}
+
+const readingList = (id, name, badge, body) => `<details class="surface-card rounded-2xl overflow-hidden listening-training-category" data-reading-list="${id}" ${window.__activeReadingList === id ? 'open' : ''}>
       <summary class="p-4 sm:p-5 flex items-center justify-between gap-3 cursor-pointer font-bold text-sm">
-        <span class="source-name"><bdi>${escapeHtml(source.title)}</bdi><bdi class="source-level">${escapeHtml(source.level)}</bdi></span>
-        <span class="flex items-center gap-2"><span class="accent-badge rounded-full px-2.5 py-1 text-[11px]" data-training-count>${done}/${source.links.length} مكتمل</span><span class="training-chevron" aria-hidden="true"></span></span>
+        <span class="source-name">${name}</span>
+        <span class="flex items-center gap-2"><span class="accent-badge rounded-full px-2.5 py-1 text-[11px]" data-training-count>${badge}</span><span class="training-chevron" aria-hidden="true"></span></span>
       </summary>
-      <div class="listening-training-reveal">
-        <div class="source-about text-xs sm:text-sm leading-7"><p>${escapeHtml(source.about)}</p><p><strong>كيف تستفيد منه؟</strong> ${escapeHtml(source.use)}</p></div>
+      <div class="listening-training-reveal">${body}</div></details>`;
+
+// "الاسم · Name": the Arabic name, and the English one under it. In English the second says it alone.
+function passageHeading(title) {
+  const [arabic, english] = title.split(' · ');
+  return window.stepLang?.now === 'en' ? escapeHtml(english) : `${escapeHtml(arabic)}<bdi dir="ltr">${escapeHtml(english)}</bdi>`;
+}
+function readingPassageLists(topics) {
+  return `<div class="space-y-3">${topics.map(topic => {
+    const states = topic.passages.map(passage => getSavedRunnerProgress(readingPassageKey(passage)) ? 'open' : state.completedQuizzes.includes(readingPassageKey(passage)) ? 'done' : '');
+    return readingList('topic-' + topic.id, escapeHtml(topic.title), `${states.filter(s => s === 'done').length}/${topic.passages.length} مكتمل`,
+      `<div class="reading-practice passage-list">${topic.passages.map((passage, i) => `<article class="subtle-box" data-completed-lesson="${states[i] === 'done' ? 1 : 0}">
+          <h3>${passageHeading(passage.title)}</h3>
+          <p>${[readingCount(passage.questions.length), passage.frequent && 'من الأكثر تكرارًا', { open: 'قيد التدريب', done: 'مكتمل' }[states[i]]].filter(Boolean).join(' · ')}</p>
+          <div><button type="button" class="accent-btn" data-passage="${passage.key}" aria-label="${escapeHtml(passage.title)}">${stepLayout.button(states[i] === 'open' ? 'resumeQuiz' : 'startQuiz')}</button></div>
+        </article>`).join('')}</div>`);
+  }).join('')}</div>`;
+}
+
+function readingSourceLists() {
+  return `<div class="reading-more"><h2>قطع من مواقع أخرى</h2><p>قطع بمستوى الاختبار تفتح في صفحة جديدة، ثم ترجع وتحددها كمكتملة.</p></div>
+    <div class="space-y-3">${READING_SOURCES.map(source => {
+    const done = source.links.filter(link => state.completedLessons.includes(readingLinkId(source, link.url))).length;
+    return readingList('source-' + source.id, `<bdi>${escapeHtml(source.title)}</bdi><bdi class="source-level">${escapeHtml(source.level)}</bdi>`, `${done}/${source.links.length} مكتمل`,
+      `<div class="source-about text-xs sm:text-sm leading-7"><p>${escapeHtml(source.about)}</p><p><strong>كيف تستفيد منه؟</strong> ${escapeHtml(source.use)}</p></div>
         <div class="reading-practice">${source.links.map(link => `<article class="subtle-box">
           <h3 dir="auto">${escapeHtml(link.title)}${link.level ? ` <span class="text-xs font-semibold" style="color:var(--text-muted)">${link.level}</span>` : ''}</h3>
           <div><a class="accent-btn" target="_blank" rel="noopener noreferrer" href="${escapeHtml(link.url)}">${stepLayout.button('openPassage')}</a>
           <button class="elevated-box" type="button" data-read-done="${readingLinkId(source, link.url)}"></button></div>
-        </article>`).join('')}</div>
-      </div></details>`;
-  }).join('');
-  const total = skills.reduce((n, skill) => n + skill.questions.length, 0);
-  container.innerHTML = intro('تدريب على مهارة محددة', 'أسئلة القطع من النماذج مرتبة حسب مهارات القراءة الثمان، ومعها قطع محاكية من إعداد المنصة بمستوى <bdi dir="ltr">B1+</bdi> مع شرح إجاباتها.', readingCount(total))
-    + `<div class="rule-training-grid">${skillCards}</div>`
-    + intro('مصادر خارجية للتدريب', 'قطع وكويزات في مواقع أخرى، اخترنا منها ما يناسب مستوى الاختبار. تفتح كل قطعة في صفحة جديدة، ثم ترجع وتحددها كمكتملة.', `${READING_SOURCES.length} مصادر · ${arabicCount(READING_SOURCES.reduce((n, s) => n + s.links.length, 0), 'رابط', 'رابطان', 'روابط', 'رابطًا')}`)
-    + `<div class="space-y-3">${sources}</div>`;
-  for (const button of container.querySelectorAll('[data-skill]')) {
-    const [id, part] = button.dataset.skill.split(':');
-    button.onclick = () => openReadingSkill(id, Number(part));
-  }
-  container.querySelectorAll('[data-reading-source]').forEach(details => details.addEventListener('toggle', () => {
-    if (details.open) window.__activeReadingSource = details.dataset.readingSource;
-    else if (window.__activeReadingSource === details.dataset.readingSource) window.__activeReadingSource = null;
-  }));
-  bindTrainingCompletion(container);
+        </article>`).join('')}</div>`);
+  }).join('')}</div>`;
 }
 
 // Shared behavior keeps the active category and keyboard focus on the same card.
@@ -265,7 +296,7 @@ function bindTrainingCompletion(container) {
       if (done) state.completedLessons.push(id);
       else state.completedLessons = state.completedLessons.filter(value => value !== id);
       paint(done);
-      const group = card.closest('[data-training-category],[data-reading-source]');
+      const group = card.closest('[data-training-category],[data-reading-list]');
       if (group) {
         const all = group.querySelectorAll('[data-listen-done],[data-read-done]'), count = [...all].filter(b => b.getAttribute('aria-pressed') === 'true').length;
         group.querySelector('summary .accent-badge').textContent = count + '/' + all.length + ' مكتمل';

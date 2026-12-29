@@ -303,7 +303,7 @@
   }
 
   /* ---------- outside the quiz: what you press takes its colour in place, and what it opens steps in at once ---------- */
-  const TABS = '[data-units-view],.plan-tab-btn,.mistake-tab-btn,.full-sec-btn,.freq-sub-btn,[data-grammar-tab],[data-listening-units-tab],[data-hassani-mistake-section],[data-plan-day],[data-day-picker-cat],[data-day-lesson-sec],[data-day-model-group],[data-day-model-sub],#emailTabLogin,#emailTabSignup';
+  const TABS = '[data-units-view],.plan-tab-btn,.mistake-tab-btn,.full-sec-btn,.freq-sub-btn,[data-grammar-tab],[data-reading-way],[data-listening-units-tab],[data-hassani-mistake-section],[data-plan-day],[data-day-picker-cat],[data-day-lesson-sec],[data-day-model-group],[data-day-model-sub],#emailTabLogin,#emailTabSignup';
   const GROUPS = '#fullModelsSelectorCard,#frequentMainSelectorCard';
   const LISTS = '#hassaniModelsList,#planSectionList,#mistakeSectionItems';
   $$('#modeDarkBtn,#emailTabLogin').forEach(b => { b.parentElement.dataset.look = 'tabs'; });
