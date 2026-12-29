@@ -2237,7 +2237,13 @@ function getMockQuestionPools() {
   // The listening questions of the models have no sound, so the simulator takes its own recordings.
   basic.listening = window.LISTENING_BANK || [];
   frequent.listening = [];
-  return { basic, frequent };
+  // What was written for the simulator stands apart, so that an exam takes its share of it.
+  const written = window.SIMULATOR_BANK || [], own = {
+    listening: basic.listening.filter(q => !/VOA/.test(q.source)),
+    reading: written.filter(q => q.section === 'reading'),
+    grammar: written.filter(q => q.section === 'grammar')
+  };
+  return { basic, frequent, own };
 }
 
 function hasMockReadingPassage(q) {
@@ -2268,6 +2274,18 @@ function selectMockReading(questions, count) {
   return (reachable.get(count) || []).flat();
 }
 
+// Questions of every hundred in a section, by where they come from. Listening is all from the platform's own recordings.
+const MOCK_SHARES = { reading: { own: 60, basic: 20, frequent: 20 }, grammar: { own: 50, basic: 30, frequent: 20 } };
+
+// One question from every rule before a second from any.
+function pickAcrossRules(questions, count) {
+  const rules = new Map();
+  for (const q of pickRandomSample(questions, questions.length)) rules.set(q.rule, [...(rules.get(q.rule) || []), q]);
+  const order = pickRandomSample([...rules.values()], rules.size), picked = [];
+  for (let turn = 0; picked.length < count && order.some(list => list[turn]); turn++) picked.push(...order.map(list => list[turn]).filter(Boolean));
+  return picked.slice(0, count);
+}
+
 function generateBalancedMockQuestions(totalCount = 100, pools = getMockQuestionPools()) {
   const total = Math.max(1, Math.floor(Number(totalCount) || 100));
   const isSmall = total === 50;
@@ -2275,22 +2293,23 @@ function generateBalancedMockQuestions(totalCount = 100, pools = getMockQuestion
   const listeningCount = isSmall ? 10 : 20;
   const readingCount = isSmall ? 20 : 40;
   const grammarCount = isSmall ? 20 : 40;
-  const frequentTotal = total / 10;
-  const frequentReading = selectMockReading(uniqueQuizQuestions(pools.frequent.reading), isSmall ? 2 : 4);
+  const share = (section, source) => (section === 'reading' ? readingCount : grammarCount) * MOCK_SHARES[section][source] / 100;
+  // The most repeated come first: their pool is the smallest, and a question or a passage among them is not taken again from its own model.
+  const frequentReading = selectMockReading(uniqueQuizQuestions(pools.frequent.reading), share('reading', 'frequent'));
   const readingKeys = new Set(frequentReading.map(quizQuestionKey));
   const reading = [
-    ...selectMockReading(uniqueQuizQuestions(pools.basic.reading.filter(q => !frequentReading.some(f => f.ref === q.id)), readingKeys), readingCount - frequentReading.length),
-    ...frequentReading
+    ...frequentReading,
+    ...selectMockReading(uniqueQuizQuestions(pools.basic.reading.filter(q => !frequentReading.some(f => f.ref === q.id || f.passage?.trim() && f.passage === q.passage)), readingKeys), share('reading', 'basic')),
+    ...selectMockReading(uniqueQuizQuestions(pools.own.reading), share('reading', 'own'))
   ];
-  const frequentListeningCount = 0;
-  const frequentGrammarCount = frequentTotal - frequentReading.length - frequentListeningCount;
-  const sampleSection = (section, count, frequentCount) => {
-    const frequent = pickRandomSample(uniqueQuizQuestions(pools.frequent[section]), frequentCount);
-    const used = new Set(frequent.map(quizQuestionKey));
-    return [...pickRandomSample(uniqueQuizQuestions(pools.basic[section], used), count - frequentCount), ...frequent];
-  };
-  const listening = selectMockReading(uniqueQuizQuestions(pools.basic.listening), listeningCount);   // whole recordings, with all of their questions
-  const grammar = sampleSection('grammar', grammarCount, frequentGrammarCount);
+  const frequentGrammar = pickRandomSample(uniqueQuizQuestions(pools.frequent.grammar), share('grammar', 'frequent'));
+  const grammarKeys = new Set(frequentGrammar.map(quizQuestionKey));
+  const grammar = [
+    ...frequentGrammar,
+    ...pickRandomSample(uniqueQuizQuestions(pools.basic.grammar, grammarKeys), share('grammar', 'basic')),
+    ...pickAcrossRules(uniqueQuizQuestions(pools.own.grammar, grammarKeys), share('grammar', 'own'))
+  ];
+  const listening = selectMockReading(uniqueQuizQuestions(pools.own.listening), listeningCount);   // whole recordings, with all of their questions
   if (listening.length !== listeningCount || reading.length !== readingCount || grammar.length !== grammarCount) return [];
   const shuffleQuestionGroups = (questions, section) => {
     if (section === 'grammar') return pickRandomSample(questions, questions.length);
@@ -7282,7 +7301,7 @@ function restoreMockQuestions(saved) {
       return question;
     }
     const section = question.examSection;
-    const source = question.isFrequent ? 'frequent' : 'basic';
+    const source = question.isFrequent ? 'frequent' : section === 'listening' || question.modelId === 'simulator-bank' ? 'own' : 'basic';
     const candidates = pools[source][section].filter(q => !used.has(quizQuestionKey(q)));
     const matchingPassage = candidates.find(q => q.modelId === question.modelId && q.passageId && q.passageId === question.passageId);
     const replacement = matchingPassage || pickRandomSample(candidates, 1)[0];
@@ -7467,7 +7486,7 @@ function renderMocksSection() {
         <article class="subtle-box rounded-2xl p-5 space-y-4"><h2 class="font-bold text-lg">المحاكي الأساسي</h2><p class="text-sm leading-7" style="color:var(--text-secondary)">100 سؤال: 20 استماع، 40 قراءة، 40 قرامر. المدة 130 دقيقة.</p><div class="flex flex-wrap items-center gap-3"><button type="button" onclick="launchMockExam(100)" class="accent-btn rounded-xl px-6 py-3 text-sm font-bold">${fullSaved && !fullSaved.completed ? 'استكمال الاختبار المحاكي' : 'بدء الاختبار المحاكي'}</button>${fullSaved && !fullSaved.completed ? '<button type="button" onclick="startNewMockExam(100)" class="subtle-box rounded-xl px-4 py-3 text-sm">بدء اختبار جديد</button>' : ''}</div></article>
         <article class="subtle-box rounded-2xl p-5 space-y-4"><h2 class="font-bold text-lg">المحاكي الصغير</h2><p class="text-sm leading-7" style="color:var(--text-secondary)">50 سؤال: 10 استماع، 20 قراءة، 20 قرامر.</p><div class="flex flex-wrap items-center gap-3"><button type="button" onclick="launchMockExam(50)" class="accent-btn rounded-xl px-6 py-3 text-sm font-bold">${smallSaved && !smallSaved.completed ? 'استكمال المحاكي الصغير' : 'بدء المحاكي الصغير'}</button>${smallSaved && !smallSaved.completed ? '<button type="button" onclick="startNewMockExam(50)" class="subtle-box rounded-xl px-4 py-3 text-sm">بدء اختبار جديد</button>' : ''}</div></article>
       </div>
-      <p class="text-xs leading-6" style="color:var(--text-muted)">قسم الاستماع بمقاطع صوتية تعمل مرة واحدة: مقاطع محاكية من إعداد المنصة بأصوات آلية، ومقاطع من <a class="underline" href="https://learningenglish.voanews.com" target="_blank" rel="noopener noreferrer">VOA Learning English</a>. جهّز سماعتك قبل البدء.</p>
+      <p class="text-xs leading-6" style="color:var(--text-muted)">قسم الاستماع بمقاطع صوتية تعمل مرة واحدة: مقاطع محاكية من إعداد المنصة بأصوات آلية. جهّز سماعتك قبل البدء.</p>
     </section>`;
   view.insertAdjacentHTML('beforeend', mockHistory());
   applySectionFade();

@@ -117,7 +117,7 @@ function openAnswerReview(result) {
   const rows = result.review.map((q,i) => ({q, number:i+1,
     status:q.selected == null ? 'skipped' : q.selected === q.correct ? 'correct' : 'wrong'}));
   const bank = window.HASSANI_MODELS_DATA;
-  const originals = new Map([...bank.reading,...bank.frequent,...bank.listening,...bank.grammar,{questions:window.LISTENING_BANK || []}]
+  const originals = new Map([...bank.reading,...bank.frequent,...bank.listening,...bank.grammar,{questions:window.LISTENING_BANK || []},{questions:window.SIMULATOR_BANK || []}]
     .flatMap(m=>m.questions.map(q=>[q.id,q])));
   const dialog = document.createElement('dialog');
   dialog.className = 'exam-result surface-card exam-review';
@@ -142,7 +142,7 @@ function openAnswerReview(result) {
       const labels = {correct:'صحيحة',wrong:'خاطئة',skipped:'متروكة'};
       const original = originals.get(q.id);
       const same = original?.prompt === q.prompt;
-      const explanation = q.section === 'grammar' ? grammarExplanationFor(q, original) : same && original.audio ? original.explanation : '';
+      const explanation = q.section === 'grammar' ? grammarExplanationFor(q, original) : same && original.modelId === 'simulator-bank' || same && original.audio ? original.explanation : '';
       const sound = same && original.audio ? `<audio class="quiz-sound" controls preload="none" src="${escapeHtml(resolvePlatformAssetUrl(original.audio))}"></audio>
         <details><summary>نص المقطع</summary><p dir="ltr" style="white-space:pre-line">${escapeHtml(original.transcript)}</p></details><small>${escapeHtml(original.source)}</small>` : '';
       const context = same && original.passage?.trim() ?
