@@ -2239,7 +2239,7 @@ function getMockQuestionPools() {
   frequent.listening = [];
   // What was written for the simulator stands apart, so that an exam takes its share of it.
   const written = window.SIMULATOR_BANK || [], own = {
-    listening: basic.listening.filter(q => !/VOA/.test(q.source)),
+    listening: basic.listening,
     reading: written.filter(q => q.section === 'reading'),
     grammar: written.filter(q => q.section === 'grammar')
   };
@@ -2274,7 +2274,7 @@ function selectMockReading(questions, count) {
   return (reachable.get(count) || []).flat();
 }
 
-// Questions of every hundred in a section, by where they come from. Listening is all from the platform's own recordings.
+// Questions of every hundred in a section, by where they come from. Listening is all from the platform's recordings.
 const MOCK_SHARES = { reading: { own: 60, basic: 20, frequent: 20 }, grammar: { own: 50, basic: 30, frequent: 20 } };
 
 // One question from every rule before a second from any.
@@ -7486,7 +7486,7 @@ function renderMocksSection() {
         <article class="subtle-box rounded-2xl p-5 space-y-4"><h2 class="font-bold text-lg">المحاكي الأساسي</h2><p class="text-sm leading-7" style="color:var(--text-secondary)">100 سؤال: 20 استماع، 40 قراءة، 40 قرامر. المدة 130 دقيقة.</p><div class="flex flex-wrap items-center gap-3"><button type="button" onclick="launchMockExam(100)" class="accent-btn rounded-xl px-6 py-3 text-sm font-bold">${fullSaved && !fullSaved.completed ? 'استكمال الاختبار المحاكي' : 'بدء الاختبار المحاكي'}</button>${fullSaved && !fullSaved.completed ? '<button type="button" onclick="startNewMockExam(100)" class="subtle-box rounded-xl px-4 py-3 text-sm">بدء اختبار جديد</button>' : ''}</div></article>
         <article class="subtle-box rounded-2xl p-5 space-y-4"><h2 class="font-bold text-lg">المحاكي الصغير</h2><p class="text-sm leading-7" style="color:var(--text-secondary)">50 سؤال: 10 استماع، 20 قراءة، 20 قرامر.</p><div class="flex flex-wrap items-center gap-3"><button type="button" onclick="launchMockExam(50)" class="accent-btn rounded-xl px-6 py-3 text-sm font-bold">${smallSaved && !smallSaved.completed ? 'استكمال المحاكي الصغير' : 'بدء المحاكي الصغير'}</button>${smallSaved && !smallSaved.completed ? '<button type="button" onclick="startNewMockExam(50)" class="subtle-box rounded-xl px-4 py-3 text-sm">بدء اختبار جديد</button>' : ''}</div></article>
       </div>
-      <p class="text-xs leading-6" style="color:var(--text-muted)">قسم الاستماع بمقاطع صوتية تعمل مرة واحدة: مقاطع محاكية من إعداد المنصة بأصوات آلية. جهّز سماعتك قبل البدء.</p>
+      <p class="text-xs leading-6" style="color:var(--text-muted)">قسم الاستماع بمقاطع صوتية تعمل مرة واحدة: مقاطع محاكية من إعداد المنصة بأصوات آلية، ومقاطع من <a class="underline" href="https://learningenglish.voanews.com" target="_blank" rel="noopener noreferrer">VOA Learning English</a>. جهّز سماعتك قبل البدء.</p>
     </section>`;
   view.insertAdjacentHTML('beforeend', mockHistory());
   applySectionFade();
