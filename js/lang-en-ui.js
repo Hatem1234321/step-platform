@@ -788,7 +788,7 @@ window.STEP_EN_UI={"تواصل معي على تلجرام":"Contact me on Telegr
 "تعليم":"Flag",
 "خلط المتبقي":"Shuffle remaining",
 "صحّح الأسئلة الحالية":"Check current questions",
-"صحّح الحالية":"Check current",
+"صحّح الحالية":"Check",
 "، إجابتك صحيحة":", your answer is correct",
 "، إجابتك خاطئة":", your answer is wrong",
 "، أجبت عنه":", answered",

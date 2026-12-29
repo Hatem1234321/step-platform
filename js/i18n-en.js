@@ -100,7 +100,8 @@
   window.stepI18n = { t: translate, missing };
 
   const ATTRIBUTES = ['placeholder', 'title', 'aria-label', 'alt', 'data-label', 'label'];
-  const SKIP = 'script,style,textarea,[contenteditable]';
+  // The PDF reader's text layer is the document itself; students' typing is theirs.
+  const SKIP = 'script,style,textarea,[contenteditable],.textLayer';
 
   function textNode(node) {
     const raw = node.data, parent = node.parentElement;
@@ -117,7 +118,7 @@
     node.data = shown;
   }
   function element(el) {
-    if (el.getAttribute('dir') === 'rtl') {
+    if (el.getAttribute('dir') === 'rtl' && !el.closest('.textLayer')) {
       el.setAttribute('dir', 'ltr');
       if (el.style.textAlign === 'right') el.style.textAlign = '';
     }
