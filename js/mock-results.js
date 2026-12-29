@@ -163,12 +163,14 @@ function snapshotMockAnswers(questions, answers, spent = {}) {
   }));
 }
 
+// A training that is corrected at its end is looked through in the same window.
+const trainingReview = session => ({ review: snapshotMockAnswers(session.questions.map(q => ({ ...q, examSection: q.section || session.section })), session.answers), asked: session.questions });
 function openAnswerReview(result) {
   const names = {listening:'الاستماع',reading:'القراءة',grammar:'القرامر'};
   const rows = result.review.map((q,i) => ({q, number:i+1,
     status:q.selected == null ? 'skipped' : q.selected === q.correct ? 'correct' : 'wrong'}));
   const bank = window.HASSANI_MODELS_DATA;
-  const originals = new Map([...bank.reading,...bank.frequent,...bank.listening,...bank.grammar,{questions:window.LISTENING_BANK || []},{questions:window.SIMULATOR_BANK || []}]
+  const originals = new Map([...bank.reading,...bank.frequent,...bank.listening,...bank.grammar,{questions:window.LISTENING_BANK || []},{questions:window.SIMULATOR_BANK || []},{questions:result.asked || []}]
     .flatMap(m=>m.questions.map(q=>[q.id,q])));
   const dialog = document.createElement('dialog');
   dialog.className = 'exam-result surface-card exam-review';
@@ -186,6 +188,7 @@ function openAnswerReview(result) {
     <button class="accent-btn">العودة إلى النتيجة</button>`;
   const [section,status] = dialog.querySelectorAll('select');
   const list = dialog.querySelector('.review-list');
+  section.hidden = new Set(rows.map(({q}) => q.section)).size < 2;
   function render() {
     const visible = rows.filter(r => (section.value==='all'||r.q.section===section.value) &&
       (status.value==='all'||r.status===status.value));
@@ -197,8 +200,9 @@ function openAnswerReview(result) {
       const looked = same && status === 'wrong' ? whyItLookedRight({ ...original, options: q.options, correctIndex: q.correct }, q.selected) : '';
       const sound = same && original.audio ? `<audio class="quiz-sound" controls preload="none" src="${escapeHtml(resolvePlatformAssetUrl(original.audio))}"></audio>
         <details><summary>نص المقطع</summary><p dir="ltr" style="white-space:pre-line">${escapeHtml(original.transcript)}</p></details><small>${escapeHtml(original.source)}</small>` : '';
-      const context = same && original.passage?.trim() ?
-        `<details><summary>عرض القطعة</summary><p dir="auto">${markedPassage(original.passage, readingProof(original)?.[0])}</p></details>` : renderPassageScan(q);
+      const text = same ? restoredPassage(original)?.text || original.passage || '' : '';
+      const context = text.trim() ?
+        `<details><summary>عرض القطعة</summary><p dir="auto">${markedPassage(text, readingProof(original)?.[0])}</p></details>` : renderPassageScan(q);
       const image = /^assets\/[\w.\/-]+$/i.test(q.image||'') ?
         `<img loading="lazy" src="${escapeHtml(resolvePlatformAssetUrl(q.image))}" alt="صورة السؤال">` : '';
       return `<article class="subtle-box" data-answer-status="${status}">

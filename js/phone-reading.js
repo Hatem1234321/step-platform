@@ -21,7 +21,7 @@ function placePhoneReading() {
   if (exam) counter.textContent = counter.textContent.replace(/^[A-Za-z]+ · /, '');
   if (exam) { const flag = document.getElementById('mockFlagBtn'); if (flag && !flag.hidden) document.getElementById('runnerPrevBtn').parentElement.prepend(flag); }
   const q = runnerSession.questions[runnerSession.mockReviewQueue?.length ? runnerSession.mockReviewQueue[runnerSession.mockReviewCursor || 0] : runnerSession.currentIndex];
-  const answered = !exam && runnerSession.answers[q.id] !== undefined, turned = sheetFor !== String(q.id);
+  const answered = !exam && !runnerSession.late && runnerSession.answers[q.id] !== undefined, turned = sheetFor !== String(q.id);
   if (turned || !view.dataset.sheet) { view.dataset.sheet = 'open'; view.removeAttribute('data-side'); }
   counter.setAttribute('aria-expanded', String(view.hasAttribute('data-side')));
   tellSheet();

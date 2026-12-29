@@ -172,38 +172,34 @@ const READING_SOURCES = [
 // The ids of the Test English links are older than the other sources and stay as they were, so what a student marked is kept.
 const readingLinkId = (source, url) => (source.id === 'test-english' ? 'reading-training-' : `reading-${source.id}-`) + url.replace(/\/$/, '').split('/').at(-1).replace(/\.html$/, '');
 const readingCount = n => arabicCount(n, 'سؤال', 'سؤالان', 'أسئلة', 'سؤالًا');
-const readingPartKey = (skill, part) => `reading-skill:v1:${skill.id}:${part + 1}`;
+const readingPartKey = (skill, part, from = trainingSetup('reading').from) => `reading-skill:${from === 'mix' ? 'v1' : from + '1'}:${skill.id}:${part + 1}`;
 
 function openReadingSkill(id, part = 0) {
-  const skill = window.READING_SKILL_BANK.find(item => item.id === id), questions = skill?.parts[part];
+  const { from, late } = trainingSetup('reading'), skill = window.READING_SKILL_BANK.find(item => item.id === id), parts = skill ? readingSkillParts(skill, from) : [], questions = parts[part];
   if (!questions?.length) return;
-  const config = { mode: 'reading_skill', section: 'reading', sectionLabel: 'تدريب القراءة',
-    title: skill.title + (skill.parts.length > 1 ? ` · الجزء ${part + 1}` : ''), progressKey: readingPartKey(skill, part), questions };
-  const saved = getSavedRunnerProgress(config.progressKey);
-  if (saved && !saved.completed) showRunnerResumeDialog(config, saved);
-  else startRunner(config);
+  openTraining({ mode: 'reading_skill', section: 'reading', sectionLabel: 'تدريب القراءة',
+    title: skill.title + (parts.length > 1 ? ` · الجزء ${part + 1}` : ''), progressKey: readingPartKey(skill, part) }, questions, () => ({ questions, late }));
 }
 
 const readingPassageKey = passage => `reading-passage:v1:${passage.key}`;
 function openReadingPassage(key) {
-  const passage = (window.READING_PASSAGE_BANK || []).flatMap(topic => topic.passages).find(item => item.key === key);
+  const passage = readingPassageTopics('mix').flatMap(topic => topic.passages).find(item => item.key === key), { late } = trainingSetup('reading');
   if (!passage) return;
-  const config = { mode: 'reading_skill', section: 'reading', sectionLabel: 'تدريب القراءة', title: passage.title, progressKey: readingPassageKey(passage), questions: passage.questions };
-  const saved = getSavedRunnerProgress(config.progressKey);
-  if (saved && !saved.completed) showRunnerResumeDialog(config, saved);
-  else startRunner(config);
+  openTraining({ mode: 'reading_skill', section: 'reading', sectionLabel: 'تدريب القراءة', title: passage.title, progressKey: readingPassageKey(passage) }, passage.questions, () => ({ questions: passage.questions, late }));
 }
 
 // The page is two ways to practise. The chosen one stays chosen while the platform is open.
 let readingWay = 'skills';
 function renderReadingPractice(container) {
-  const skills = window.READING_SKILL_BANK || [], topics = window.READING_PASSAGE_BANK || [], passages = topics.flatMap(topic => topic.passages);
+  const { from } = trainingSetup('reading'), topics = readingPassageTopics(from), passages = topics.flatMap(topic => topic.passages);
+  const skills = (window.READING_SKILL_BANK || []).map(skill => { const parts = readingSkillParts(skill, from); return { ...skill, parts, questions: parts.flat() }; }).filter(skill => skill.questions.length);
   const count = list => list.reduce((n, item) => n + item.questions.length, 0);
   const way = (id, title, text, total) => `<button type="button" class="${readingWay === id ? 'accent-btn' : 'surface-card'} rounded-2xl" data-reading-way="${id}" aria-pressed="${readingWay === id}">
       <strong>${title}</strong><span>${text}</span><small>${total}</small></button>`;
-  container.innerHTML = `<div class="reading-ways">${way('skills', 'تدريب على مهارة محددة', 'اختر نوع السؤال الذي يصعب عليك وتدرب عليه وحده.', readingCount(count(skills)))}${
-    way('passages', 'تدريب على القطع', 'اختر قطعة من النماذج، اقرأ نصها وحل أسئلتها.', arabicCount(passages.length, 'قطعة', 'قطعتان', 'قطع', 'قطعة') + ' · ' + readingCount(count(passages)))}</div>`
+  container.innerHTML = trainingBar('reading') + `<div class="reading-ways">${way('skills', 'تدريب على مهارة محددة', 'اختر نوع السؤال الذي يصعب عليك وتدرب عليه وحده.', readingCount(count(skills)))}${
+    way('passages', 'تدريب على القطع', 'اختر قطعة، اقرأ نصها وحل أسئلتها.', arabicCount(passages.length, 'قطعة', 'قطعتان', 'قطع', 'قطعة') + ' · ' + readingCount(count(passages)))}</div>`
     + (readingWay === 'skills' ? readingSkillCards(skills) : readingPassageLists(topics) + readingSourceLists());
+  bindTrainingBar(container, 'reading', renderReadingPractice);
   for (const button of container.querySelectorAll('[data-reading-way]')) button.onclick = () => {
     if (readingWay === button.dataset.readingWay) return;
     readingWay = button.dataset.readingWay;

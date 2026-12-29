@@ -2932,7 +2932,7 @@ document.addEventListener('click', event => {
   const own = event.target.closest?.('[data-question-place]');
   if (own) {
     const q = JSON.parse(own.dataset.questionPlace), running = own.closest('#runnerQuestionStage') && runnerSession;
-    const { url, ...place } = questionPlace(q, !running || running.answers[q.id] !== undefined);
+    const { url, ...place } = questionPlace(q, !running || !running.late && running.answers[q.id] !== undefined);
     void openPdf(url, place);
     return;
   }
@@ -3237,7 +3237,7 @@ function tabStepsOf(target) {
   const data = el.dataset, pdf = (url, place = {}) => { const at = new URL(url, document.baseURI); return [['openPdf', 'pdf/' + at.pathname.split('/').pop(), place.page || pdfPageOf(url), place.top || 0, place.end || 0, place.note || '']]; };
   if (el.matches('a')) return !el.hasAttribute('download') && location.protocol !== 'file:' && el.origin === location.origin && pdfFileOf(el) ? pdf(el.href) : null;
   if (data.questionPlace) {
-    const q = JSON.parse(data.questionPlace), running = el.closest('#runnerQuestionStage') && runnerSession, { url, ...place } = questionPlace(q, !running || running.answers[q.id] !== undefined);
+    const q = JSON.parse(data.questionPlace), running = el.closest('#runnerQuestionStage') && runnerSession, { url, ...place } = questionPlace(q, !running || !running.late && running.answers[q.id] !== undefined);
     return pdf(url, place);
   }
   const start = START_KEYS.find(key => el.hasAttribute('data-' + key));
@@ -3873,6 +3873,10 @@ function openQuizReportModal(session, elapsedSeconds) {
     mistakesBtnEl.classList.toggle('hidden', !destination);
   }
 
+  if (!document.getElementById('reportReviewBtn')) mistakesBtnEl.insertAdjacentHTML('beforebegin', '<button type="button" id="reportReviewBtn" class="hidden elevated-box px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold cursor-pointer">مراجعة إجاباتي</button>');
+  const review = document.getElementById('reportReviewBtn');
+  review.classList.toggle('hidden', !session?.late);
+  review.onclick = () => openAnswerReview(trainingReview(session));
   const modal = document.getElementById('quizReportModal');
   if (modal) modal.classList.remove('hidden');
 }
@@ -6180,6 +6184,26 @@ function stopRunnerTimer() {
     clearInterval(runnerTimerInterval);
     runnerTimerInterval = null;
   }
+  document.getElementById('quizRunnerView')?.removeAttribute('data-paused');
+  document.querySelector('.time-paused')?.remove();
+}
+// The time of a quiz stops when the student asks, and the questions are out of sight until it goes on. The simulator has no such stop, as the exam has none.
+function pauseRunner() {
+  if (!runnerSession || runnerSession.mode === 'mock_quiz' || !runnerTimerInterval) return;
+  persistRunnerProgress(false, true); saveState();
+  stopRunnerTimer(); stopTrainSound();
+  document.querySelectorAll('#quizRunnerView audio').forEach(sound => sound.pause());
+  document.getElementById('quizRunnerView').dataset.paused = '';
+  const box = document.createElement('dialog'), limit = runnerSession.limitSeconds;
+  box.className = 'report-box time-paused'; box.dir = 'rtl'; box.setAttribute('aria-labelledby', 'timePausedTitle');
+  box.innerHTML = `<h2 id="timePausedTitle">الوقت متوقف</h2><strong dir="ltr">${formatElapsedClock(limit ? Math.max(0, limit - runnerElapsedSeconds) : runnerElapsedSeconds)}</strong>
+    <p>الأسئلة مخفية حتى تكمل.</p><button type="button" class="accent-btn" data-go="on" autofocus>أكمل الكويز</button><button type="button" class="subtle-box" data-go="out">احفظ واخرج</button>`;
+  const goOn = () => { if (runnerSession && box.isConnected) { startRunnerTimer(runnerElapsedSeconds); document.getElementById('runnerPauseBtn')?.focus({ preventScroll: true }); } };
+  box.addEventListener('cancel', event => { event.preventDefault(); goOn(); });
+  box.addEventListener('close', goOn);
+  box.querySelector('[data-go=on]').onclick = goOn;
+  box.querySelector('[data-go=out]').onclick = () => { stopRunnerTimer(); void saveAndExitReadingQuiz(); };
+  document.body.append(box); box.showModal();
 }
 
 function updateRunnerElapsedUi() {
@@ -6366,6 +6390,7 @@ function showRunnerResumeDialog(config, savedProgress) {
     if (target.closest('[data-resume-quiz]')) return begin(savedProgress);
     if (target.closest('[data-restart-quiz]')) {
       clearRunnerProgress(getRunnerProgressKey(config));
+      if (config.fresh) config = { ...config, ...config.fresh() };
       return begin(null);
     }
   });
@@ -6427,7 +6452,7 @@ function practiceSide() {
 function practiceStand(session = runnerSession) {
   const flags = new Set(session.flaggedIds || []), stand = { right: [], wrong: [], done: [], open: [], flagged: [], states: [] };
   session.questions.forEach((q, i) => {
-    const chosen = session.answers[q.id], is = chosen === undefined ? 'open' : !isGradableQuizQuestion(q) ? 'done' : chosen === q.correctIndex ? 'right' : 'wrong';
+    const chosen = session.answers[q.id], is = chosen === undefined ? 'open' : session.late || !isGradableQuizQuestion(q) ? 'done' : chosen === q.correctIndex ? 'right' : 'wrong';
     stand[is].push(i); stand.states.push(is);
     if (flags.has(q.id)) stand.flagged.push(i);
   });
@@ -6452,7 +6477,10 @@ function renderPracticeSide() {
   const here = grid.children[currentIndex], list = grid.getBoundingClientRect(), box = here?.getBoundingClientRect();
   if (box && (box.top < list.top || box.bottom > list.bottom)) grid.scrollTop += box.top - list.top - (list.height - box.height) / 2;
   if (box && (box.left < list.left + 4 || box.right > list.right - 4)) grid.scrollLeft += box.left - list.left - (list.width - box.width) / 2;
-  document.getElementById('practiceTally').textContent = `صحيحة ${stand.right.length} · خاطئة ${stand.wrong.length} · للمراجعة ${flagged.size}`;
+  const late = runnerSession.late, check = document.getElementById('practiceCheckBtn');
+  check.querySelector('.long').textContent = late ? 'أنهِ وصحّح الأسئلة' : 'صحّح الأسئلة الحالية';
+  check.querySelector('.short').textContent = late ? 'أنهِ وصحّح' : 'صحّح الحالية';
+  document.getElementById('practiceTally').textContent = late ? `أجبت عن ${stand.done.length} · للمراجعة ${flagged.size}` : `صحيحة ${stand.right.length} · خاطئة ${stand.wrong.length} · للمراجعة ${flagged.size}`;
   const on = flagged.has(currentIndex), flag = document.getElementById('practiceFlagBtn');
   flag.setAttribute('aria-pressed', String(on));
   flag.querySelector('.long').textContent = on ? 'إزالة علامة المراجعة' : 'تعليم السؤال للمراجعة';
@@ -6476,6 +6504,7 @@ function togglePracticeFlag() {
 }
 function showPracticeResult() {
   if (!runnerSession || runnerSession.mode === 'mock_quiz' || document.querySelector('.practice-result')) return;
+  if (runnerSession.late) { void finishLateQuiz(); return; }
   const stand = practiceStand(), graded = stand.right.length + stand.wrong.length, total = runnerSession.questions.length;
   if (!graded) { showToast('حل سؤالًا واحدًا على الأقل، ثم صحّح.'); return; }
   const percent = Math.round(stand.right.length / graded * 100), box = document.createElement('dialog');
@@ -6501,7 +6530,7 @@ function getStandardQuizRunnerMarkup() {
   return `<div class="practice">
     <header class="surface-card">
       <div class="practice-row"><span id="runnerSectionBadge" class="accent-badge"></span>
-        <div class="practice-clock"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="13" r="8"/><path d="M12 13V8M9 2h6M12 2v3M18 7l2-2"/></svg>
+        <div class="practice-clock"><button type="button" id="runnerPauseBtn" class="elevated-box" onclick="pauseRunner()" aria-label="إيقاف الوقت" title="إيقاف الوقت"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="4" width="5" height="16" rx="1.6"/><rect x="14" y="4" width="5" height="16" rx="1.6"/></svg></button>
         <span>الوقت المنقضي</span><strong dir="ltr" id="runnerElapsedTimer" role="timer">00:00</strong></div>
         <button type="button" id="runnerSaveExitBtn" class="elevated-box">خروج</button></div>
       <h1 id="runnerQuizTitle"></h1>
@@ -6623,7 +6652,7 @@ function startRunner(config) {
       }
     }
     runnerSession = {
-      ...config.resumeSession,
+      ...config.resumeSession,   // with when it is corrected, as it was when it began
       mode: config.mode, section: config.section, sectionLabel: config.sectionLabel, title: config.title,
       lessonId: config.lessonId || null, modelId: config.modelId || null, progressKey, questions: runnerQuestions, questionOrder,
       answers,
@@ -6638,7 +6667,7 @@ function startRunner(config) {
       mode: config.mode, section: config.section, sectionLabel: config.sectionLabel, title: config.title,
       lessonId: config.lessonId, questions: runnerQuestions, questionOrder, currentIndex: 0, answers: {}, finished: false,
       modelId: config.modelId || null, progressKey, flaggedIds: [], partElapsedSeconds: 0,
-      partDurations: config.partDurations || null, kind: config.kind || null, limitSeconds: config.limitSeconds || 0
+      partDurations: config.partDurations || null, kind: config.kind || null, limitSeconds: config.limitSeconds || 0, late: Boolean(config.late)
     };
   }
   const quizView = ensureQuizRunnerView(config.mode === 'mock_quiz');
@@ -6666,6 +6695,7 @@ function persistRunnerProgress(completed = false, includeCloud = false) {
   const progressMap = getRunnerProgressMap();
   const progress = {
     manualShuffle: Boolean(runnerSession.manualShuffle),
+    ...(runnerSession.late ? { late: true } : {}),
     ...(runnerSession.choiceOrders ? { choiceOrders: { ...runnerSession.choiceOrders } } : {}),
     progressKey, mode: runnerSession.mode, section: runnerSession.section, sectionLabel: runnerSession.sectionLabel,
     title: runnerSession.title, lessonId: runnerSession.lessonId || null, modelId: runnerSession.modelId || null,
@@ -7312,7 +7342,7 @@ function renderRunnerQuestion() {
     ? ''
     : isReadingQuestion(q) ? englishPassageName(q.pieceName) : q.pieceName;
   const chosenIndex = runnerSession.answers[q.id];
-  const hasAnswered = chosenIndex !== undefined;
+  const late = Boolean(runnerSession.late), chosen = chosenIndex !== undefined, hasAnswered = chosen && !late;   // answered is corrected, unless the correction waits for the end
   const isGradable = isGradableQuizQuestion(q);
   const isCorrect = hasAnswered && isGradable && chosenIndex === q.correctIndex;
 
@@ -7387,14 +7417,14 @@ function renderRunnerQuestion() {
           } else {
             optClass = 'quiz-option--muted';
           }
-        }
+        } else if (late && idx === chosenIndex) optClass = 'mock-selected';
 
         return `
           <button
             type="button"
-            ${hasAnswered ? 'disabled' : `onclick="selectRunnerOption(${idx})"`}
+            ${hasAnswered ? 'disabled' : `onclick="selectRunnerOption(${idx})"`}${late ? ` aria-pressed="${idx === chosenIndex}"` : ''}
 
-            class="quiz-option subtle-box w-full p-3.5 sm:p-4 rounded-xl text-right flex items-center justify-between gap-3 transition cursor-pointer disabled:cursor-default ${optClass}"
+            class="quiz-option ${optClass === 'mock-selected' ? '' : 'subtle-box'} w-full p-3.5 sm:p-4 rounded-xl text-right flex items-center justify-between gap-3 transition cursor-pointer disabled:cursor-default ${optClass}"
           >
             <div class="flex items-center gap-3 min-w-0">
               <span class="font-en w-7 h-7 rounded-lg elevated-box text-xs font-bold flex items-center justify-center shrink-0">
@@ -7408,7 +7438,7 @@ function renderRunnerQuestion() {
       }).join('')}
     </div>
 
-    ${hasAnswered ? '' : proofPromise(q)}
+    ${hasAnswered || late ? '' : proofPromise(q)}
     ${hasAnswered ? `
       <div class="rounded-xl p-4 space-y-1.5 border ${!isGradable ? 'border-slate-400/30 bg-slate-400/5' : isCorrect ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-200' : 'border-rose-500/35 bg-rose-500/10 text-rose-200'}">
         <div class="text-xs font-bold">
@@ -7440,9 +7470,9 @@ function renderRunnerQuestion() {
   if (prevBtn) prevBtn.disabled = currentIndex === 0;
   if (nextBtn) {
     nextBtn.disabled = false;
-    nextBtn.textContent = currentIndex === total - 1
+    nextBtn.textContent = late && currentIndex === total - 1 ? 'أنهِ وصحّح' : currentIndex === total - 1
       ? (hasAnswered ? 'إنهاء الكويز وعرض التقرير' : 'إنهاء ومراجعة النتيجة')
-      : (hasAnswered ? practiceText('next') : practiceText('skip'));
+      : (chosen ? practiceText('next') : practiceText('skip'));
   }
 }
 
@@ -7467,10 +7497,32 @@ function selectRunnerOption(optionIdx) {
       `تمت الإجابة ${answered} · للمراجعة ${runnerSession.flaggedIds.length} · غير محلول ${runnerSession.questions.length - answered}`;
     return;
   }
+  if (runnerSession.late) {   // only marked, and it can be changed until the end
+    runnerSession.answers[q.id] = optionIdx;
+    persistReadingQuizProgress(true);
+    saveState();
+    document.querySelectorAll('#runnerQuestionStage .quiz-option').forEach((button, index) => {
+      button.classList.toggle('mock-selected', index === optionIdx);
+      button.classList.toggle('subtle-box', index !== optionIdx);
+      button.setAttribute('aria-pressed', String(index === optionIdx));
+    });
+    const answered = Object.keys(runnerSession.answers).length, total = runnerSession.questions.length;
+    document.getElementById('practiceAnswered').textContent = `أجبت عن ${answered} • متبقّي ${total - answered}`;
+    document.getElementById('runnerProgressBar').style.width = 100 * answered / total + '%';
+    if (runnerSession.currentIndex < total - 1) document.getElementById('runnerNextBtn').textContent = stepLayout.text('copy', 'next');
+    renderPracticeSide();
+    return;
+  }
   if (runnerSession.answers[q.id] !== undefined) return;
 
   runnerSession.answers[q.id] = optionIdx;
   persistReadingQuizProgress(true);
+  if (!keepPracticeMistake(q, optionIdx) && runnerSession.mode === 'mistakes_review' && isGradableQuizQuestion(q)) noteMistakeSuccess(q.mistakeBucket || runnerSession.section, q.id);
+  saveState();
+  renderRunnerQuestion();
+}
+// A wrong answer goes to the bank of mistakes with the question as it was asked.
+function keepPracticeMistake(q, optionIdx) {
   const isGradable = isGradableQuizQuestion(q);
   const isCorrect = isGradable && optionIdx === q.correctIndex;
 
@@ -7493,12 +7545,15 @@ function selectRunnerOption(optionIdx) {
     // Wrong in its other words: the question itself goes back to its first day in the bank.
     if (q.rewordedFrom) addQuestionToMistakes(mistakeSection, q.rewordedFrom, q.rewordedFrom.lastWrongIndex);
     else addQuestionToMistakes(mistakeSection, mistakeQuestion, optionIdx);
-  } else if (isGradable && runnerSession.mode === 'mistakes_review') {
-    noteMistakeSuccess(q.mistakeBucket || runnerSession.section, q.id);
+    return true;
   }
-
-  saveState();
-  renderRunnerQuestion();
+  return false;
+}
+async function finishLateQuiz() {
+  const session = runnerSession, open = session.questions.filter(q => session.answers[q.id] === undefined).length;
+  if (open === session.questions.length) { showToast('حل سؤالًا واحدًا على الأقل، ثم صحّح.'); return; }
+  if (open && !await askInWindow('بقيت أسئلة بلا إجابة', `لم تجب عن ${arabicCount(open, 'سؤال واحد', 'سؤالين', 'أسئلة', 'سؤالًا')}. المتروك يُحسب خاطئًا إذا أنهيت الآن.`, 'أنهِ وصحّح', true)) return;
+  if (runnerSession === session) finishRunnerQuiz();
 }
 function runnerPrevQuestion() {
   if (!runnerSession || runnerSession.currentIndex <= 0) return;
@@ -7547,12 +7602,12 @@ function runnerNextQuestion() {
     persistReadingQuizProgress(true);
     saveState();
     renderRunnerQuestion();
-  } else {
-    finishRunnerQuiz();
-  }
+  } else if (runnerSession.late) void finishLateQuiz();
+  else finishRunnerQuiz();
 }
 function finishRunnerQuiz() {
   if (!runnerSession) return;
+  if (runnerSession.late) for (const q of runnerSession.questions) if (runnerSession.answers[q.id] !== undefined) keepPracticeMistake(q, runnerSession.answers[q.id]);
   persistRunnerProgress(true, true);
   stopRunnerTimer();
   const elapsed = runnerElapsedSeconds;

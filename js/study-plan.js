@@ -590,7 +590,7 @@ function resumeStepsOf(key, saved) {
   if (saved.mode === 'mock_quiz') return [50, 100].includes(saved.total) ? `launchMockExam(${saved.total})` : '';
   if (saved.mode === 'hassani_quiz' && named(saved.modelId)) return `continueModelQuiz('${saved.modelId}')`;
   if (saved.mode === 'lesson_quiz' && named(saved.lessonId)) return `openLessonQuiz('${/^q-/.test(saved.lessonId) || !['grammar', 'reading', 'listening'].includes(saved.section) ? 'quick' : saved.section}','${saved.lessonId}')`;
-  if (saved.mode === 'grammar_training') return `continueRuleQuiz('${id}')`;
+  if (saved.mode === 'grammar_training') return `continueRuleQuiz('${id}','${ruleFromKey(key)}')`;
   if (saved.mode === 'listening_training') return `openListeningTraining('${id}')`;
   return '';
 }
@@ -598,7 +598,7 @@ function continueModelQuiz(id) {
   const model = Object.values(window.HASSANI_MODELS_DATA || {}).flat().find(item => item.id === id);
   if (model) TAB_STEPS.openModels(model.isFrequent ? 'frequent' : 'full', model.targetSection || model.section, id, 'quiz');
 }
-const continueRuleQuiz = id => TAB_STEPS.openRule(id);
+const continueRuleQuiz = (id, from) => { if (from && Object.hasOwn(TRAINING_FROM, from)) keepTraining('grammar', { from }); TAB_STEPS.openRule(id); };
 function openQuizzesLeft() {
   return Object.entries(state.runnerProgress || {}).filter(([key, saved]) => saved && !saved.completed && Number(saved.answeredCount) > 0 && resumeStepsOf(key, saved))
     .sort((a, b) => String(b[1].savedAt || '').localeCompare(String(a[1].savedAt || ''))).slice(0, 3);
