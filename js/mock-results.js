@@ -64,7 +64,13 @@ function mockHistory() {
   </section>`;
 }
 
+// What went wrong in this exam and is still in the bank of mistakes.
+function mockMistakesLeft(result) {
+  const ids = new Set((result.review || []).filter(q => q.selected != null && q.selected !== q.correct).map(q => String(q.id)));
+  return ['grammar', 'reading', 'listening', 'hassani'].flatMap(bucket => (state.mistakes[bucket] || []).filter(item => ids.has(String(item.originalQuestionId || item.id).split(':').pop())).map(item => ({ ...item, mistakeBucket: bucket })));
+}
 function showMockResult(result) {
+  const wrong = mockMistakesLeft(result);
   const dialog = document.createElement('dialog');
   dialog.className = 'exam-result surface-card';
   dialog.setAttribute('aria-labelledby','examResultHeading');
@@ -82,11 +88,16 @@ function showMockResult(result) {
     </div>
     ${mockAnalysis(result.sections)}
     ${result.review?.length ? '<button type="button" class="subtle-box exam-open-review">مراجعة إجاباتي</button>' : '<p class="text-sm mt-3">حُفظت هذه المحاولة قبل إضافة مراجعة الإجابات.</p>'}
-    <button class="accent-btn">العودة إلى الاختبارات المحاكية</button>
+    ${wrong.length ? `<button type="button" class="accent-btn exam-train-wrong">تدرّب على أخطاء هذا الاختبار (${wrong.length})</button>` : ''}
+    <button class="${wrong.length ? 'subtle-box' : 'accent-btn'}">العودة إلى الاختبارات المحاكية</button>
   </form>`;
   document.body.append(dialog);
   dialog.onclose = () => dialog.remove();
   dialog.querySelector('.exam-open-review')?.addEventListener('click', () => openAnswerReview(result));
+  dialog.querySelector('.exam-train-wrong')?.addEventListener('click', () => {
+    dialog.close();
+    startRunner({ mode: 'mistakes_review', section: 'grammar', sectionLabel: mockResultTitle(result), title: 'أخطاء الاختبار', lessonId: null, questions: restoreReadingContext(wrong) });
+  });
   dialog.showModal();
   const value = dialog.querySelector('[data-count]');
   const ring = dialog.querySelector(".exam-score");

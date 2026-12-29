@@ -148,3 +148,41 @@ html[data-reference-palette] #welcomeStep .welcome-actions .accent-btn {backgrou
   .welcome-journey li:nth-child(2) {animation-delay:.21s}
   .welcome-journey li:nth-child(3) {animation-delay:.30s}
 }
+
+/* listening-practice:start */
+.listen-kind {margin-top:26px}
+.listen-kind>h3 {font-size:1.05rem;font-weight:700;line-height:1.6}
+.listen-kind>p {margin:2px 0 12px;font-size:.84rem;line-height:1.8;color:var(--text-secondary)}
+.trainer {padding:16px 18px;display:grid;gap:12px;flex:none}
+.trainer-row {display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.trainer-row button {min-height:44px;padding:0 14px;border-radius:10px;font-size:.84rem;font-weight:600;cursor:pointer}
+.trainer-row .trainer-play {width:52px;height:52px;padding:0;display:grid;place-items:center;flex:none}
+.trainer-play svg {display:block}
+.trainer-time {margin-inline-start:auto;font-size:.88rem;font-variant-numeric:tabular-nums;color:var(--text-secondary)}
+.trainer-speeds button {flex:1 1 0}
+.practice .trainer input[type=range] {appearance:none;width:100%;height:24px;margin:0;padding:0;border:0!important;background:none!important;box-shadow:none!important;outline:0;cursor:pointer}
+.practice .trainer input[type=range]:focus-visible {outline:2px solid var(--accent-text);outline-offset:3px;border-radius:6px}
+.trainer input[type=range]::-webkit-slider-runnable-track {height:6px;border-radius:3px;background:linear-gradient(90deg,var(--accent-text) var(--at,0%),var(--border-color) var(--at,0%))}
+.trainer input[type=range]::-moz-range-track {height:6px;border-radius:3px;background:linear-gradient(90deg,var(--accent-text) var(--at,0%),var(--border-color) var(--at,0%))}
+.trainer input[type=range]::-webkit-slider-thumb {appearance:none;width:18px;height:18px;margin-top:-6px;border-radius:50%;background:var(--accent-text)}
+.trainer input[type=range]::-moz-range-thumb {width:18px;height:18px;border:0;border-radius:50%;background:var(--accent-text)}
+.trainer-told {font-size:.86rem;line-height:1.8;color:var(--text-secondary)}
+.trainer-words[hidden] {display:none!important}
+.trainer-words p {margin:0 0 10px;text-align:left;line-height:1.8}
+.trainer-words p b {margin-right:8px;color:var(--accent-text)}
+.trainer-words mark {padding:1px 3px;border-radius:4px;color:inherit;background:color-mix(in srgb,var(--accent-text) 30%,transparent)}
+@media(max-width:1023px) {
+  html.look .practice[data-split][data-trainer]>.reading-pane.surface-card:has(.trainer-words:not([hidden])) {position:static;max-height:none}
+  html.look .practice[data-trainer] .trainer-words {max-height:44dvh}
+}
+@media(max-width:560px) {
+  html.look[lang=en] .practice footer button {padding-inline:10px;font-size:.76rem}
+  html.look .practice[data-trainer] #runnerQuizTitle {font-size:.86rem!important;direction:ltr!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  html.look:not([lang=en]) .practice[data-trainer] #runnerQuizTitle {text-align:right!important}
+  .trainer {padding:12px 14px;gap:9px}
+  .trainer-row {gap:6px}
+  .trainer-row button {padding:0 10px;font-size:.78rem}
+  .trainer-row .trainer-play {width:46px;height:46px}
+  .trainer-time {font-size:.78rem}
+}
+/* listening-practice:end */

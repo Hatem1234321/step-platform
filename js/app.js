@@ -306,7 +306,9 @@ function sanitizeCustomPlanObject(rawPlan, fallbackPlan) {
       : {},
     daySelections: parsed.daySelections && typeof parsed.daySelections === 'object'
       ? parsed.daySelections
-      : {}
+      : {},
+    startDate: /^\d{4}-\d\d-\d\d$/.test(parsed.startDate || '') ? parsed.startDate : '',
+    ...(parsed.auto ? { auto: true, builtOn: String(parsed.builtOn || ''), builtFor: String(parsed.builtFor || '') } : {})
   };
 }
 
@@ -379,7 +381,7 @@ function updateCloudSyncStatus(status) {
   const el = document.getElementById('cloudSyncStatus');
   if (!el) return;
   const states = {
-    local: ['موضع فيديو الشرح محفوظ على هذا المتصفح للزائر. بقية التقدّم مؤقت.', 'text-amber-300'],
+    local: ['تقدّمك كزائر محفوظ على هذا الجهاز فقط. أنشئ حسابًا ليبقى معك على كل أجهزتك.', 'text-amber-300'],
     pending: ['جارٍ مزامنة التقدم سحابياً…', 'text-sky-300'],
     saved: ['التقدم محفوظ سحابياً لهذا الحساب', 'text-emerald-300'],
     error: ['لم يُحفظ آخر تغيير سحابيًا. أبقِ الصفحة مفتوحة وتحقق من الاتصال.', 'text-rose-300']
@@ -436,9 +438,34 @@ function saveProgressToCloud(progressData,id=currentUser?.id){
   return cloudSaveQueue;
 }
 
+// Without an account the progress is kept in this browser alone, until the visitor wipes it or moves it to an account.
+const GUEST_STORAGE='step-guest-progress-v1',GUEST_AWAY='step-guest-away';   // after leaving, this tab waits at the door until the visitor asks to come in
+let guestSaveTimer=0;
+function saveGuestNow(){
+  clearTimeout(guestSaveTimer);guestSaveTimer=0;
+  if(currentUser||!state.onboarded||!guestEnteredSetup||window.stepPreview||dataWipeTransitionPending)return false;
+  try{localStorage.setItem(GUEST_STORAGE,JSON.stringify({id:guestTabId,savedAt:new Date().toISOString(),data:state}));return true}
+  catch(error){console.error('تعذر حفظ تقدم الزائر:',error);return false}
+}
+function readGuest(){
+  try{const kept=JSON.parse(localStorage.getItem(GUEST_STORAGE)||'null');return kept?.data?.onboarded?kept:null}catch{return null}
+}
+function restoreGuest(){
+  const kept=readGuest();
+  if(!kept||currentUser)return false;
+  sessionStorage.removeItem(GUEST_AWAY);
+  guestTabId=String(kept.id||guestTabId);state=sanitizeStateObject(kept.data);migrateFrequentProgress(state);activePlanSection=state.activePlanSection;
+  guestEnteredSetup=true;forceAuthGateScreen=false;lastThemeKey='';applyAppearance();
+  return true;
+}
+async function wipeGuest(){
+  if(currentUser||!await askInWindow('مسح تقدم الزائر؟','يُمسح التقدم المحفوظ على هذا الجهاز كله: الدروس والأخطاء والنتائج والخطة. لا يمكن التراجع.','مسح'))return;
+  clearTimeout(guestSaveTimer);guestSaveTimer=0;localStorage.removeItem(GUEST_STORAGE);guestModeTransitionPending=true;forgetSession();
+}
 function scheduleCloudSave(){
   tellTabs();
   const id=currentUser?.id;
+  if(!id&&!guestSaveTimer)guestSaveTimer=setTimeout(saveGuestNow,250);
   if(!canSync(id))return;
   saveAccountDraft(id,state);
   ++cloudVersion;
@@ -470,6 +497,7 @@ function flushPending(){
 window.addEventListener('online',flushPending);
 function flushPageProgress() {
   saveLessonVideoPosition();
+  if (guestSaveTimer) saveGuestNow();
   flushPending();
 }
 document.addEventListener('visibilitychange',()=>{if(document.hidden)flushPageProgress()});
@@ -563,6 +591,10 @@ async function applyCloudProgressToPlatform(user){
       if(saved&&attempt.savedAt>saved.savedAt||!saved&&!result.progress){state.runnerProgress[key]=attempt;imported=true}
     }
   }catch{}
+  let guest=!result.progress&&!legacy&&!pendingDraft&&readGuest();
+  if(guest&&!await askInWindow('نقل تقدم الزائر؟','على هذا الجهاز تقدّم محفوظ من وضع الزائر. إذا كان لك، ننقله إلى حسابك الجديد.','نقله إلى حسابي'))guest=null;
+  if(sequence!==accountLoadSequence||currentUser?.id!==user.id)return false;
+  if(guest)state=sanitizeStateObject(guest.data);
   const split=migrateFrequentProgress(state);
   const saved = result.progress || legacy;
   const name = accountProfileName(user, state.profile.name);
@@ -577,8 +609,8 @@ async function applyCloudProgressToPlatform(user){
   forceAuthGateScreen=false;guestEnteredSetup=!state.onboarded;
   setAuthInlineError('');
   lastThemeKey='';applyAppearance();updateAuthUI(user);syncScreens({scrollTop:false});
-  if(pendingDraft||legacy||imported||split||nameChanged){
-    if(await saveProgressToCloud(state,user.id))removeOldData(user.id);
+  if(pendingDraft||legacy||imported||split||nameChanged||guest){
+    if(await saveProgressToCloud(state,user.id)){removeOldData(user.id);if(guest)localStorage.removeItem(GUEST_STORAGE)}
   }else {localStorage.removeItem(ACCOUNT_DRAFT_PREFIX+user.id);if(result.progress)removeOldData(user.id);updateCloudSyncStatus(result.progress?'saved':'pending')}
   return true;
 }
@@ -741,6 +773,7 @@ async function handleEmailPasswordSubmit(e) {
 }
 
 function forgetSession(id){
+  try{sessionStorage.setItem(GUEST_AWAY,'1')}catch{}
   if(id)localStorage.removeItem(ACCOUNT_DRAFT_PREFIX+id);
   ++accountLoadSequence;++cloudVersion;
   clearTimeout(cloudSyncTimer);stopRunnerTimer();
@@ -779,7 +812,8 @@ async function signOutUser(){
   if(authWorking||dataWipeTransitionPending||window.stepPreview)return;
   const id=currentUser?.id;
   const done=['completedLessons','completedQuizzes','completedHassaniModels','mockExamResults'].some(key=>state[key]?.length)||Object.keys(state.runnerProgress||{}).length;
-  if(!id&&state.onboarded&&done&&!await askInWindow('الخروج من وضع الزائر؟','تقدّم الزائر محفوظ في هذه الجلسة فقط، والخروج يمسحه.','خروج'))return;
+  if(!id&&state.onboarded&&done&&!await askInWindow('الخروج من وضع الزائر؟','تقدّمك يبقى محفوظًا على هذا الجهاز. ترجع له من «الدخول كزائر».','خروج'))return;
+  if(!id&&state.onboarded)saveGuestNow();
   authWorking=true;
   const buttons=['logout-btn','retrySignOut'].map(key=>document.getElementById(key)).filter(Boolean);
   for(const button of buttons){button.disabled=true;button.textContent='جارٍ الخروج…'}
@@ -1156,6 +1190,7 @@ async function proceedToProfileSetup(){
   clearTimeout(cloudSyncTimer);++accountLoadSequence;
   hasPendingCloudWrite=false;forceAuthGateScreen=false;guestEnteredSetup=true;
   document.getElementById('emailAuthForm')?.reset();showAuthPassword(false);
+  if(restoreGuest()){activeNav='dashboard';syncScreens();return}
   state=getDefaultState();activePlanSection='grammar';
   lastThemeKey='';applyAppearance();syncScreens({scrollTop:false});updateAuthUI(null);
   setOnboardingStep('profile');
@@ -1241,7 +1276,8 @@ async function importProgressFromInput(inputId) {
         days: planData.days,
         curriculumPerDay: planData.curriculumPerDay,
         dailyTasks: planData.dailyTasks,
-        daySelections: planData.daySelections
+        daySelections: planData.daySelections,
+        startDate: formatFutureDateISO(0), auto: false
       };
       state.onboarded = !currentUser || Boolean(state.profile.name);
       saveState();
@@ -1277,7 +1313,7 @@ async function importProgressFromInput(inputId) {
       navigateTo('dashboard');
       showToast(currentUser
         ? 'تم استيراد التقدم إلى الحساب الحالي وسيتم رفعه للسحابة.'
-        : 'تم استيراد التقدّم إلى هذه الجلسة.');
+        : 'تم استيراد التقدّم إلى هذا الجهاز.');
     });
   } catch (error) {
     console.error('تعذر استيراد التقدم:', error);
@@ -1293,6 +1329,8 @@ function updateAuthUI(user) {
   const logoutBtn = document.getElementById('logout-btn');
   const danger=document.getElementById('accountDeleteCard');
   if(danger)danger.hidden=!user;
+  const wipe=document.getElementById('wipeGuestBtn');
+  if(wipe)wipe.hidden=Boolean(user);
   for (const id of ['userNameInput','profileNameInput','settingsNameInput']) {
     const input = document.getElementById(id);
     if (input) {
@@ -1308,7 +1346,7 @@ function updateAuthUI(user) {
   if (profileName) {
     profileName.textContent = String(state.profile.name || '').trim();
   }
-  if (profileAccountBadge) profileAccountBadge.textContent = user ? 'حساب مسجل' : 'زائر مؤقت';
+  if (profileAccountBadge) profileAccountBadge.textContent = user ? 'حساب مسجل' : 'زائر';
   if (topbarName) topbarName.textContent = String(state.profile.name || '').trim();
 
   if (loginBtn) {
@@ -1346,6 +1384,7 @@ async function initAuthAndCloudSync() {
   hideManualSyncButtons();
 
   if (!sbClient) {
+    if (restoreGuest()) syncScreens({ scrollTop: false });
     updateAuthUI(null);
     return;
   }
@@ -1391,6 +1430,8 @@ async function initAuthAndCloudSync() {
     learnMail();
     takeGuestTab();
     const notice=!session&&!currentUser&&!state.onboarded&&doorNotice(hadSession);
+    // Not over a door that says why an account cannot be opened, and not in a tab that was opened to sign in.
+    if(!notice&&!state.onboarded&&!cameToReset&&!document.getElementById('authGateStep').hasAttribute('data-held')&&!(tabTarget&&DOOR_STEPS.includes(tabTarget[0][0]))&&!sessionStorage.getItem(GUEST_AWAY))restoreGuest();
     if(notice)openWelcomeAuth('login');
     syncScreens({scrollTop:false});
     if(notice){setAuthInlineError(notice);document.getElementById('authInlineErrorBox').classList.add('auth-notice')}
@@ -2235,7 +2276,7 @@ function getMockQuestionPools() {
       .map(q => ({ ...q, isFrequent: true }));
   }
   // The listening questions of the models have no sound, so the simulator takes its own recordings.
-  basic.listening = window.LISTENING_BANK || [];
+  basic.listening = (window.LISTENING_BANK || []).filter(q => !LISTENING_TRAINING_IDS.has(q.passageId));   // those are for practice
   frequent.listening = [];
   // What was written for the simulator stands apart, so that an exam takes its share of it.
   const written = window.SIMULATOR_BANK || [], own = {
@@ -3164,7 +3205,8 @@ function positionLinksAboveSettings() {
    The address carries only named steps from the list below, never code. Open tabs tell each other what changed, so none saves over another. */
 const tabCallText = /^(\w+)\(\s*((?:'[^'\\]*'|\d+)?(?:\s*,\s*(?:'[^'\\]*'|\d+))*)\s*\)$/;
 const TAB_STEPS = {
-  navigateTo: view => navigateTo(view), jumpToLesson: (section, id) => jumpToLesson(section, id), openLessonQuiz: (section, id) => openLessonQuiz(section, id),
+  navigateTo: view => navigateTo(view), openPlanModel: id => window.openPlanModel(id), openPlanTask: go => openPlanTask(go),
+  openListeningTraining: id => { openFAQDestination('plan:listening-training'); openListeningTraining(id); }, jumpToLesson: (section, id) => jumpToLesson(section, id), openLessonQuiz: (section, id) => openLessonQuiz(section, id),
   switchPlanSection: section => switchPlanSection(section), setUnitsView: view => setUnitsView(view), setListeningUnitsTab: tab => setListeningUnitsTab(tab),
   switchMistakeTab: tab => switchMistakeTab(tab), switchHassaniMistakeSection: section => switchHassaniMistakeSection(section), launchMistakeSectionQuiz: () => launchMistakeSectionQuiz(),
   launchMockExam: count => launchMockExam(count), startNewMockExam: count => startNewMockExam(count), openFAQDestination: place => openFAQDestination(place),
@@ -3217,6 +3259,7 @@ function tabStepsOf(target) {
   }
   if (data.grammarTab) return [['openTraining', activePlanSection, data.grammarTab]];
   if (data.rule) return [['openRule', data.rule]];
+  if (data.listenTrain) return [['openListeningTraining', data.listenTrain]];
   if (data.skill) return [['openSkill', data.skill]];
   if (data.readingWay) return [['openReadingWay', data.readingWay]];
   if (data.passage) return [['openPassage', data.passage]];
@@ -3833,14 +3876,12 @@ function openQuizReportModal(session, elapsedSeconds) {
 
   if (mistakesBtnEl) {
     const sessionQuestions = Array.isArray(session?.questions) ? session.questions : [];
-    const wrongSections = [...new Set(sessionQuestions
-      .filter(q => isGradableQuizQuestion(q) && session?.answers?.[q.id] !== undefined && session.answers[q.id] !== q.correctIndex)
-      .map(q => ['grammar', 'reading', 'listening'].includes(q.section)
-        ? q.section
-        : (session?.mode === 'hassani_quiz' || q.sourceType === 'hassani_model' ? 'hassani' : session?.section))
-      .filter(section => ['grammar', 'reading', 'listening', 'hassani'].includes(section)))];
-    const destination = wrongSections.find(section => (state.mistakes?.[section] || []).length > 0) || '';
+    const wrong = sessionQuestions.filter(q => isGradableQuizQuestion(q) && session?.answers?.[q.id] !== undefined && session.answers[q.id] !== q.correctIndex)
+      .map(q => ({ part: q.section, bucket: q.mistakeBucket || (session?.mode === 'hassani_quiz' || q.sourceType === 'hassani_model' ? 'hassani' : q.section || session?.section) }))
+      .find(({ bucket }) => (state.mistakes?.[bucket] || []).length);
+    const destination = wrong?.bucket || '';
     mistakesBtnEl.dataset.mistakeSection = destination;
+    mistakesBtnEl.dataset.mistakePart = wrong?.part || '';
     mistakesBtnEl.classList.toggle('hidden', !destination);
   }
 
@@ -3858,6 +3899,8 @@ function goToMistakesFromReport() {
   const modal = document.getElementById('quizReportModal');
   const section = modal?.querySelector('#reportGoMistakesBtn')?.dataset.mistakeSection;
   if (['grammar', 'reading', 'listening', 'hassani'].includes(section)) activeMistakeTab = section;
+  const part = modal?.querySelector('#reportGoMistakesBtn')?.dataset.mistakePart;
+  if (section === 'hassani' && ['grammar', 'reading', 'listening'].includes(part)) activeHassaniMistakeSection = part;
   if (modal) modal.classList.add('hidden');
   navigateTo('mistakes');
 }
@@ -3901,31 +3944,6 @@ function getCoreCurriculumLessons() {
   ];
 }
 
-function getPlanLessons(planKey) {
-  const units = getSafeUnits();
-  const quick = getQuickFoundationLessons();
-  const grammar = units.grammar || [];
-  const reading = units.reading || [];
-  const listening = units.listening || [];
-
-  if (planKey === 'quick' || planKey === 'week') {
-    return quick;
-  }
-
-  if (planKey === '15days') {
-    return [
-      grammar[0],
-      reading[0],
-      listening[0]
-    ].filter(Boolean);
-  }
-
-  return [
-    grammar[0],
-    reading[0]
-  ].filter(Boolean);
-}
-
 function getPlannedLessonsForSection(section) {
   const allById = new Map(getAllLessonsFlat().map(item => [item.id, item]));
   const selectedByDay = Object.entries(state.customPlan?.daySelections || {})
@@ -3947,7 +3965,7 @@ function getPlannedLessonsForSection(section) {
     return ordered;
   }
 
-  return getPlanLessons(state.profile?.plan || 'month').filter(item => item.section === section);
+  return [];
 }
 
 function setUnitsView(view) {
@@ -3983,10 +4001,7 @@ function calcDaysRemaining(dateStr) {
 function getPlanTaskProgress() {
   const cp = state.customPlan;
   const lessonsDone = new Set(state.completedLessons);
-  if (!cp?.active) {
-    const items = getPlanLessons(state.profile?.plan || 'month');
-    return { items, total: items.length, done: items.filter(item => lessonsDone.has(item.id)).length };
-  }
+  if (!cp?.active) return { items: [], total: 0, done: 0 };   // only when the exam date is over: until then every student has a plan
 
   const lessonMap = new Map(getAllCurriculumLessonsCatalog().map(item => [item.id, item]));
   const modelMap = new Map(getAllHassaniModelsCatalog().map(item => [item.id, item]));
@@ -4047,6 +4062,7 @@ function createFreshCustomPlan(nextIndex) {
   return {
     active: true,
     title: `خطتي المخصصة ${nextIndex}`,
+    startDate: formatFutureDateISO(0),
     days: 15,
     curriculumPerDay: ['grammar', 'reading', 'listening'],
     dailyTasks: {},
@@ -4072,7 +4088,7 @@ function startBrandNewCustomPlan() {
   const nextPlanNum = archived.length + 1;
   state.savedCustomPlans = archived;
   state.customPlan = createFreshCustomPlan(nextPlanNum);
-  selectedCustomPlanDay = 1;
+  selectedCustomPlanDay = 1; planSeen = '';
   generatedPlanShareCode = buildShareablePlanCode();
   saveState();
   renderPlansSection();
@@ -4107,9 +4123,11 @@ function loadArchivedCustomPlan(archiveId) {
   }
 
   pickedPlan.active = true;
+  pickedPlan.startDate = '';   // it goes on from its first unfinished day
+  delete pickedPlan.auto;
   state.savedCustomPlans = archived;
   state.customPlan = pickedPlan;
-  selectedCustomPlanDay = 1;
+  selectedCustomPlanDay = 1; planSeen = '';
   generatedPlanShareCode = buildShareablePlanCode();
   saveState();
   renderPlansSection();
@@ -4245,7 +4263,7 @@ function setPlanItemOnDay(kind, itemId, targetDay, moveFromDays = []) {
   const target = { ...(selections[targetKey] || {}) };
   target[field] = Array.from(new Set([...(target[field] || []), itemId]));
   selections[targetKey] = target;
-  state.customPlan = { ...state.customPlan, active: true, daySelections: selections };
+  state.customPlan = { ...state.customPlan, active: true, auto: false, daySelections: selections };
   generatedPlanShareCode = buildShareablePlanCode();
   saveState();
   renderPlansSection();
@@ -4305,9 +4323,11 @@ function updateDayPlanSelections(dayNum, mutatorFn) {
     completedModelIds: Array.from(new Set(next.completedModelIds || []))
   };
 
+  const same = (a, b) => a.length === b.length && a.every(id => b.includes(id));
   state.customPlan = {
     ...cp,
     active: true,
+    auto: Boolean(cp.auto && same(current.lessonIds, allSelections[key].lessonIds) && same(current.modelIds, allSelections[key].modelIds)),   // ticking off is no change of plan
     daySelections: allSelections
   };
   generatedPlanShareCode = buildShareablePlanCode();
@@ -4370,6 +4390,7 @@ function saveCustomPlanSettings() {
   state.customPlan = {
     ...cp,
     active: true,
+    auto: Boolean(cp.auto && days === cp.days),
     title,
     days,
     curriculumPerDay: tracks
@@ -4512,10 +4533,11 @@ function importPlanFromCodeInput() {
       days: parsed.days,
       curriculumPerDay: parsed.curriculumPerDay,
       dailyTasks: parsed.dailyTasks,
-      daySelections: parsed.daySelections
+      daySelections: parsed.daySelections,
+      startDate: formatFutureDateISO(0), auto: false
     };
     migrateFrequentProgress(state);
-    selectedCustomPlanDay = 1;
+    selectedCustomPlanDay = 1; planSeen = '';
     generatedPlanShareCode = buildShareablePlanCode();
     saveState();
     if (input) input.value = '';
@@ -4597,6 +4619,7 @@ function saveCurrentDayPlanExplicitly(dayNum) {
   state.customPlan = {
     ...(state.customPlan || getDefaultState().customPlan),
     active: true,
+    auto: Boolean(state.customPlan?.auto && days === state.customPlan.days),
     title,
     days
   };
@@ -4674,6 +4697,7 @@ function applyCustomDaysValue(newDays, shouldToast = false) {
   state.customPlan = {
     ...cp,
     active: true,
+    auto: Boolean(cp.auto && clamped === cp.days),
     title,
     days: clamped
   };
@@ -4999,6 +5023,7 @@ function renderPlansSection() {
   container.style.display = isPlansActive ? '' : 'none';
   if (!isPlansActive) return;
 
+  ensureExamPlan();
   const cp = state.customPlan || getDefaultState().customPlan;
   const savedPlans = Array.isArray(state.savedCustomPlans) ? state.savedCustomPlans : [];
   const totalDays = Math.max(1, Math.min(90, parseInt(cp.days, 10) || 15));
@@ -5316,10 +5341,10 @@ function renderPlansSection() {
                           </button>
                           <button
                             type="button"
-                            onclick="navigateTo('hassani')"
+                            onclick="openPlanModel('${mid}')"
                             class="accent-btn px-2.5 py-1.5 rounded-lg text-[11px] font-semibold cursor-pointer"
                           >
-                            النماذج
+                            فتح
                           </button>
                           <button
                             type="button"
@@ -5634,6 +5659,7 @@ function hideDashboardQuickPlanBar() {
 }
 
 function renderDashboard() {
+  ensureExamPlan();
   hideDashboardQuickPlanBar();
   arrangeDashboardQuickActionButtons();
 
@@ -5671,7 +5697,7 @@ function renderDashboard() {
   const tasksListEl = document.getElementById('todayTasksList');
 
   if (isCustomActive) {
-    if (!progress.byDay[selectedCustomPlanDay]) selectedCustomPlanDay = 1;
+    if (!progress.byDay[selectedCustomPlanDay]) selectedCustomPlanDay = planDayToday();
     const { lessonMap, modelMap } = progress;
     const daySel = progress.byDay[selectedCustomPlanDay];
     const { tasks: dayTasks, totalItems, doneItems } = daySel;
@@ -5737,11 +5763,11 @@ function renderDashboard() {
             </button>
             <button
               type="button"
-              onclick="navigateTo('hassani')"
+              onclick="openPlanModel('${mObj.id}')"
               style="${vis.completeBtnStyle}"
               class="${isDone ? '' : 'accent-btn'} px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer transition"
             >
-              ${stepLayout.button('openModels')}
+              ${isDone ? 'فتح النموذج' : stepLayout.button('startLesson')}
             </button>
           </div>
         </div>
@@ -5759,13 +5785,14 @@ function renderDashboard() {
             </div>
             <div class="font-bold text-sm ${task.done ? 'line-through opacity-75' : ''} ${vis.titleClass}">${escapeHtml(task.text)}</div>
           </div>
-          <button
+          <div class="flex items-center gap-2 shrink-0"><button
             type="button"
             onclick="toggleCustomTaskDone(${selectedCustomPlanDay}, ${escapeHtml(JSON.stringify(String(task.id)))})"
             class="elevated-box px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer shrink-0"
           >
-            ${task.done ? 'إلغاء الإنجاز' : 'تحديد كمنجز'}
+            ${task.done ? 'إلغاء' : 'إنجاز'}
           </button>
+            ${Object.hasOwn(PLAN_TASK_GO, task.go || '') ? `<button type="button" onclick="openPlanTask('${task.go}')" style="${vis.completeBtnStyle}" class="${task.done ? '' : 'accent-btn'} px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer transition">${stepLayout.button(task.done ? 'openLesson' : 'startLesson').replace('الدرس', '').trim()}</button>` : ''}</div>
         </div>
       `);
     });
@@ -5802,7 +5829,13 @@ function renderDashboard() {
     if (badgeEl) badgeEl.textContent = `${doneToday} من ${todayItems.length} منجز`;
 
     if (tasksListEl) {
-      tasksListEl.innerHTML = todayItems.map(item => {
+      if (!todayItems.length) {
+        if (badgeEl) badgeEl.textContent = '';
+        tasksListEl.innerHTML = `<div class="subtle-box rounded-xl p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div class="space-y-1"><div class="font-bold text-sm">موعد اختبارك مضى</div>
+          <p class="text-xs" style="color: var(--text-muted);">حدّد موعدك القادم لنرتّب لك خطة جديدة حتى يومه.</p></div>
+          <button type="button" onclick="navigateTo('profile')" class="accent-btn px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer shrink-0">تحديد الموعد</button></div>`;
+      } else tasksListEl.innerHTML = todayItems.map(item => {
         const isDone = state.completedLessons.includes(item.id);
         const vis = getCompletedLessonVisuals(isDone);
         return `
@@ -6063,14 +6096,15 @@ function renderListeningTrainingLinks(container) {
       </div>
     </details>
   `;}).join('');
-  container.innerHTML = `
+  container.innerHTML = listeningTrainingCards() + `
     <div class="surface-card rounded-2xl p-4 sm:p-5 space-y-2">
-      <h2 class="font-bold text-base">مقاطع تدريب الاستماع</h2>
+      <h2 class="font-bold text-base">مقاطع إضافية من ESL Lab</h2>
       <p class="text-xs sm:text-sm leading-6" style="color:var(--text-muted)">روابط التدريب مرتبة حسب الموضوع كما وردت في صفحة ESL Lab المرفقة. يفتح كل مقطع في نافذة جديدة.</p>
       <div class="accent-badge inline-flex rounded-full px-3 py-1 text-[11px] font-semibold">${links.length} رابطاً تدريبياً</div>
     </div>
     <div class="space-y-3">${categoryHtml}</div>
   `;
+  bindListeningTraining(container);
   bindTrainingCompletion(container);
   container.querySelectorAll('[data-training-category]').forEach(details => details.addEventListener('toggle', () => {
     if (details.open) window.__activeListeningTrainingCategory = details.dataset.trainingCategory;
@@ -6078,6 +6112,7 @@ function renderListeningTrainingLinks(container) {
 }
 
 function renderPlanSection() {
+  ensureExamPlan();
   closeLessonVideo();
   if (['quick', 'grammar', 'reading', 'listening'].includes(state.activePlanSection)) {
     activePlanSection = state.activePlanSection;
@@ -6319,7 +6354,7 @@ function commitLessonCompleteToggle(lessonId) {
   const idx = state.completedLessons.indexOf(lessonId);
   if (idx === -1) {
     state.completedLessons.push(lessonId);
-    showToast('تم تحديد الدرس كمكتمل وحفظه على حسابك.');
+    showToast(currentUser ? 'تم تحديد الدرس كمكتمل وحفظه على حسابك.' : 'تم تحديد الدرس كمكتمل.');
   } else {
     state.completedLessons.splice(idx, 1);
     showToast('تم إلغاء تحديد الإتمام.');
@@ -7233,6 +7268,20 @@ function toggleLessonComplete(lessonId) {
     if (search) search.value = '';
     navigateTo('hassani', { keepModels: true });
   };
+  // A model of the plan opens itself, in its own section, whatever was open before.
+  window.openPlanModel = id => {
+    const model = Object.values(HASSANI_MODELS).flat().find(item => item.id === id);
+    if (!model) { navigateTo('hassani'); return; }
+    activeHassaniGroup = model.isFrequent ? 'frequent' : 'full';
+    if (model.isFrequent) activeFrequentSubTab = model.targetSection; else activeFullSectionTab = model.section;
+    expandedHassaniModelId = id;
+    hassaniSearchQuery = '';
+    hassaniSearchAllSections = false;
+    const search = document.getElementById('hassaniSearchInput');
+    if (search) search.value = '';
+    navigateTo('hassani', { keepModels: true });
+    document.querySelector('[data-hassani-card="' + CSS.escape(id) + '"]')?.scrollIntoView({ block: 'center' });
+  };
   // Coming from another page, the models always open on the basic grammar ones; after a quiz or with "back" they stay where they were.
   window.startHassaniAtGrammar = () => {
     if (activeHassaniGroup === 'full' && activeFullSectionTab === 'grammar') return;
@@ -7798,14 +7847,14 @@ function startMistakesReview(section, hassaniOnly = false) {
     return;
   }
 
-  const labelMap = { grammar: 'القرامر', reading: 'الريدنق', listening: 'الاستماع', hassani: 'نماذج الحساني' };
+  const labelMap = { grammar: 'القرامر', reading: 'الريدنق', listening: 'الاستماع', hassani: 'نماذج الحساني' }, due = list.filter(mistakeIsDue);
   startRunner({
     mode: 'mistakes_review',
     section,
     sectionLabel: labelMap[section] || 'بنك الأخطاء',
     title: `مراجعة أخطاء ${labelMap[section] || ''}`,
     lessonId: null,
-    questions: restoreReadingContext(list).map(m => ({ ...m }))
+    questions: restoreReadingContext(due.length ? due : list).map(m => ({ ...m }))
   });
 }
 
@@ -8095,7 +8144,7 @@ async function saveAndExitReadingQuiz({ fromHistory = false } = {}) {
   if (!runnerSession) return;
   persistRunnerProgress(false, true);
   saveState();
-  stopRunnerTimer();
+  stopRunnerTimer(); stopTrainSound();
   clearTimeout(cloudSyncTimer);
   if (currentUser) void saveProgressToCloud(state);
   if (!fromHistory && history.state?.stepRunner) {
@@ -8109,7 +8158,7 @@ async function saveAndExitReadingQuiz({ fromHistory = false } = {}) {
   document.getElementById('mainApp')?.classList.remove('hidden');
   renderAll();
   resetScrollToTop();
-  if (typeof showToast === 'function') showToast(currentUser?'تم حفظ تقدمك.':'يمكنك الاستكمال في هذه الجلسة فقط.');
+  if (typeof showToast === 'function') showToast(currentUser?'تم حفظ تقدمك.':'تم حفظ تقدمك على هذا الجهاز.');
 }
 
 window.addEventListener('pagehide', () => {
@@ -8131,7 +8180,7 @@ async function exitRunnerWithoutSaving() {
     return;
   }
 
-  stopRunnerTimer();
+  stopRunnerTimer(); stopTrainSound();
   clearTimeout(cloudSyncTimer);
   state = sanitizeStateObject(checkpoint.state);
   activePlanSection = state.activePlanSection || 'grammar';
@@ -8333,11 +8382,20 @@ function toggleMockQuestionFlag() {
   renderRunnerQuestion();
 }
 
+// The clock goes on while the student looks over the section, and at its end the section is closed: nothing in it can be changed any more.
+const mockTimeIsUp = () => runnerSession?.mode === 'mock_quiz' && (Number(runnerSession.partElapsedSeconds) || 0) >= getMockPartDurationSeconds(runnerSession.questions[runnerSession.currentIndex]);
 function showMockSectionCompletionDialog() {
   if (!runnerSession || runnerSession.mode !== 'mock_quiz') return;
-  stopRunnerTimer();
-  const q = runnerSession.questions[runnerSession.currentIndex];
-  const canReview = q.examSection !== 'listening';
+  const q = runnerSession.questions[runnerSession.currentIndex], timeUp = mockTimeIsUp();
+  const canReview = q.examSection !== 'listening' && !timeUp;
+  if (!canReview) stopRunnerTimer();
+  if (timeUp) {
+    stopListening();
+    document.getElementById('mockSectionReviewDialog')?.remove();
+    runnerSession.mockReviewQueue = null;
+    runnerSession.mockReviewCursor = 0;
+    persistRunnerProgress(false, true);
+  }
   const range = getMockSectionRange(q.examSection);
   const sectionQuestions = runnerSession.questions.map((item, index) => ({ item, index })).filter(row => row.item.examSection === q.examSection);
   const unanswered = sectionQuestions.filter(row => runnerSession.answers[row.item.id] === undefined);
@@ -8350,7 +8408,8 @@ function showMockSectionCompletionDialog() {
   overlay.className = 'fixed inset-0 z-[1200] flex items-center justify-center p-4';
   overlay.style.cssText = 'background:rgba(3,7,18,.78);backdrop-filter:blur(7px)';
   overlay.innerHTML = `<section role="dialog" aria-modal="true" dir="rtl" class="surface-card w-full max-w-xl rounded-3xl p-5 sm:p-7 space-y-4 shadow-2xl border" style="border-color:var(--border-color)">
-    <span class="accent-badge rounded-full px-3 py-1 text-xs font-bold">اكتمل قسم ${sectionNames[q.examSection]}</span>
+    <span class="accent-badge rounded-full px-3 py-1 text-xs font-bold">${timeUp ? 'انتهى وقت القسم' : `اكتمل قسم ${sectionNames[q.examSection]}`}</span>
+      ${timeUp ? `<h2 class="text-xl font-extrabold">انتهى وقت قسم ${sectionNames[q.examSection]}</h2><p class="text-sm leading-7" style="color:var(--text-secondary)">حُفظت إجاباتك كما هي، ولا يمكن تعديلها الآن. تراجعها مع التصحيح بعد نهاية الاختبار.</p>` : ''}
     ${canReview ? `<h2 class="text-xl font-extrabold">راجع إجاباتك قبل الانتقال</h2>
     <p class="text-sm leading-7" style="color:var(--text-secondary)">بعد الانتقال إلى ${hasNext ? 'القسم التالي' : 'إنهاء الاختبار'} لن تتمكن من العودة إلى قسم ${sectionNames[q.examSection]}.</p>` : ''}
     <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -8610,6 +8669,7 @@ function showListeningScreen(body, pane, stage, group) {
 function selectListeningAnswer(index, option) {
   const group = listeningGroup(), q = runnerSession?.questions[index];
   if (!group || index < group.start || index > group.end || !q.options[option]) return;
+  if (mockTimeIsUp()) { showMockSectionCompletionDialog(); return; }
   runnerSession.answers[q.id] = option;
   persistRunnerProgress(false, true);
   saveState();
@@ -8631,7 +8691,7 @@ function leaveListening() {
   const open = group.items.filter(q => runnerSession.answers[q.id] === undefined).length;
   if (open && listeningAsked !== group.key) {
     listeningAsked = group.key;
-    showToast(`${arabicCount(open, 'بقي سؤال واحد', 'بقي سؤالان', 'أسئلة', 'سؤالًا')} بلا إجابة. اضغط «التالي» مرة ثانية للانتقال.`);
+    showToast(`${open > 2 ? 'بقيت ' : ''}${arabicCount(open, 'بقي سؤال واحد', 'بقي سؤالان', 'أسئلة', 'سؤالًا')} بلا إجابة. اضغط «التالي» مرة ثانية للانتقال.`);
     return false;
   }
   stopListening();
@@ -8710,7 +8770,9 @@ function renderRunnerQuestion() {
   if (!stage) return;
 
   const pieceTitle = document.getElementById('runnerPieceTitle');
-  const beside = placePassagePane(view.querySelector('.practice'), document.getElementById('readingPane'), q);   // the passage has a place of its own
+  const trainer = runnerSession.mode === 'listening_training', practiceRoot = view.querySelector('.practice'), readingPane = document.getElementById('readingPane');
+  if (!trainer) { practiceRoot.removeAttribute('data-trainer'); stopTrainSound(); }
+  const beside = trainer ? (placeListeningTrainer(practiceRoot, readingPane, q), true) : placePassagePane(practiceRoot, readingPane, q);   // the passage has a place of its own
   animateStudyQuestion(stage, q.id);
   if (pieceTitle) {
     pieceTitle.dataset.passageId=q.passageId||'';
@@ -8723,7 +8785,7 @@ function renderRunnerQuestion() {
       ${!isGradable ? '<div class="rounded-lg px-3 py-2 text-xs leading-6 border border-amber-400/25 bg-amber-400/5" style="color:var(--text-secondary)">لا يحدد ملف المصدر إجابة لهذا السؤال؛ سيظهر للتدريب خارج الدرجة.</div>' : ''}
       ${beside ? '' : renderPassageScan(q)}
       ${!beside && q.passageIntro ? `<div class="subtle-box rounded-xl p-3 text-sm leading-7 whitespace-pre-line" dir="auto">${escapeHtml(q.passageIntro)}</div>` : ''}
-      ${q.section === 'listening' && q.audio ? `<audio class="quiz-sound" controls preload="none" src="${escapeHtml(resolvePlatformAssetUrl(q.audio))}"></audio>` : ''}
+      ${q.section === 'listening' && q.audio && !trainer ? `<audio class="quiz-sound" controls preload="none" src="${escapeHtml(resolvePlatformAssetUrl(q.audio))}"></audio>` : ''}
       ${!beside && q.passage ? `<div class="subtle-box rounded-xl p-4 text-sm leading-7 font-en whitespace-pre-line" dir="auto">${escapeHtml(q.passage)}</div>` : ''}
       <div class="study-question-text ${/^[ء-ي]/.test(q.prompt) ? 'text-right' : 'font-en'} font-bold whitespace-pre-line" dir="auto">${renderPromptWithLines(q)}</div>
       ${q.image && !beside ? `
@@ -8808,6 +8870,7 @@ function renderRunnerQuestion() {
 
 function selectRunnerOption(optionIdx) {
   if (!runnerSession) return;
+  if (mockTimeIsUp()) { showMockSectionCompletionDialog(); return; }
   const displayIndex = runnerSession.mode === 'mock_quiz' && runnerSession.mockReviewQueue?.length
     ? runnerSession.mockReviewQueue[runnerSession.mockReviewCursor || 0]
     : runnerSession.currentIndex;
@@ -8851,7 +8914,7 @@ function selectRunnerOption(optionIdx) {
       ? 'hassani' : mistakeQuestion.section || runnerSession.section);
     addQuestionToMistakes(mistakeSection, mistakeQuestion, optionIdx);
   } else if (isGradable && runnerSession.mode === 'mistakes_review') {
-    removeQuestionFromMistakes(q.mistakeBucket || runnerSession.section, q.id);
+    noteMistakeSuccess(q.mistakeBucket || runnerSession.section, q.id);
   }
 
   saveState();
@@ -8930,7 +8993,7 @@ function finishRunnerQuiz() {
     }
   }
 
-  if (completedSession.mode === 'reading_skill' && !state.completedQuizzes.includes(completedSession.progressKey)) state.completedQuizzes.push(completedSession.progressKey);
+  if (['reading_skill', 'grammar_training', 'listening_training'].includes(completedSession.mode) && !state.completedQuizzes.includes(completedSession.progressKey)) state.completedQuizzes.push(completedSession.progressKey);
 
   if (completedSession.mode === 'mock_quiz') {
     const questions = completedSession.questions || [];
@@ -8976,7 +9039,7 @@ function finishRunnerQuiz() {
 }
 
 function exitRunnerToPlatform(shouldRerender = true) {
-  stopRunnerTimer();
+  stopRunnerTimer(); stopTrainSound();
   if (history.state?.stepRunner) {
     history.replaceState({ ...history.state, stepRunner: false, stepView: activeNav }, '');
   }
@@ -9007,6 +9070,20 @@ function updateMistakeCounts() {
   }
 }
 
+// One right answer may only be remembered from a minute ago. The question leaves the bank after a second one, on another day; when the exam is tomorrow, ten minutes later.
+function mistakeIsDue(item) {
+  const last = Date.parse(item?.rightAt || '');
+  if (!Number.isFinite(last)) return true;
+  if (calcDaysRemaining(state.profile?.examDate) <= 1) return Date.now() - last >= 600000;
+  return new Date(last).toDateString() !== new Date().toDateString();
+}
+function noteMistakeSuccess(section, questionId) {
+  const item = state.mistakes[section]?.find(m => m.id === questionId);
+  if (!item) return;
+  if (item.rightAt && mistakeIsDue(item)) removeQuestionFromMistakes(section, questionId);
+  else if (!item.rightAt) item.rightAt = new Date().toISOString();
+}
+
 function addQuestionToMistakes(section, questionObj, userChoiceIdx) {
   const sec = ['grammar', 'reading', 'listening', 'hassani'].includes(section) ? section : 'grammar';
   if (!state.mistakes[sec]) state.mistakes[sec] = [];
@@ -9014,6 +9091,7 @@ function addQuestionToMistakes(section, questionObj, userChoiceIdx) {
   const existingIdx = state.mistakes[sec].findIndex(m => m.id === questionObj.id);
   const entry = {
     ...questionObj,
+    rightAt: undefined,
     lastWrongIndex: userChoiceIdx,
     savedAt: new Date().toLocaleDateString(window.stepLang?.now === 'en' ? 'en-GB' : 'ar-SA')
   };
@@ -9109,7 +9187,8 @@ function renderMistakesSection() {
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="flex items-center gap-2">
             <span class="accent-badge text-[11px] font-semibold px-2.5 py-0.5 rounded-full">${escapeHtml(m.source || 'اختبار')}</span>
-            ${m.savedAt ? `<span class="text-xs" style="color: var(--text-muted);">${escapeHtml(m.savedAt)}</span>` : ''}
+              ${m.savedAt ? `<span class="text-xs" style="color: var(--text-muted);">${escapeHtml(m.savedAt)}</span>` : ''}
+              ${m.rightAt ? '<span class="text-xs font-semibold text-emerald-300">أجبته صح مرة، وتبقى مرة</span>' : ''}
           </div>
           <button
             type="button"
@@ -9401,7 +9480,7 @@ function renderProfileSection() {
   const profileNameHeading = document.getElementById('profileDisplayName');
   const profileAccountBadge = document.getElementById('profileAccountTypeBadge');
   if (profileNameHeading) profileNameHeading.textContent = displayName;
-  if (profileAccountBadge) profileAccountBadge.textContent = currentUser ? 'حساب مسجل' : 'زائر مؤقت';
+  if (profileAccountBadge) profileAccountBadge.textContent = currentUser ? 'حساب مسجل' : 'زائر';
 
   if (nameInp) nameInp.value = state.profile.name || '';
   if (dateInp) dateInp.value = state.profile.examDate || '';
@@ -9566,6 +9645,7 @@ function arrangeDashboardQuickActionButtons() {
 }
 
 function renderAll() {
+  ensureExamPlan();
   ensureExtraViewsExist();
   ensureExtraNavButtonsExist();
   bindTopTitleToDashboard();
