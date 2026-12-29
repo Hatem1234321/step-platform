@@ -703,8 +703,17 @@ html:not(.dark) .quiz-option-status--correct{color:#396c60}
 .reading-ways strong{font-size:1.12rem;font-weight:700;line-height:1.5}
 .reading-ways span{font-size:.9rem;font-weight:400;line-height:1.75;opacity:.9}
 .reading-ways small{margin-top:auto;padding-top:6px;font-size:.84rem;font-weight:600;opacity:.9}
-html.look #mainApp main .reading-ways button.subtle-box{background:color-mix(in srgb,var(--rai) 60%,color-mix(in srgb,var(--bg0) 78%,transparent))!important}
-html.look #mainApp main .reading-ways button.accent-btn,html.look #mainApp main .passage-list article button.accent-btn{background:var(--film),var(--sel)!important}
+/* the same pane as the two shelves of the models page, and the same colour for the chosen one */
+html.look.dark .reading-ways{--body:#0f1225;--ca:71%;--cb:50%;--h1:color-mix(in srgb,var(--sheet-hi) 13%,var(--bg0));--v1:color-mix(in srgb,var(--sheet-hi) 22%,var(--bg0))}
+html.look.dark:not([data-reference-palette]) .reading-ways{--body:color-mix(in srgb,var(--pan2) 62%,var(--bg0))}
+html.look:not(.dark) .reading-ways{--ca:80%;--cb:70%}
+@media(max-width:1023px){html.look.dark .reading-ways{--ca:80%;--cb:58%}html.look:not(.dark) .reading-ways{--ca:86%;--cb:78%}}
+html.look #mainApp main .reading-ways button[data-reading-way]{position:relative;isolation:isolate;border:1px solid var(--rim)!important;border-radius:var(--r1)!important;box-shadow:var(--lip)!important}
+html.look #mainApp main .reading-ways button.surface-card{color:var(--ink);background:linear-gradient(90deg,color-mix(in srgb,var(--h1) var(--cb),transparent),color-mix(in srgb,var(--body) var(--ca),transparent) 18px calc(100% - 18px),color-mix(in srgb,var(--h1) var(--cb),transparent)),linear-gradient(color-mix(in srgb,var(--v1) var(--cb),transparent),color-mix(in srgb,var(--body) var(--ca),transparent) 18px calc(100% - 18px),color-mix(in srgb,var(--v1) var(--cb),transparent))!important}
+html.look #mainApp main .reading-ways button.accent-btn{background:color-mix(in srgb,var(--sel) 72%,transparent)!important;border-color:color-mix(in srgb,var(--tin) 40%,transparent)!important}
+@media(min-width:1024px){html.look:not(.lite) #mainApp main .reading-ways button.surface-card{-webkit-backdrop-filter:var(--lens)!important;backdrop-filter:var(--lens)!important}html.look:not(.lite) #mainApp main .reading-ways button.accent-btn{-webkit-backdrop-filter:blur(16px) saturate(1.25);backdrop-filter:blur(16px) saturate(1.25)}}
+html.look #mainApp main .passage-list article button.accent-btn{background:var(--film),var(--sel)!important}
+html.look:not(.dark) #mainApp main :is(.reading-ways,.passage-list article) button.accent-btn{color:var(--ink)!important}
 html.look #mainApp main #planSectionList details[data-reading-list]{padding:0!important}
 .passage-list article h3 bdi{display:block;margin-top:2px;color:var(--text-secondary);font-size:.88em;font-weight:500;text-align:right}
 .passage-list article p{margin:0;color:var(--text-muted);font-size:.84rem;line-height:1.7}

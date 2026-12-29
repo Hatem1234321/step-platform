@@ -199,7 +199,7 @@ let readingWay = 'skills';
 function renderReadingPractice(container) {
   const skills = window.READING_SKILL_BANK || [], topics = window.READING_PASSAGE_BANK || [], passages = topics.flatMap(topic => topic.passages);
   const count = list => list.reduce((n, item) => n + item.questions.length, 0);
-  const way = (id, title, text, total) => `<button type="button" class="${readingWay === id ? 'accent-btn' : 'subtle-box'} rounded-2xl" data-reading-way="${id}" aria-pressed="${readingWay === id}">
+  const way = (id, title, text, total) => `<button type="button" class="${readingWay === id ? 'accent-btn' : 'surface-card'} rounded-2xl" data-reading-way="${id}" aria-pressed="${readingWay === id}">
       <strong>${title}</strong><span>${text}</span><small>${total}</small></button>`;
   container.innerHTML = `<div class="reading-ways">${way('skills', 'تدريب على مهارة محددة', 'اختر نوع السؤال الذي يصعب عليك وتدرب عليه وحده.', readingCount(count(skills)))}${
     way('passages', 'تدريب على القطع', 'اختر قطعة من النماذج، اقرأ نصها وحل أسئلتها.', arabicCount(passages.length, 'قطعة', 'قطعتان', 'قطع', 'قطعة') + ' · ' + readingCount(count(passages)))}</div>`
