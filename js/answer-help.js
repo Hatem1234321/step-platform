@@ -63,10 +63,27 @@ function showAnswerPlace(q, answered) {
   const picture = root.querySelector('#readingPane:not([hidden]) .quiz-reference-figure img, #runnerQuestionStage .quiz-reference-figure img');
   if (picture) framedPicture(picture, answered ? chartAnswer(q)?.[0] : null);
   // In a model whose copy of the passage is a picture, or lacks these words, nothing is marked and nothing is promised.
-  if (!root.querySelector('#readingPane:not([hidden]) mark.proof, .picture-frames')) root.querySelector('.help-place')?.remove();
+  const marked = root.querySelector('#readingPane:not([hidden]) mark.proof'), framed = root.querySelector('.picture-frames');
+  if (!marked && !framed) root.querySelector('.help-place')?.remove();
+  tellAnswerPlace(root, marked ? 'المظلل هو مكان الإجابة' : framed && root.querySelector('#readingPane .picture-frames') ? 'الإطار حول مكان الإجابة' : '', framed && !marked);
+  if ((marked || framed) && !state.hints?.proof) { state.hints = { ...state.hints, proof: true }; saveState(); }
+}
+// The colour is explained where it is seen, above the passage.
+function tellAnswerPlace(root, words, frame) {
+  const head = root.querySelector('#readingPane .reading-head');
+  root.querySelector('.reading-key')?.remove();
+  if (head && words) head.querySelector('h2').insertAdjacentHTML('afterend', `<p class="reading-key${frame ? ' is-frame' : ''}" role="status">${words}</p>`);
+}
+// Until a student has seen it once, an open question says what comes after the answer.
+function proofPromise(q) {
+  if (state.hints?.proof || !isReadingQuestion(q)) return '';
+  const words = document.querySelector('#readingPane .reading-words')?.textContent, proof = readingProof(q)?.[0];
+  return chartAnswer(q)?.[0]?.length ? '<p class="proof-promise">بعد إجابتك يظهر لك إطار حول مكان الإجابة في الرسم.</p>'
+    : words && proof && /<mark/.test(markedPassage(words, proof)) ? '<p class="proof-promise">بعد إجابتك نظلل لك مكان الإجابة في القطعة.</p>' : '';
 }
 let shownPlace = 0;
 function goToAnswerPlace(again = false) {
+  if (again && document.querySelector('#quizRunnerView[data-sheet=open]')) turnSheet('low');
   const places = [...document.querySelectorAll('#readingPane mark.proof, #quizRunnerView .picture-frames i')], place = places[shownPlace = again ? (shownPlace + 1) % places.length : 0];
   if (!place) return;
   const box = place.closest('.reading-text'), calm = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
@@ -238,44 +255,94 @@ function pictureFile(canvas) {   // at once, while the press still counts for sh
   const data = atob(canvas.toDataURL('image/png').split(',')[1]), bytes = Uint8Array.from(data, sign => sign.charCodeAt(0));
   return new File([bytes], 'question.png', { type: 'image/png' });
 }
+/* On a phone nothing is copied, pasted or looked for: Telegram opens with the question typed in the message box and only its send button is left.
+   Telegram for iPhone takes the name of the group with the words and opens the group itself. Telegram for Android drops the name and shows the
+   chats, so there the group is chosen first. A link to a group with words after it (t.me/group?text=) is no way: both apps drop the words. */
+const IPHONE = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Mac/.test(navigator.platform) && navigator.maxTouchPoints > 1);
+const ANDROID = /Android/.test(navigator.userAgent);
+const STEP_GROUP_NAME = 'مناقشة |تسريبات STEP';   // as it stands in the list of chats
+function questionWords(q) {
+  const holder = document.createElement('div');
+  holder.innerHTML = renderPromptWithLines(q);
+  holder.querySelectorAll('u').forEach(part => { part.textContent = [...part.textContent].map(sign => sign + '\u0332').join(''); });   // a message box has no underline of its own
+  return holder.textContent.replace(/[ \t]+/g, ' ').trim() + '\n\n' + q.options.map((option, i) => `${'ABCDEF'[i]}) ${option}`).join('\n');
+}
+function typeInGroup(q) {
+  let gone = false;
+  document.addEventListener('visibilitychange', () => {   // the page is covered: Telegram opened, so from now on it opens without the steps
+    gone = true;
+    if (!state.hints?.typed) { state.hints = { ...state.hints, typed: true }; saveState(); }
+  }, { once: true });
+  location.href = 'tg://msg?text=' + encodeURIComponent(questionWords(q)) + (IPHONE ? '&to=@' + STEP_GROUP.split('/').pop() : '');
+  setTimeout(() => { if (!gone) offerQuestionWords(q, true); }, IPHONE ? 7000 : 4000);   // an iPhone asks first whether to open Telegram
+}
+function offerQuestionWords(q, failed = false) {
+  document.querySelectorAll('.question-words').forEach(old => { old.close(); old.remove(); });
+  const box = document.createElement('dialog'), words = questionWords(q), file = pictureFile(questionPicture(q)), shares = navigator.canShare?.({ files: [file] });
+  box.className = 'report-box question-words'; box.dir = 'rtl'; box.setAttribute('aria-labelledby', 'questionWordsTitle');
+  const steps = [IPHONE ? 'إذا سألك الآيفون عن فتح تليجرام، اضغط فتح.' : `اختر من قائمة تليجرام «${STEP_GROUP_NAME}».`, 'السؤال مكتوب في خانة الرسالة. اضغط إرسال.'];
+  box.innerHTML = `<h2 id="questionWordsTitle">إرسال السؤال للقروب</h2>
+    ${failed ? '<p class="group-failed">لم يفتح تليجرام. جرّب «افتح تليجرام»، أو أرسل السؤال صورة.</p>' : `<ol class="group-steps">${steps.map(step => `<li>${step}</li>`).join('')}</ol>`}
+    <p class="group-message" dir="auto" translate="no">${escapeHtml(words)}</p>
+    <div class="lesson-minute-ends">${failed ? `<a class="accent-btn" href="https://t.me/share/url?url=${encodeURIComponent(words)}" target="_blank" rel="noopener" autofocus>افتح تليجرام</a>` : '<button type="button" class="accent-btn" data-send autofocus>أرسل للقروب</button>'}
+      ${shares || failed ? '<button type="button" class="subtle-box" data-picture>أرسله صورة</button>' : ''}<button type="button" class="subtle-box" data-close>إغلاق</button></div>
+    ${IPHONE && !failed ? '' : `<p class="group-join">لست في القروب؟ <a href="${STEP_GROUP}" target="_blank" rel="noopener">ادخله أولًا</a></p>`}`;
+  const away = () => { if (document.hidden && box.open && !box.dataset.join) box.close(); };
+  document.addEventListener('visibilitychange', away);
+  box.addEventListener('close', () => { document.removeEventListener('visibilitychange', away); box.remove(); });
+  box.querySelector('[data-close]').onclick = () => box.close();
+  box.querySelector('.group-join a')?.addEventListener('click', () => { box.dataset.join = 1; });   // whoever goes to join finds the question here on the way back
+  box.querySelector('[data-send]')?.addEventListener('click', () => { box.close(); typeInGroup(q); });
+  box.querySelector('[data-picture]')?.addEventListener('click', async () => {
+    box.close();
+    if (shares) { try { await navigator.share({ files: [file] }); return; } catch (error) { if (error?.name === 'AbortError') return; } }
+    offerQuestionPicture(file);
+  });
+  document.body.append(box); box.showModal();
+}
 async function askGroup() {
   const q = runnerSession?.questions[runnerSession.currentIndex];
   if (!q) return;
+  if (IPHONE || ANDROID) { if (state.hints?.typed) typeInGroup(q); else offerQuestionWords(q); return; }
   const file = pictureFile(questionPicture(q));
-  if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [file] })) {
-    try { await navigator.share({ files: [file] }); return; }
-    catch (error) { if (error?.name === 'AbortError') return; }
-  } else if (navigator.clipboard?.write && window.ClipboardItem) {
+  if (navigator.clipboard?.write && window.ClipboardItem) {
     try {
       await navigator.clipboard.write([new ClipboardItem({ 'image/png': file })]);
-      showToast(`الصورة منسوخة. في القروب اضغط ${/Mac/.test(navigator.platform) ? '⌘V' : 'Ctrl+V'} ثم أرسلها.`);
+      if (!state.hints?.group) { offerQuestionPicture(file, true); return; }   // the first time the steps are shown before Telegram covers the page
+      showToast(`الصورة منسوخة. في القروب اضغط ${PASTE_KEYS} ثم أرسلها.`);
       openGroup(() => offerQuestionPicture(file, true)); return;
     } catch { /* the browser does not let a page copy a picture */ }
   }
   offerQuestionPicture(file);
 }
-/* Telegram takes no picture from a web page, only a link or words. So the picture is copied and the app opens on the group itself, with its
+const PASTE_KEYS = /Mac/.test(navigator.platform) ? '⌘V' : 'Ctrl+V';
+/* On a computer: Telegram takes no picture from a web page, only a link or words. So the picture is copied and the app opens on the group itself, with its
    message box ready for the paste. The page loses the window when the app comes up; if it does not, Telegram is not installed here. */
-function openGroup(failed) {
+function openGroup(failed, after = 700) {   // long enough to read what to press
   let gone = false;
   const left = () => { gone = true; }, door = document.createElement('iframe');
   addEventListener('blur', left, { once: true });
   door.hidden = true; document.body.append(door);
-  setTimeout(() => { door.src = 'tg://resolve?domain=' + STEP_GROUP.split('/').pop(); }, 700);   // long enough to read what to press
+  setTimeout(() => { door.src = 'tg://resolve?domain=' + STEP_GROUP.split('/').pop(); }, after);
   setTimeout(() => {
     removeEventListener('blur', left); door.remove();
     if (gone || document.hidden || !document.hasFocus()) return;
     const group = window.open(STEP_GROUP, '_blank');
     if (group) group.opener = null; else failed();
-  }, 2900);
+  }, after + 2200);
 }
 function offerQuestionPicture(file, copied = false) {
   const box = document.createElement('dialog'), url = URL.createObjectURL(file);
   box.className = 'report-box question-picture'; box.dir = 'rtl'; box.setAttribute('aria-labelledby', 'questionPictureTitle');
-  box.innerHTML = `<h2 id="questionPictureTitle">صورة السؤال</h2><p>${copied ? 'الصورة منسوخة. افتح القروب والصقها.' : 'احفظ الصورة، ثم أرسلها في القروب.'}</p><img src="${url}" alt="صورة السؤال">
-    <div class="lesson-minute-ends">${copied ? '' : `<a class="accent-btn" href="${url}" download="question.png">حفظ الصورة</a>`}<a class="${copied ? 'accent-btn' : 'subtle-box'}" href="${STEP_GROUP}" target="_blank" rel="noopener noreferrer">فتح القروب</a><button type="button" class="subtle-box">إغلاق</button></div>`;
+  box.innerHTML = `<h2 id="questionPictureTitle">إرسال السؤال للقروب</h2>
+    <ol class="group-steps">${(copied ? ['الصورة منسوخة. اضغط «فتح القروب».', `في خانة الكتابة اضغط ${PASTE_KEYS}، فتظهر الصورة.`, 'اضغط إرسال.'] : ['احفظ الصورة.', 'افتح القروب وأرفقها.', 'اضغط إرسال.']).map(step => `<li>${step}</li>`).join('')}</ol><img src="${url}" alt="صورة السؤال">
+    <div class="lesson-minute-ends">${copied ? '' : `<a class="accent-btn" href="${url}" download="question.png">حفظ الصورة</a>`}<button type="button" class="${copied ? 'accent-btn' : 'subtle-box'}" data-group>فتح القروب</button><button type="button" class="subtle-box" data-close>إغلاق</button></div>`;
   box.addEventListener('close', () => { box.remove(); URL.revokeObjectURL(url); });
-  box.querySelector('button').onclick = () => box.close();
+  box.querySelector('[data-close]').onclick = () => box.close();
+  box.querySelector('[data-group]').onclick = () => {
+    if (copied) { state.hints = { ...state.hints, group: true }; saveState(); box.close(); }
+    openGroup(() => { location.href = STEP_GROUP; }, 0);
+  };
   document.body.append(box); box.showModal();
 }
 

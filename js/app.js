@@ -6883,6 +6883,7 @@ function renderMockExamQuestion() {
   if (flagBtn) {
     if (beside) examBody.querySelector('.exam-side').append(flagBtn); else prev.parentElement.prepend(flagBtn);
     flagBtn.hidden = heardOnce(q);
+    placePhoneReading();
     flagBtn.textContent = flags.has(q.id) ? 'إزالة علامة المراجعة' : 'تعليم السؤال للمراجعة';
     flagBtn.classList.toggle('bg-amber-300/20', flags.has(q.id));
     flagBtn.classList.toggle('border-amber-300/60', flags.has(q.id));
@@ -7058,7 +7059,14 @@ function englishPassageName(name) {
 // Some passages are missing or cut short in the models but stand whole in their PDF.
 let restoredPassages = null;
 function restoredPassage(q) {
-  restoredPassages ||= new Map(Object.entries(READING_RESTORED).flatMap(([key, ids]) => ids.map(id => ['pdf-reading-' + id, READING_RESTORED_TEXTS[key]])));
+  if (!restoredPassages) {
+    restoredPassages = new Map(Object.entries(READING_RESTORED).flatMap(([key, ids]) => ids.map(id => ['pdf-reading-' + id, READING_RESTORED_TEXTS[key]])));
+    const models = new Map((window.HASSANI_MODELS_DATA?.reading || []).flatMap(model => model.questions.map(question => [question.id, question])));
+    for (const [from, ids] of Object.entries(window.READING_SAME_PASSAGE || {})) {
+      const whole = restoredPassages.get(from) || models.get(from);
+      if (whole?.text || whole?.passage) ids.split(' ').forEach(id => restoredPassages.set(id, { title: whole.title || whole.pieceName, text: whole.text || whole.passage }));
+    }
+  }
   return [q.ref, q.originalQuestionId, q.id].map(id => restoredPassages.get(String(id || '').split(':').pop())).find(Boolean);
 }
 // With no text to show, a passage that has only an Arabic name goes by it. A label of a lone question is not a name.
@@ -7087,6 +7095,7 @@ function placePassagePane(root, pane, q) {
   return true;
 }
 function growPassagePane(button) {
+  if (button.closest('[data-sheet]')) { turnSheet(); return; }
   const tall = button.closest('.reading-pane').classList.toggle('is-tall');
   button.setAttribute('aria-expanded', String(tall));
   button.textContent = tall ? 'تصغير القطعة' : 'تكبير القطعة';
@@ -7399,6 +7408,7 @@ function renderRunnerQuestion() {
       }).join('')}
     </div>
 
+    ${hasAnswered ? '' : proofPromise(q)}
     ${hasAnswered ? `
       <div class="rounded-xl p-4 space-y-1.5 border ${!isGradable ? 'border-slate-400/30 bg-slate-400/5' : isCorrect ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-200' : 'border-rose-500/35 bg-rose-500/10 text-rose-200'}">
         <div class="text-xs font-bold">
@@ -7423,6 +7433,7 @@ function renderRunnerQuestion() {
 
   const prevBtn = document.getElementById('runnerPrevBtn');
   const nextBtn = document.getElementById('runnerNextBtn');
+  placePhoneReading();
   showAnswerPlace(q, hasAnswered);
   if (hasAnswered) goToAnswerPlace();
   showFromStart(view, q);

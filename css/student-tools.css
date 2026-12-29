@@ -218,3 +218,111 @@ html[dir=ltr] .plan-page .plan-week button{font-size:.8rem}
 .exam-part select{width:100%;min-height:46px;padding:8px 14px;border-radius:12px;font-size:.95rem;color:var(--text-primary);cursor:pointer}
 .plan-sheet .exam-silent{margin-top:7px;font-size:.9rem;font-weight:500;color:var(--accent-text)}
 .report-box .accent-btn[value=yes]{color:var(--on-accent,#fff)}
+
+/* What the colour in the passage means, and how a picture goes to the group */
+.reading-key{display:flex;flex:none;align-items:center;gap:9px;margin:0;font-size:.88rem;font-weight:500;line-height:1.6;color:var(--accent-text)}
+.reading-head.is-bare:has(.reading-key){display:flex}
+.reading-key::before{content:"";flex:none;width:24px;height:12px;border-radius:4px;background:color-mix(in srgb,var(--accent-text) 34%,transparent)}
+.reading-key.is-frame::before{background:none;border:2.5px solid #4a57c4;box-sizing:border-box}
+.proof-promise{margin-top:14px!important;font-size:.92rem;line-height:1.7;color:var(--text-secondary)}
+.group-steps{display:grid;gap:8px;margin-top:10px;padding:0;list-style:none;counter-reset:step}
+.group-steps li{display:grid;grid-template-columns:28px minmax(0,1fr);gap:10px;align-items:center;font-size:.98rem;line-height:1.7;counter-increment:step}
+.group-steps li::before{content:counter(step);display:grid;place-items:center;width:28px;height:28px;border-radius:9px;font-size:.9rem;font-weight:600;background:color-mix(in srgb,var(--accent-text) 16%,transparent);color:var(--accent-text)}
+.report-box .group-steps li{color:var(--text-primary)}
+.report-box .group-message{margin-top:16px;padding:12px 16px;max-height:26vh;max-height:26dvh;overflow:auto;border-radius:16px 16px 4px 16px;white-space:pre-wrap;text-align:start;font-size:.96rem;line-height:1.65;color:var(--text-primary);background:color-mix(in srgb,var(--accent-text) 14%,transparent)}
+.report-box.question-words{padding:20px 22px 16px}
+.report-box .group-failed{margin-top:10px;line-height:1.8}
+.question-words .accent-btn{flex:1 1 100%;min-height:50px;font-size:1rem;color:var(--on-accent,#fff)}
+.question-words .subtle-box{flex:1}
+.question-words .group-join{margin-top:8px;font-size:.92rem;text-align:center}
+.question-words .group-join a{display:inline-block;padding:8px 4px;font-weight:600;color:var(--accent-text);text-decoration:underline;text-underline-offset:.25em}
+
+/* ---------- reading on a phone: the passage above, the question on a sheet at the foot (js/phone-reading.js) ---------- */
+.sheet-grip{display:none}
+@media(max-width:1023px){
+  html.look #quizRunnerView[data-sheet]{display:flex;flex-direction:column;height:100vh;height:100dvh;min-height:0;padding:0!important;overflow:hidden!important;scrollbar-gutter:auto}
+  #quizRunnerView[data-sheet]>*{margin:0;max-width:none;width:100%}
+  #quizRunnerView[data-sheet] .step-support{display:none}
+  html.look #quizRunnerView[data-sheet]>:is(.practice,[data-mock-runner-layout]){flex:1;min-height:0;display:flex;flex-direction:column;gap:0;height:auto;padding:0}
+  #quizRunnerView[data-sheet]>[data-mock-runner-layout]>*{margin:0!important}
+  #quizRunnerView[data-sheet]>.practice::before,#quizRunnerView[data-sheet]>.practice::after{display:none}
+  html.look #quizRunnerView[data-sheet] .exam-body{flex:1;min-height:0;display:flex;flex-direction:column;gap:0}
+
+  /* one line at the top */
+  html.look #quizRunnerView[data-sheet] :is(.practice,[data-mock-runner-layout])>header.surface-card{position:relative;top:0;order:-2;flex:none;display:flex;align-items:center;gap:10px;min-height:52px;padding:max(6px,env(safe-area-inset-top)) 12px 8px!important;border-width:0 0 1px!important;border-radius:0!important}
+  html.look #quizRunnerView[data-sheet] .practice>header>:is(.glyph-tile,#runnerQuizTitle),html.look #quizRunnerView[data-sheet] .practice>header #practiceAnswered{display:none}
+  html.look #quizRunnerView[data-sheet] .practice>header>.practice-row{display:contents}
+  html.look #quizRunnerView[data-sheet] .practice>header #runnerCounterText{order:-1;flex:1;white-space:nowrap}
+  #quizRunnerView[data-sheet] .practice-clock{flex:none;white-space:nowrap}
+  html.look #quizRunnerView[data-sheet] .practice>header .practice-clock{order:0;margin:0}
+  html.look #quizRunnerView[data-sheet] .practice>header #runnerSaveExitBtn{order:1;min-height:38px;padding:0 14px}
+  #quizRunnerView[data-sheet] .practice-track{position:absolute;inset:auto 0 0;height:3px}
+  #quizRunnerView[data-sheet] [data-mock-runner-layout]>header>*{margin:0!important}
+  #quizRunnerView[data-sheet] [data-mock-runner-layout]>header>div:first-child{flex:1;flex-wrap:nowrap;gap:10px}
+  #quizRunnerView[data-sheet] [data-mock-runner-layout]>header>div:first-child>div:last-child{gap:10px}
+  #quizRunnerView[data-sheet] [data-mock-runner-layout]>header :is(h1,.text-\[11px\]),#quizRunnerView[data-sheet] [data-mock-runner-layout]>header>div:nth-child(2){display:none!important}
+  #quizRunnerView[data-sheet] [data-mock-runner-layout]>header>div:last-child{position:absolute;inset:auto 0 0;height:3px;border-radius:0}
+  #quizRunnerView[data-sheet] [data-mock-runner-layout]>header #runnerElapsedTimer{font-size:1.08rem}
+  #quizRunnerView[data-sheet] [data-mock-runner-layout]>header #runnerSaveExitBtn{min-height:38px;padding:0 14px}
+  html.look #quizRunnerView[data-sheet] #runnerSectionBadge[data-side-door]{padding:0;background:none!important;border:0!important;color:var(--text-primary)!important;font-size:.92rem;font-weight:600;line-height:1.5}
+  html.look #quizRunnerView[data-sheet] [data-side-door]{cursor:pointer;display:block;line-height:40px!important}
+  [data-side-door]::after{content:"";display:inline-block;width:8px;height:8px;margin-inline-start:11px;vertical-align:.2em;border:solid currentColor;border-width:0 2px 2px 0;opacity:.7;transform:rotate(45deg)}
+  [data-side-door][aria-expanded=true]::after{vertical-align:-.1em;transform:rotate(225deg)}
+
+  /* the numbers of the questions, when they are asked for */
+  html.look #quizRunnerView[data-sheet]:not([data-side]) :is(.practice-side,.exam-side).surface-card{display:none!important}
+  html.look #quizRunnerView[data-sheet] :is(.practice>.practice-side,.exam-body>.exam-side).surface-card{order:-1;flex:none;border-width:0 0 1px!important;border-radius:0!important;padding:10px 12px!important;box-shadow:none!important;background:var(--pan,var(--card-bg))!important}
+
+  /* the passage */
+  html.look #quizRunnerView[data-sheet] :is(.practice,.exam-body)[data-split]>.reading-pane.surface-card{position:relative;top:0;order:0;flex:1 1 0;min-height:0;max-height:none!important;border:0!important;border-radius:0!important;box-shadow:none!important}
+  #quizRunnerView[data-sheet] .reading-head{padding:6px 14px;min-height:46px}
+  #quizRunnerView[data-sheet] .reading-head:has(.reading-key) h2{display:none}
+  #quizRunnerView[data-sheet] .reading-head:has(.reading-key){justify-content:space-between}
+  #quizRunnerView[data-sheet] .reading-key{flex:0 1 auto;min-width:0}
+  #quizRunnerView[data-sheet] .reading-grow{flex:none}
+  #quizRunnerView[data-sheet] .reading-text{padding:12px 16px 26px;overscroll-behavior:contain}
+
+  /* the sheet */
+  html.look #quizRunnerView[data-sheet] :is(.reading-ask,.exam-ask.surface-card){order:2;flex:none;display:flex;flex-direction:column;gap:0;min-height:0;max-height:60vh;max-height:60dvh;margin:0;padding:0!important;border:0!important;border-top:1px solid var(--rim,var(--border-color))!important;border-radius:20px 20px 0 0!important;background:var(--pan,var(--card-bg))!important;box-shadow:0 -12px 32px #0000003d!important;overflow:hidden;z-index:7}
+  #quizRunnerView[data-sheet] .sheet-grip{display:grid;justify-items:center;gap:4px;flex:none;width:100%;min-height:26px;margin:0;padding:9px 0 5px;border:0;background:none;color:var(--accent-text);font-size:.88rem;font-weight:600;line-height:1.5;touch-action:none;cursor:pointer}
+  .sheet-grip i{width:44px;height:5px;border-radius:3px;background:color-mix(in srgb,var(--text-primary) 30%,transparent)}
+  .sheet-grip span{display:none}
+  #quizRunnerView[data-sheet=low] .sheet-grip span{display:block}
+  html.look #quizRunnerView[data-sheet] :is(.reading-ask-scroll,.exam-ask>#runnerQuestionStage){display:block;flex:0 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;border-radius:0;scrollbar-width:thin}
+  html.look #quizRunnerView[data-sheet] .exam-ask>#runnerQuestionStage{padding:0 16px 10px}
+  html.look #quizRunnerView[data-sheet] .exam-ask>*{margin:0!important}
+  html.look #quizRunnerView[data-sheet] .desk{border:0;border-radius:0;background:none!important;box-shadow:none!important}
+  #quizRunnerView[data-sheet] .desk::before,#quizRunnerView[data-sheet] .desk::after{display:none}
+  html.look #quizRunnerView[data-sheet] #runnerSectionBadge[data-side-door]{white-space:nowrap}
+  html.look #quizRunnerView[data-sheet] .practice .desk>main{padding:0 14px 12px}
+  html.look #quizRunnerView[data-sheet] #runnerQuestionStage .study-question-text{padding:2px 0 6px;font-size:1.1rem!important;line-height:1.55}
+  #quizRunnerView[data-sheet] #runnerQuestionStage>.space-y-2>.text-xs:first-child{display:none}
+  #quizRunnerView[data-sheet] #runnerQuestionStage>.space-y-2>.study-question-text{margin-top:0!important}
+  html.look #quizRunnerView[data-sheet] #runnerQuestionStage button:is(.quiz-option,[aria-pressed]){min-height:52px;padding-block:6px}
+  html.look #quizRunnerView[data-sheet] #runnerQuestionStage>.space-y-2\.5>*+*{margin-top:6px!important}
+  html.look #quizRunnerView[data-sheet] #runnerQuestionStage>*+*{margin-top:10px!important}
+  html.look #quizRunnerView[data-sheet] .practice footer.surface-card,#quizRunnerView[data-sheet] .exam-ask>div:last-child{position:static;flex:none;display:grid;grid-template-columns:1fr 1.5fr;gap:9px;padding:8px 14px max(10px,env(safe-area-inset-bottom))!important;border-top:1px solid var(--border-color)!important}
+  html.look #quizRunnerView[data-sheet] :is(.practice footer,.exam-ask>div:last-child) button{width:100%;min-height:46px;margin:0;padding-block:0}
+  #quizRunnerView[data-sheet] .exam-ask>div:last-child:has(#mockFlagBtn){grid-template-columns:50px 1fr 1.5fr}
+  #quizRunnerView[data-sheet] .exam-ask #mockFlagBtn{padding:0;font-size:0}
+  html.look #quizRunnerView[data-sheet] .exam-ask #mockFlagBtn::before{margin:0;width:20px;height:20px;font-size:1rem}
+  #quizRunnerView[data-sheet] .exam-ask>.flex.items-center.justify-between{position:absolute;inset-inline-end:10px;top:0;z-index:1}
+  #quizRunnerView[data-sheet] .exam-ask>.flex.items-center.justify-between>span{display:none}
+  #quizRunnerView[data-sheet] .exam-ask>.flex.items-center.justify-between button{min-height:30px;padding:2px 9px;background:none}
+  #quizRunnerView[data-sheet] .exam-ask{position:relative}
+  #quizRunnerView[data-sheet] .exam-ask .sheet-grip{min-height:34px}
+  /* drawn down: the question alone */
+  html.look #quizRunnerView[data-sheet=low] :is(.reading-ask-scroll,.exam-ask>#runnerQuestionStage){height:var(--asked,96px);flex:none;overflow:hidden;pointer-events:none}
+  html.look #quizRunnerView[data-sheet=low] :is(.practice footer.surface-card,.exam-ask>div:last-child),#quizRunnerView[data-sheet=low] .exam-ask>.flex.items-center.justify-between{display:none}
+  #quizRunnerView[data-sheet=low] :is(.reading-ask,.exam-ask){cursor:pointer;padding-bottom:env(safe-area-inset-bottom)!important}
+}
+/* a phone on its side: the two stand beside each other */
+@media(max-width:1023px) and (orientation:landscape) and (max-height:520px){
+  html.look #quizRunnerView[data-sheet]>.practice,html.look #quizRunnerView[data-sheet] .exam-body{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr)}
+  html.look #quizRunnerView[data-sheet]>.practice>header.surface-card,html.look #quizRunnerView[data-sheet] :is(.practice-side,.exam-side).surface-card{grid-column:1/-1}
+  html.look #quizRunnerView[data-sheet]>.practice>header.surface-card{grid-row:1}html.look #quizRunnerView[data-sheet] :is(.practice-side,.exam-side).surface-card{grid-row:2}
+  html.look #quizRunnerView[data-sheet] :is(.practice,.exam-body)[data-split]>.reading-pane.surface-card{grid-row:3;grid-column:2}
+  html.look #quizRunnerView[data-sheet] :is(.reading-ask,.exam-ask.surface-card){grid-row:3;grid-column:1;max-height:none;border-radius:0!important}
+  html.look #quizRunnerView[data-sheet] :is(.reading-ask-scroll,.exam-ask>#runnerQuestionStage){flex:1;height:auto!important;overflow:auto!important;pointer-events:auto!important}
+  #quizRunnerView[data-sheet] :is(.sheet-grip,.reading-grow){display:none!important}
+}
