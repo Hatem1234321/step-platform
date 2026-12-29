@@ -182,7 +182,7 @@
     for(const id of new Set([group,route.faq])){
      target=document.querySelector('.step-faq-trigger[aria-controls="'+id+'"]');target?.click()
     }
-   }else if(view==='plans')target=pick('[data-plan-day]','planDay',String(route.day));
+   }else if(view==='plans')target=pick('[data-plan-date]','planDate',String(route.day));
    if(p.question_id)notice='تعذّر مطابقة السؤال الحالي بدقة. فُتح القسم فقط.'
   }
   // Leave scrolling and text selection available without starting a new attempt or changing progress.

@@ -301,14 +301,11 @@ function sanitizeCustomPlanObject(rawPlan, fallbackPlan) {
     curriculumPerDay: Array.isArray(parsed.curriculumPerDay) && parsed.curriculumPerDay.length
       ? parsed.curriculumPerDay
       : (Array.isArray(base.curriculumPerDay) && base.curriculumPerDay.length ? base.curriculumPerDay : ['grammar', 'reading', 'listening']),
-    dailyTasks: parsed.dailyTasks && typeof parsed.dailyTasks === 'object'
-      ? parsed.dailyTasks
-      : {},
-    daySelections: parsed.daySelections && typeof parsed.daySelections === 'object'
-      ? parsed.daySelections
-      : {},
+    ...cleanPlanDays(parsed),
     startDate: /^\d{4}-\d\d-\d\d$/.test(parsed.startDate || '') ? parsed.startDate : '',
-    ...(parsed.auto ? { auto: true, builtOn: String(parsed.builtOn || ''), builtFor: String(parsed.builtFor || '') } : {})
+    ...(parsed.ownMarks ? { ownMarks: true } : {}),
+    ...(Array.isArray(parsed.restDays) && parsed.restDays.length ? { restDays: parsed.restDays.map(Number).filter(day => day >= 0 && day < 7) } : {}),
+    ...(parsed.forExam ? { forExam: String(parsed.forExam) } : {})
   };
 }
 
@@ -333,8 +330,9 @@ function sanitizeStateObject(rawState) {
   const isValidHex = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(rawAccent);
   mergedAppearance.accent = isValidHex ? rawAccent : DEFAULT_ACCENT_COLOR;
 
-  const mergedCustomPlan = sanitizeCustomPlanObject(parsed.customPlan, def.customPlan);
-  const rawSavedPlans = Array.isArray(parsed.savedCustomPlans) ? parsed.savedCustomPlans : [];
+  // A plan that the platform once laid out by itself is not used any more, but nothing in it is lost.
+  const laidByItself = Boolean(parsed.customPlan?.auto), mergedCustomPlan = sanitizeCustomPlanObject(laidByItself ? null : parsed.customPlan, def.customPlan);
+  const rawSavedPlans = [...(laidByItself ? [{ id: 'plan-auto', plan: { ...parsed.customPlan, active: false } }] : []), ...(Array.isArray(parsed.savedCustomPlans) ? parsed.savedCustomPlans : [])];
   const normalizedSavedPlans = rawSavedPlans
     .filter(p => p && typeof p === 'object')
     .map((p, idx) => ({
@@ -362,10 +360,13 @@ function sanitizeStateObject(rawState) {
     )),
     mockLastQuestionIds: parsed.mockLastQuestionIds && typeof parsed.mockLastQuestionIds === 'object' && !Array.isArray(parsed.mockLastQuestionIds) ? parsed.mockLastQuestionIds : {},
     mockExamResults: Array.isArray(parsed.mockExamResults) ? parsed.mockExamResults.slice(0, 30) : [],
+    practiceExamResults: Array.isArray(parsed.practiceExamResults) ? parsed.practiceExamResults.slice(0, 15) : [],
     profile: mergedProfile,
     appearance: mergedAppearance,
     customPlan: mergedCustomPlan,
     savedCustomPlans: normalizedSavedPlans,
+    studyMode: ['plan', 'free'].includes(parsed.studyMode) ? parsed.studyMode : '',
+    planDraft: cleanPlanDraft(parsed.planDraft),
     completedLessons: Array.isArray(parsed.completedLessons) ? parsed.completedLessons : [],
     completedQuizzes: Array.isArray(parsed.completedQuizzes) ? parsed.completedQuizzes : [],
     listenedLessons: Array.isArray(parsed.listenedLessons) ? parsed.listenedLessons : [],
@@ -497,6 +498,7 @@ function flushPending(){
 window.addEventListener('online',flushPending);
 function flushPageProgress() {
   saveLessonVideoPosition();
+  if (runnerSession) persistRunnerProgress();
   if (guestSaveTimer) saveGuestNow();
   flushPending();
 }
@@ -1266,24 +1268,10 @@ async function importProgressFromInput(inputId) {
 
   try {
     if (raw.startsWith('PLAN-')) {
-      const planData = parseShareablePlanCode(raw);
-      if (!planData) throw new Error('كود الخطة غير صالح.');
-      if (planData.planKey && SAFE_PLAN_LABELS[planData.planKey]) state.profile.plan = planData.planKey;
-      state.customPlan = {
-        ...(state.customPlan || getDefaultState().customPlan),
-        active: planData.active,
-        title: planData.title,
-        days: planData.days,
-        curriculumPerDay: planData.curriculumPerDay,
-        dailyTasks: planData.dailyTasks,
-        daySelections: planData.daySelections,
-        startDate: formatFutureDateISO(0), auto: false
-      };
-      state.onboarded = !currentUser || Boolean(state.profile.name);
-      saveState();
-      syncScreens();
-      navigateTo('dashboard');
-      showToast('تم استيراد الخطة بنجاح.');
+      if (!parseShareablePlanCode(raw)) throw new Error('كود الخطة غير صالح.');
+      if (!state.onboarded) { state.onboarded = !currentUser || Boolean(state.profile.name); saveState(); syncScreens(); }
+      // It is shown first, like any other plan, and the plan in use is not touched before the new one is accepted.
+      navigateTo('plans'); openPlanMaker(); readPlanCode(raw);
       return;
     }
 
@@ -2983,7 +2971,7 @@ function renderFAQAnswer(answer) {
     const image = /^!\[([^\]\n]+)\]\((assets\/faq\/[a-z0-9-]+\.(?:jpg|png))\)$/.exec(block);
     if (image) {
       const [, label, src] = image;
-      return `<figure class="step-faq-image"><a href="${src}" target="_blank" rel="noopener noreferrer" aria-label="${escapeHtml(label)}، عرض بالحجم الكامل"><img loading="lazy" decoding="async" src="${src}" alt="${escapeHtml(label)}"></a></figure>`;
+      return `${src === 'assets/faq/model-comparison.png' ? modelNumbersBox() : ''}<figure class="step-faq-image"><a href="${src}" target="_blank" rel="noopener noreferrer" aria-label="${escapeHtml(label)}، عرض بالحجم الكامل"><img loading="lazy" decoding="async" src="${src}" alt="${escapeHtml(label)}"></a></figure>`;
     }
     const lines = block.split(/\r?\n/);
     if (lines.every(line => line.startsWith('> '))) {
@@ -3209,7 +3197,9 @@ const TAB_STEPS = {
   openListeningTraining: id => { openFAQDestination('plan:listening-training'); openListeningTraining(id); }, jumpToLesson: (section, id) => jumpToLesson(section, id), openLessonQuiz: (section, id) => openLessonQuiz(section, id),
   switchPlanSection: section => switchPlanSection(section), setUnitsView: view => setUnitsView(view), setListeningUnitsTab: tab => setListeningUnitsTab(tab),
   switchMistakeTab: tab => switchMistakeTab(tab), switchHassaniMistakeSection: section => switchHassaniMistakeSection(section), launchMistakeSectionQuiz: () => launchMistakeSectionQuiz(),
+  openSectionMock: part => { if (Object.hasOwn(EXAM_PARTS, part)) openSectionMock(part); }, openCustomMock: () => openCustomMock(), continueCustomMock: () => continueCustomMock(),
   launchMockExam: count => launchMockExam(count), startNewMockExam: count => startNewMockExam(count), openFAQDestination: place => openFAQDestination(place),
+  continueModelQuiz: id => continueModelQuiz(id), continueRuleQuiz: id => continueRuleQuiz(id),
   openWelcomeAuth: mode => openWelcomeAuth(mode), proceedToProfileSetup: () => proceedToProfileSetup(),
   openFaqItem: id => {
     navigateTo('faq');
@@ -3232,7 +3222,6 @@ const TAB_STEPS = {
   openSkill: skill => { TAB_STEPS.openReadingWay('skills'); tabPress('[data-skill]', 'skill', skill); },
   openReadingWay: way => { TAB_STEPS.openTraining('reading', 'training'); tabPress('[data-reading-way]', 'readingWay', way); },
   openPassage: key => { TAB_STEPS.openReadingWay('passages'); tabPress('[data-passage]', 'passage', key); },
-  openPlanDay: (day, category = '') => { navigateTo('plans'); tabPress('[data-plan-day]', 'planDay', String(day)); if (category) tabPress('[data-day-picker-cat]', 'dayPickerCat', category); },
   openMockResult: index => { navigateTo('mocks'); if (state.mockExamResults[index]) showMockResult(state.mockExamResults[index]); },
   openReport: kind => { [...document.querySelectorAll('[data-report]')].find(b => { try { return JSON.parse(b.dataset.report).kind === kind; } catch { return false; } })?.click(); },
   openPdf: (url, page, top, end, note) => { if (/^pdf\/[^/\\]+$/.test(url)) void openPdf(url, { page: page || undefined, top: top || undefined, end: end || undefined, note: String(note || '') }); }
@@ -3263,8 +3252,6 @@ function tabStepsOf(target) {
   if (data.skill) return [['openSkill', data.skill]];
   if (data.readingWay) return [['openReadingWay', data.readingWay]];
   if (data.passage) return [['openPassage', data.passage]];
-  if (data.planDay) return [['openPlanDay', data.planDay]];
-  if (data.dayPickerCat) return [['openPlanDay', String(selectedCustomPlanDay), data.dayPickerCat]];
   if (data.report && !document.body.classList.contains('quiz-running')) { const { kind } = JSON.parse(data.report); return kind === 'question' ? null : [['navigateTo', activeNav], ['openReport', kind]]; }
   if (data.nav) return [['navigateTo', data.nav]];
   if (data.faqTarget) return [['openFAQDestination', data.faqTarget]];
@@ -3289,6 +3276,7 @@ function tabStepsOf(target) {
     if (!Object.hasOwn(TAB_STEPS, name)) return null;
     const before = { switchPlanSection: [['navigateTo', 'plan']], setUnitsView: [['navigateTo', 'plan'], ['switchPlanSection', activePlanSection]], setListeningUnitsTab: [['navigateTo', 'plan'], ['switchPlanSection', 'listening']],
       switchMistakeTab: [['navigateTo', 'mistakes']], switchHassaniMistakeSection: [['navigateTo', 'mistakes'], ['switchMistakeTab', 'hassani']],
+      openSectionMock: [['navigateTo', 'mocks']], openCustomMock: [['navigateTo', 'mocks']], continueCustomMock: [['navigateTo', 'mocks']],
       launchMockExam: [['navigateTo', 'mocks']], startNewMockExam: [['navigateTo', 'mocks']] }[name] || [];
     if (name === 'launchMistakeSectionQuiz') before.push(['navigateTo', 'mistakes'], ['switchMistakeTab', activeMistakeTab], ...(activeMistakeTab === 'hassani' ? [['switchHassaniMistakeSection', activeHassaniMistakeSection]] : []));
     return [...before, [name, ...args]];
@@ -4001,7 +3989,7 @@ function calcDaysRemaining(dateStr) {
 function getPlanTaskProgress() {
   const cp = state.customPlan;
   const lessonsDone = new Set(state.completedLessons);
-  if (!cp?.active) return { items: [], total: 0, done: 0 };   // only when the exam date is over: until then every student has a plan
+  if (!cp?.active) return { items: [], total: 0, done: 0 };
 
   const lessonMap = new Map(getAllCurriculumLessonsCatalog().map(item => [item.id, item]));
   const modelMap = new Map(getAllHassaniModelsCatalog().map(item => [item.id, item]));
@@ -4009,14 +3997,14 @@ function getPlanTaskProgress() {
   const days = Math.max(1, Math.min(90, parseInt(cp.days, 10) || 15));
   const byDay = {};
   let total = 0, done = 0;
-  // Each scheduled occurrence counts once, even if marked complete both locally and globally.
+  // Each scheduled occurrence counts once. In a plan with its own marks a repeated model is done only on the days it was done on.
   for (let day = 1; day <= days; day++) {
     const sel = getDayPlanSelections(day);
     const lessonIds = [...new Set(sel.lessonIds)].filter(id => lessonMap.has(id));
     const modelIds = [...new Set(sel.modelIds)].filter(id => modelMap.has(id));
     const tasks = Array.isArray(cp.dailyTasks?.[day]) ? cp.dailyTasks[day].filter(Boolean) : [];
-    const completedLessons = new Set(lessonIds.filter(id => lessonsDone.has(id) || sel.completedLessonIds.includes(id)));
-    const completedModels = new Set(modelIds.filter(id => modelsDone.has(id) || sel.completedModelIds.includes(id)));
+    const completedLessons = new Set(lessonIds.filter(id => !cp.ownMarks && lessonsDone.has(id) || sel.completedLessonIds.includes(id)));
+    const completedModels = new Set(modelIds.filter(id => !cp.ownMarks && modelsDone.has(id) || sel.completedModelIds.includes(id)));
     const totalItems = lessonIds.length + modelIds.length + tasks.length;
     const doneItems = completedLessons.size + completedModels.size + tasks.filter(task => task.done).length;
     byDay[day] = { lessonIds, modelIds, tasks, completedLessons, completedModels, totalItems, doneItems };
@@ -4043,105 +4031,6 @@ const CURRICULUM_TRACK_OPTIONS = [
 ];
 
 let selectedCustomPlanDay = 1;
-let generatedPlanShareCode = '';
-let plansSectionDelegationBound = false;
-
-function hasMeaningfulCustomPlanContent(planObj) {
-  if (!planObj || typeof planObj !== 'object') return false;
-  const hasTasks = Object.values(planObj.dailyTasks || {}).some(arr => Array.isArray(arr) && arr.length > 0);
-  const hasSelections = Object.values(planObj.daySelections || {}).some(sel => {
-    if (!sel || typeof sel !== 'object') return false;
-    return (Array.isArray(sel.lessonIds) && sel.lessonIds.length > 0) ||
-      (Array.isArray(sel.modelIds) && sel.modelIds.length > 0);
-  });
-  const hasCustomTitle = Boolean(String(planObj.title || '').trim() && String(planObj.title || '').trim() !== 'خطتي المخصصة');
-  return Boolean(planObj.active || hasTasks || hasSelections || hasCustomTitle);
-}
-
-function createFreshCustomPlan(nextIndex) {
-  return {
-    active: true,
-    title: `خطتي المخصصة ${nextIndex}`,
-    startDate: formatFutureDateISO(0),
-    days: 15,
-    curriculumPerDay: ['grammar', 'reading', 'listening'],
-    dailyTasks: {},
-    daySelections: {}
-  };
-}
-
-function startBrandNewCustomPlan() {
-  const def = getDefaultState();
-  const currentCp = sanitizeCustomPlanObject(state.customPlan, def.customPlan);
-  const archived = Array.isArray(state.savedCustomPlans) ? [...state.savedCustomPlans] : [];
-
-  if (hasMeaningfulCustomPlanContent(currentCp)) {
-    const snapshot = JSON.parse(JSON.stringify(currentCp));
-    snapshot.active = false;
-    archived.unshift({
-      id: `plan-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      savedAt: new Date().toLocaleDateString(window.stepLang?.now === 'en' ? 'en-GB' : 'ar-SA'),
-      plan: snapshot
-    });
-  }
-
-  const nextPlanNum = archived.length + 1;
-  state.savedCustomPlans = archived;
-  state.customPlan = createFreshCustomPlan(nextPlanNum);
-  selectedCustomPlanDay = 1; planSeen = '';
-  generatedPlanShareCode = buildShareablePlanCode();
-  saveState();
-  renderPlansSection();
-  renderDashboard();
-  document.getElementById('customPlanTitleInput')?.focus();
-  document.getElementById('customPlanTitleInput')?.select();
-  showToast('تم حفظ خطتك السابقة في قسم الخطط وبدء خطة جديدة قابلة للتعديل.');
-}
-
-function loadArchivedCustomPlan(archiveId) {
-  const archived = Array.isArray(state.savedCustomPlans) ? [...state.savedCustomPlans] : [];
-  const targetIdx = archived.findIndex(item => item && item.id === archiveId);
-  if (targetIdx === -1) {
-    showToast('تعذر العثور على الخطة المحفوظة.');
-    return;
-  }
-
-  const def = getDefaultState();
-  const currentCp = sanitizeCustomPlanObject(state.customPlan, def.customPlan);
-  const pickedEntry = archived[targetIdx];
-  const pickedPlan = sanitizeCustomPlanObject(pickedEntry.plan, def.customPlan);
-
-  archived.splice(targetIdx, 1);
-  if (hasMeaningfulCustomPlanContent(currentCp)) {
-    const currentSnapshot = JSON.parse(JSON.stringify(currentCp));
-    currentSnapshot.active = false;
-    archived.unshift({
-      id: `plan-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      savedAt: new Date().toLocaleDateString(window.stepLang?.now === 'en' ? 'en-GB' : 'ar-SA'),
-      plan: currentSnapshot
-    });
-  }
-
-  pickedPlan.active = true;
-  pickedPlan.startDate = '';   // it goes on from its first unfinished day
-  delete pickedPlan.auto;
-  state.savedCustomPlans = archived;
-  state.customPlan = pickedPlan;
-  selectedCustomPlanDay = 1; planSeen = '';
-  generatedPlanShareCode = buildShareablePlanCode();
-  saveState();
-  renderPlansSection();
-  renderDashboard();
-  showToast(`تم فتح الخطة "${pickedPlan.title}" للتعديل.`);
-}
-
-function removeArchivedCustomPlan(archiveId) {
-  const archived = Array.isArray(state.savedCustomPlans) ? state.savedCustomPlans : [];
-  state.savedCustomPlans = archived.filter(item => item && item.id !== archiveId);
-  saveState();
-  renderPlansSection();
-  showToast('تمت إزالة الخطة المحفوظة من القائمة.');
-}
 
 function getAllCurriculumLessonsCatalog() {
   const units = typeof getSafeUnits === 'function'
@@ -4239,76 +4128,6 @@ function getDayPlanSelections(dayNum) {
   };
 }
 
-function getOtherDaysForPlanItem(kind, itemId, currentDay) {
-  const field = kind === 'lesson' ? 'lessonIds' : 'modelIds';
-  const selections = state.customPlan?.daySelections || {};
-  return Object.entries(selections)
-    .filter(([day, value]) => Number(day) !== Number(currentDay) && Array.isArray(value?.[field]) && value[field].includes(itemId))
-    .map(([day]) => Number(day))
-    .sort((a, b) => a - b);
-}
-
-function setPlanItemOnDay(kind, itemId, targetDay, moveFromDays = []) {
-  const field = kind === 'lesson' ? 'lessonIds' : 'modelIds';
-  const doneField = kind === 'lesson' ? 'completedLessonIds' : 'completedModelIds';
-  const selections = { ...(state.customPlan?.daySelections || {}) };
-  moveFromDays.forEach(day => {
-    const key = String(day);
-    const entry = { ...(selections[key] || {}) };
-    entry[field] = (entry[field] || []).filter(id => id !== itemId);
-    entry[doneField] = (entry[doneField] || []).filter(id => id !== itemId);
-    selections[key] = entry;
-  });
-  const targetKey = String(targetDay);
-  const target = { ...(selections[targetKey] || {}) };
-  target[field] = Array.from(new Set([...(target[field] || []), itemId]));
-  selections[targetKey] = target;
-  state.customPlan = { ...state.customPlan, active: true, auto: false, daySelections: selections };
-  generatedPlanShareCode = buildShareablePlanCode();
-  saveState();
-  renderPlansSection();
-  renderDashboard();
-}
-
-function showPlanItemDuplicateDialog(kind, itemId, targetDay, existingDays) {
-  const label = kind === 'lesson' ? 'الدرس' : 'النموذج';
-  document.getElementById('planItemDuplicateDialog')?.remove();
-  const dialog = document.createElement('div');
-  dialog.id = 'planItemDuplicateDialog';
-  dialog.className = 'fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75';
-  dialog.setAttribute('role', 'dialog');
-  dialog.setAttribute('aria-modal', 'true');
-  dialog.innerHTML = `<div class="surface-card w-full max-w-md rounded-2xl p-5 sm:p-6 space-y-4 shadow-2xl">
-    <div class="space-y-2"><span class="accent-badge inline-block text-xs font-bold px-2.5 py-1 rounded-full">${label} محدد مسبقاً</span>
-    <h3 class="text-lg font-bold">تم اختيار هذا ${label} في ${existingDays.map(d => `اليوم ${d}`).join('، ')}</h3>
-    <p class="text-sm leading-relaxed" style="color:var(--text-secondary)">هل تريد إضافته أيضاً لليوم ${targetDay} أو نقله من يومه السابق؟</p></div>
-    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2"><button type="button" data-duplicate-action="add" class="accent-btn px-3 py-3 rounded-xl text-xs sm:text-sm font-bold">إضافته مرة أخرى</button>
-    <button type="button" data-duplicate-action="move" class="subtle-box px-3 py-3 rounded-xl text-xs sm:text-sm font-bold">نقله إلى هذا اليوم</button></div>
-    <button type="button" data-duplicate-action="cancel" class="w-full elevated-box px-3 py-2.5 rounded-xl text-xs font-semibold">إلغاء</button></div>`;
-  document.body.appendChild(dialog);
-  dialog.addEventListener('click', event => {
-    if (event.target === dialog) { dialog.remove(); return; }
-    const action = event.target.closest('[data-duplicate-action]')?.getAttribute('data-duplicate-action');
-    if (!action) return;
-    dialog.remove();
-    if (action === 'add') setPlanItemOnDay(kind, itemId, targetDay);
-    if (action === 'move') setPlanItemOnDay(kind, itemId, targetDay, existingDays);
-  });
-}
-
-function handlePlanItemSelection(kind, itemId, targetDay) {
-  const current = getDayPlanSelections(targetDay);
-  const field = kind === 'lesson' ? 'lessonIds' : 'modelIds';
-  if (current[field].includes(itemId)) {
-    if (kind === 'lesson') toggleLessonInDayPlan(targetDay, itemId);
-    else toggleModelInDayPlan(targetDay, itemId);
-    return;
-  }
-  const elsewhere = getOtherDaysForPlanItem(kind, itemId, targetDay);
-  if (elsewhere.length) showPlanItemDuplicateDialog(kind, itemId, targetDay, elsewhere);
-  else setPlanItemOnDay(kind, itemId, targetDay);
-}
-
 function updateDayPlanSelections(dayNum, mutatorFn) {
   const key = String(dayNum);
   const cp = state.customPlan || getDefaultState().customPlan;
@@ -4323,117 +4142,14 @@ function updateDayPlanSelections(dayNum, mutatorFn) {
     completedModelIds: Array.from(new Set(next.completedModelIds || []))
   };
 
-  const same = (a, b) => a.length === b.length && a.every(id => b.includes(id));
   state.customPlan = {
     ...cp,
     active: true,
-    auto: Boolean(cp.auto && same(current.lessonIds, allSelections[key].lessonIds) && same(current.modelIds, allSelections[key].modelIds)),   // ticking off is no change of plan
     daySelections: allSelections
   };
-  generatedPlanShareCode = buildShareablePlanCode();
   saveState();
 }
 
-let dayLessonFilterSection = 'all';
-let dayLessonSearchText = '';
-let dayModelSearchText = '';
-
-function applyPresetStudyPlan(presetKey) {
-  const validPreset = ['week', '15days', 'month'].includes(presetKey) ? presetKey : 'month';
-  const presetDaysMap = { week: 7, '15days': 15, month: 30 };
-
-  state.profile.plan = validPreset;
-  state.customPlan = {
-    ...(state.customPlan || getDefaultState().customPlan),
-    active: false,
-    days: presetDaysMap[validPreset]
-  };
-  applyPlanToUnitsAndSections(validPreset);
-  generatedPlanShareCode = buildShareablePlanCode();
-  saveState();
-  renderPlansSection();
-  renderDashboard();
-  showToast(`تم اعتماد ${getPlanDisplayName(validPreset)} وتحديث الصفحة الرئيسية.`);
-}
-
-function toggleCurriculumTrackForCustomPlan(trackKey) {
-  const cp = state.customPlan || getDefaultState().customPlan;
-  const current = Array.isArray(cp.curriculumPerDay) ? [...cp.curriculumPerDay] : ['grammar', 'reading'];
-  const exists = current.includes(trackKey);
-  const next = exists ? current.filter(k => k !== trackKey) : [...current, trackKey];
-
-  state.customPlan = {
-    ...cp,
-    active: true,
-    curriculumPerDay: next.length ? next : ['grammar']
-  };
-  generatedPlanShareCode = buildShareablePlanCode();
-  saveState();
-  renderPlansSection();
-  renderDashboard();
-}
-
-function saveCustomPlanSettings() {
-  const titleEl = document.getElementById('customPlanTitleInput');
-  const daysEl = document.getElementById('customPlanDaysInput');
-  const title = (titleEl?.value || '').trim() || 'خطتي المخصصة';
-  const rawDays = parseInt(daysEl?.value, 10);
-  const days = Number.isNaN(rawDays)
-    ? Math.max(1, Math.min(90, parseInt(state.customPlan?.days, 10) || 15))
-    : Math.max(1, Math.min(90, rawDays));
-
-  const cp = state.customPlan || getDefaultState().customPlan;
-  const tracks = Array.isArray(cp.curriculumPerDay) && cp.curriculumPerDay.length
-    ? cp.curriculumPerDay
-    : ['grammar', 'reading'];
-
-  state.customPlan = {
-    ...cp,
-    active: true,
-    auto: Boolean(cp.auto && days === cp.days),
-    title,
-    days,
-    curriculumPerDay: tracks
-  };
-  if (selectedCustomPlanDay > days) selectedCustomPlanDay = 1;
-  generatedPlanShareCode = buildShareablePlanCode();
-  saveState();
-  renderPlansSection();
-  renderDashboard();
-  showToast(`تم اعتماد "${title}" وتحديث الصفحة الرئيسية.`);
-}
-
-function addCustomTaskToDay(dayNum) {
-  const input = document.getElementById('newCustomDayTaskInput');
-  const text = (input?.value || '').trim();
-  if (!text) {
-    showToast('اكتب المهمة أولاً.');
-    return;
-  }
-
-  const cp = state.customPlan || getDefaultState().customPlan;
-  const key = String(dayNum);
-  const currentTasks = Array.isArray(cp.dailyTasks?.[key]) ? [...cp.dailyTasks[key]] : [];
-  currentTasks.push({
-    id: `task-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-    text,
-    done: false
-  });
-
-  state.customPlan = {
-    ...cp,
-    active: true,
-    dailyTasks: {
-      ...(cp.dailyTasks || {}),
-      [key]: currentTasks
-    }
-  };
-  generatedPlanShareCode = buildShareablePlanCode();
-  saveState();
-  if (input) input.value = '';
-  renderPlansSection();
-  renderDashboard();
-}
 
 function toggleCustomTaskDone(dayNum, taskId) {
   const cp = state.customPlan || getDefaultState().customPlan;
@@ -4449,132 +4165,7 @@ function toggleCustomTaskDone(dayNum, taskId) {
       [key]: nextTasks
     }
   };
-  generatedPlanShareCode = buildShareablePlanCode();
   saveState();
-  renderPlansSection();
-  renderDashboard();
-}
-
-function deleteCustomTask(dayNum, taskId) {
-  const cp = state.customPlan || getDefaultState().customPlan;
-  const key = String(dayNum);
-  const currentTasks = Array.isArray(cp.dailyTasks?.[key]) ? [...cp.dailyTasks[key]] : [];
-  const nextTasks = currentTasks.filter(t => t.id !== taskId);
-
-  state.customPlan = {
-    ...cp,
-    active: true,
-    dailyTasks: {
-      ...(cp.dailyTasks || {}),
-      [key]: nextTasks
-    }
-  };
-  generatedPlanShareCode = buildShareablePlanCode();
-  saveState();
-  renderPlansSection();
-  renderDashboard();
-}
-
-function generateAndShowPlanCode() {
-  generatedPlanShareCode = buildShareablePlanCode();
-  const box = document.getElementById('planShareCodeBox');
-  if (box) {
-    box.value = generatedPlanShareCode;
-    box.focus();
-    box.select();
-  }
-  showToast('تم توليد كود الخطة.');
-}
-
-function copyPlanShareCode() {
-  const box = document.getElementById('planShareCodeBox');
-  const code = (box?.value || '').trim() || buildShareablePlanCode();
-  generatedPlanShareCode = code;
-  if (box) box.value = code;
-
-  if (navigator.clipboard && navigator.clipboard.writeText) {
-    navigator.clipboard.writeText(code).then(() => {
-      showToast('تم نسخ كود الخطة.');
-    }).catch(() => {
-      box?.select();
-      document.execCommand('copy');
-      showToast('تم نسخ كود الخطة.');
-    });
-  } else if (box) {
-    box.select();
-    document.execCommand('copy');
-    showToast('تم نسخ كود الخطة.');
-  }
-}
-
-function importPlanFromCodeInput() {
-  const input = document.getElementById('importPlanCodeInput');
-  const raw = (input?.value || '').trim();
-  if (!raw) {
-    showToast('الصق كود الخطة أولاً.');
-    return;
-  }
-
-  try {
-    const parsed = parseShareablePlanCode(raw);
-    if (!parsed) {
-      showToast('كود الخطة غير صالح.');
-      return;
-    }
-
-    if (parsed.planKey && SAFE_PLAN_LABELS[parsed.planKey]) {
-      state.profile.plan = parsed.planKey;
-    }
-
-    state.customPlan = {
-      ...(state.customPlan || getDefaultState().customPlan),
-      active: parsed.active,
-      title: parsed.title,
-      days: parsed.days,
-      curriculumPerDay: parsed.curriculumPerDay,
-      dailyTasks: parsed.dailyTasks,
-      daySelections: parsed.daySelections,
-      startDate: formatFutureDateISO(0), auto: false
-    };
-    migrateFrequentProgress(state);
-    selectedCustomPlanDay = 1; planSeen = '';
-    generatedPlanShareCode = buildShareablePlanCode();
-    saveState();
-    if (input) input.value = '';
-    renderPlansSection();
-    renderDashboard();
-    showToast(`تم اعتماد الخطة "${parsed.title}" وتحديث الصفحة الرئيسية.`);
-  } catch (err) {
-    showToast('تعذر قراءة كود الخطة؛ تأكد من نسخه كاملاً.');
-  }
-}
-
-function toggleLessonInDayPlan(dayNum, lessonId) {
-  updateDayPlanSelections(dayNum, (sel) => {
-    const exists = sel.lessonIds.includes(lessonId);
-    const lessonIds = exists
-      ? sel.lessonIds.filter(id => id !== lessonId)
-      : [...sel.lessonIds, lessonId];
-    const completedLessonIds = exists
-      ? sel.completedLessonIds.filter(id => id !== lessonId)
-      : sel.completedLessonIds;
-    return { ...sel, lessonIds, completedLessonIds };
-  });
-  renderPlansSection();
-  renderDashboard();
-}
-
-function toggleModelInDayPlan(dayNum, modelId) {
-  updateDayPlanSelections(dayNum, (sel) => {
-    const exists = sel.modelIds.includes(modelId);
-    const modelIds = exists
-      ? sel.modelIds.filter(id => id !== modelId)
-      : [...sel.modelIds, modelId];
-    const completedModelIds = exists
-      ? sel.completedModelIds.filter(id => id !== modelId)
-      : sel.completedModelIds;
-    return { ...sel, modelIds, completedModelIds };
-  });
   renderPlansSection();
   renderDashboard();
 }
@@ -4605,29 +4196,6 @@ function toggleDaySelectedModelDone(dayNum, modelId) {
   });
   renderPlansSection();
   renderDashboard();
-}
-
-function saveCurrentDayPlanExplicitly(dayNum) {
-  const titleEl = document.getElementById('customPlanTitleInput');
-  const daysEl = document.getElementById('customPlanDaysInput');
-  const title = (titleEl?.value || '').trim() || (state.customPlan?.title || 'خطتي المخصصة');
-  const rawDays = parseInt(daysEl?.value, 10);
-  const days = Number.isNaN(rawDays)
-    ? Math.max(1, Math.min(90, parseInt(state.customPlan?.days, 10) || 15))
-    : Math.max(1, Math.min(90, rawDays));
-
-  state.customPlan = {
-    ...(state.customPlan || getDefaultState().customPlan),
-    active: true,
-    auto: Boolean(state.customPlan?.auto && days === state.customPlan.days),
-    title,
-    days
-  };
-  generatedPlanShareCode = buildShareablePlanCode();
-  saveState();
-  renderPlansSection();
-  renderDashboard();
-  showToast(`تم حفظ دروس ونماذج اليوم ${dayNum} وتحديث الصفحة الرئيسية.`);
 }
 
 function buildShareablePlanCode() {
@@ -4678,993 +4246,15 @@ function parseShareablePlanCode(rawCode) {
     title: String(parsed.title || 'خطة مستوردة').trim() || 'خطة مستوردة',
     days,
     curriculumPerDay: curriculumPerDay.length ? curriculumPerDay : ['grammar', 'reading'],
-    dailyTasks: parsed.dailyTasks && typeof parsed.dailyTasks === 'object' ? parsed.dailyTasks : {},
-    daySelections: parsed.daySelections && typeof parsed.daySelections === 'object' ? parsed.daySelections : {}
+    ...cleanPlanDays(parsed)
   };
 }
 
-let dayPickerCategory = 'quick'; // quick | grammar | reading | listening | models
-let dayModelGroup = 'frequent'; // 'frequent' | 'basic'
-let dayModelSubFilter = 'all'; // 'all' | 'grammar' | 'reading' | 'listening'
-
-function applyCustomDaysValue(newDays, shouldToast = false) {
-  const requested = parseInt(newDays, 10);
-  const clamped = Math.max(1, Math.min(90, Number.isFinite(requested) ? requested : 15));
-  const titleEl = document.getElementById('customPlanTitleInput');
-  const title = (titleEl?.value || '').trim() || (state.customPlan?.title || 'خطتي المخصصة');
-  const cp = state.customPlan || getDefaultState().customPlan;
-
-  state.customPlan = {
-    ...cp,
-    active: true,
-    auto: Boolean(cp.auto && clamped === cp.days),
-    title,
-    days: clamped
-  };
-
-  if (selectedCustomPlanDay > clamped) {
-    selectedCustomPlanDay = clamped;
-  }
-
-  generatedPlanShareCode = buildShareablePlanCode();
-  saveState();
-  renderPlansSection();
-  renderDashboard();
-
-  if (shouldToast) {
-    showToast(`تم ضبط مدة الخطة على ${clamped} ${clamped === 1 ? 'يوم' : 'أيام'}.`);
-  }
-}
-
-function bindPlansSectionDelegation(container) {
-  if (!container || plansSectionDelegationBound) return;
-  plansSectionDelegationBound = true;
-
-  container.addEventListener('click', (e) => {
-    const target = e.target;
-    if (!(target instanceof Element)) return;
-
-    // التحكم السريع في عدد أيام الخطة (- / + / اختصارات / حتى الاختبار)
-    const stepDaysBtn = target.closest('[data-step-plan-days]');
-    if (stepDaysBtn) {
-      e.preventDefault();
-      e.stopPropagation();
-      const delta = parseInt(stepDaysBtn.getAttribute('data-step-plan-days'), 10) || 0;
-      const currentDays = Math.max(1, Math.min(90, parseInt(state.customPlan?.days, 10) || 15));
-      applyCustomDaysValue(currentDays + delta, false);
-      return;
-    }
-
-    const quickDaysBtn = target.closest('[data-quick-plan-days]');
-    if (quickDaysBtn) {
-      e.preventDefault();
-      e.stopPropagation();
-      const val = parseInt(quickDaysBtn.getAttribute('data-quick-plan-days'), 10) || 15;
-      applyCustomDaysValue(val, true);
-      return;
-    }
-
-    if (target.closest('#syncDaysToExamBtn')) {
-      e.preventDefault();
-      e.stopPropagation();
-      const rem = calcDaysRemaining(state.profile?.examDate);
-      if (!state.profile?.examDate || rem <= 0) {
-        showToast('تاريخ الاختبار غير محدد أو قد مضى؛ حدده من الإعدادات أولاً.');
-        return;
-      }
-      applyCustomDaysValue(Math.min(90, rem), true);
-      return;
-    }
-
-    if (target.closest('#startBrandNewPlanBtn')) {
-      e.preventDefault();
-      e.stopPropagation();
-      startBrandNewCustomPlan();
-      return;
-    }
-
-    const loadArchiveBtn = target.closest('[data-load-archived-plan]');
-    if (loadArchiveBtn) {
-      e.preventDefault();
-      e.stopPropagation();
-      loadArchivedCustomPlan(loadArchiveBtn.getAttribute('data-load-archived-plan'));
-      return;
-    }
-
-    const delArchiveBtn = target.closest('[data-remove-archived-plan]');
-    if (delArchiveBtn) {
-      e.preventDefault();
-      e.stopPropagation();
-      removeArchivedCustomPlan(delArchiveBtn.getAttribute('data-remove-archived-plan'));
-      return;
-    }
-
-    const presetBtn = target.closest('[data-preset-plan]');
-    if (presetBtn) {
-      e.preventDefault();
-      e.stopPropagation();
-      applyPresetStudyPlan(presetBtn.getAttribute('data-preset-plan'));
-      return;
-    }
-
-    const trackBtn = target.closest('[data-custom-track]');
-    if (trackBtn) {
-      e.preventDefault();
-      e.stopPropagation();
-      toggleCurriculumTrackForCustomPlan(trackBtn.getAttribute('data-custom-track'));
-      return;
-    }
-
-    if (target.closest('#saveCustomPlanBtn')) {
-      e.preventDefault();
-      e.stopPropagation();
-      saveCustomPlanSettings();
-      const day = document.querySelector('#planDayJump, [data-plan-day]');
-      day?.focus({ preventScroll:true });
-      day?.scrollIntoView({ block:'center', behavior:'smooth' });
-      return;
-    }
-
-    if (target.closest('#saveDayPlanExplicitBtn')) {
-      e.preventDefault();
-      e.stopPropagation();
-      saveCurrentDayPlanExplicitly(selectedCustomPlanDay);
-      return;
-    }
-
-    const dayBtn = target.closest('[data-plan-day]');
-    if (dayBtn) {
-      e.preventDefault();
-      e.stopPropagation();
-      selectedCustomPlanDay = parseInt(dayBtn.getAttribute('data-plan-day'), 10) || 1;
-      renderPlansSection();
-      renderDashboard();
-      return;
-    }
-
-    const catBtn = target.closest('[data-day-picker-cat]');
-    if (catBtn) {
-      e.preventDefault();
-      e.stopPropagation();
-      dayPickerCategory = catBtn.getAttribute('data-day-picker-cat') || 'quick';
-      if(dayPickerCategory !== 'models')dayLessonFilterSection=dayPickerCategory;
-      renderPlansSection();
-      return;
-    }
-
-    const secBtn = target.closest('[data-day-lesson-sec]');
-    if (secBtn) {
-      e.preventDefault();
-      e.stopPropagation();
-      dayLessonFilterSection = secBtn.getAttribute('data-day-lesson-sec') || 'grammar';
-      renderPlansSection();
-      return;
-    }
-
-    const modGroupBtn = target.closest('[data-day-model-group]');
-    if (modGroupBtn) {
-      e.preventDefault();
-      e.stopPropagation();
-      dayModelGroup = modGroupBtn.getAttribute('data-day-model-group') || 'frequent';
-      dayModelSubFilter = dayModelGroup === 'frequent' ? 'all' : 'grammar';
-      renderPlansSection();
-      return;
-    }
-
-    const modSubBtn = target.closest('[data-day-model-sub]');
-    if (modSubBtn) {
-      e.preventDefault();
-      e.stopPropagation();
-      dayModelSubFilter = modSubBtn.getAttribute('data-day-model-sub') || 'all';
-      renderPlansSection();
-      return;
-    }
-
-    const pickLessonBtn = target.closest('[data-pick-day-lesson]');
-    if (pickLessonBtn) {
-      e.preventDefault();
-      e.stopPropagation();
-      handlePlanItemSelection('lesson', pickLessonBtn.getAttribute('data-pick-day-lesson'), selectedCustomPlanDay);
-      return;
-    }
-
-    const pickModelBtn = target.closest('[data-pick-day-model]');
-    if (pickModelBtn) {
-      e.preventDefault();
-      e.stopPropagation();
-      handlePlanItemSelection('model', pickModelBtn.getAttribute('data-pick-day-model'), selectedCustomPlanDay);
-      return;
-    }
-
-    const remLessonBtn = target.closest('[data-remove-day-lesson]');
-    if (remLessonBtn) {
-      e.preventDefault();
-      e.stopPropagation();
-      toggleLessonInDayPlan(selectedCustomPlanDay, remLessonBtn.getAttribute('data-remove-day-lesson'));
-      return;
-    }
-
-    const remModelBtn = target.closest('[data-remove-day-model]');
-    if (remModelBtn) {
-      e.preventDefault();
-      e.stopPropagation();
-      toggleModelInDayPlan(selectedCustomPlanDay, remModelBtn.getAttribute('data-remove-day-model'));
-      return;
-    }
-
-    const doneLessonBtn = target.closest('[data-day-lesson-done]');
-    if (doneLessonBtn) {
-      e.preventDefault();
-      e.stopPropagation();
-      toggleDaySelectedLessonDone(selectedCustomPlanDay, doneLessonBtn.getAttribute('data-day-lesson-done'));
-      return;
-    }
-
-    const doneModelBtn = target.closest('[data-day-model-done]');
-    if (doneModelBtn) {
-      e.preventDefault();
-      e.stopPropagation();
-      toggleDaySelectedModelDone(selectedCustomPlanDay, doneModelBtn.getAttribute('data-day-model-done'));
-      return;
-    }
-
-    if (target.closest('#addCustomDayTaskBtn')) {
-      e.preventDefault();
-      e.stopPropagation();
-      addCustomTaskToDay(selectedCustomPlanDay);
-      return;
-    }
-
-    const toggleTaskBtn = target.closest('[data-toggle-task]');
-    if (toggleTaskBtn) {
-      e.preventDefault();
-      e.stopPropagation();
-      toggleCustomTaskDone(selectedCustomPlanDay, toggleTaskBtn.getAttribute('data-toggle-task'));
-      return;
-    }
-
-    const delTaskBtn = target.closest('[data-del-task]');
-    if (delTaskBtn) {
-      e.preventDefault();
-      e.stopPropagation();
-      deleteCustomTask(selectedCustomPlanDay, delTaskBtn.getAttribute('data-del-task'));
-      return;
-    }
-
-    if (target.closest('#generatePlanShareCodeBtn')) {
-      e.preventDefault();
-      e.stopPropagation();
-      generateAndShowPlanCode();
-      return;
-    }
-
-    if (target.closest('#copyPlanShareCodeBtn')) {
-      e.preventDefault();
-      e.stopPropagation();
-      copyPlanShareCode();
-      return;
-    }
-
-    if (target.closest('#importPlanCodeBtn')) {
-      e.preventDefault();
-      e.stopPropagation();
-      importPlanFromCodeInput();
-    }
-  });
-
-  container.addEventListener('input', (e) => {
-    const target = e.target;
-    if (!(target instanceof Element)) return;
-
-    if (target.id === 'customPlanDaysSlider') {
-      const val = Math.max(1, Math.min(90, parseInt(target.value, 10) || 15));
-      const badge = document.getElementById('customPlanDaysLiveBadge');
-      target.style.setProperty('--days-fill', (val - 1) / 89 * 100 + '%');
-      const hiddenInput = document.getElementById('customPlanDaysInput');
-      if (badge) badge.textContent = `${val} ${val === 1 ? 'يوم' : 'أيام'}`;
-      if (hiddenInput) hiddenInput.value = String(val);
-      return;
-    }
-
-    if (target.id === 'customPlanDaysInput') {
-      const val = Math.max(1, Math.min(90, parseInt(target.value, 10) || 1));
-      const slider = document.getElementById('customPlanDaysSlider');
-      const badge = document.getElementById('customPlanDaysLiveBadge');
-      if (slider) {
-        slider.value = String(val);
-        slider.style.setProperty('--days-fill', (val - 1) / 89 * 100 + '%');
-      }
-      if (badge) badge.textContent = `${val} ${val === 1 ? 'يوم' : 'أيام'}`;
-      return;
-    }
-
-    if (target.id === 'dayLessonSearchInput') {
-      dayLessonSearchText = target.value || '';
-      renderPlansSection();
-    } else if (target.id === 'dayModelSearchInput') {
-      dayModelSearchText = target.value || '';
-      renderPlansSection();
-    }
-  });
-
-  container.addEventListener('change', (e) => {
-    const target = e.target;
-    if (!(target instanceof Element)) return;
-    if (target.id === 'customPlanTitleInput') {
-      state.customPlan.title = target.value.trim() || 'خطتي المخصصة';
-      state.customPlan.active = true;
-      saveState();
-      renderDashboard();
-    } else if (target.id === 'customPlanDaysSlider') {
-      applyCustomDaysValue(target.value, false);
-    } else if (target.id === 'customPlanDaysInput') {
-      applyCustomDaysValue(target.value, false);
-    }
-  });
-
-  container.addEventListener('keydown', (e) => {
-    const target = e.target;
-    if (!(target instanceof Element)) return;
-    if (target.id === 'newCustomDayTaskInput' && e.key === 'Enter') {
-      e.preventDefault();
-      addCustomTaskToDay(selectedCustomPlanDay);
-    }
-  });
-}
-
-function renderPlansSection() {
-  ensureExtraViewsExist();
-  const container = document.getElementById('view-plans');
-  if (!container) return;
-
-  bindPlansSectionDelegation(container);
-  const isPlansActive = activeNav === 'plans';
-  container.classList.toggle('hidden', !isPlansActive);
-  container.style.display = isPlansActive ? '' : 'none';
-  if (!isPlansActive) return;
-
-  ensureExamPlan();
-  const cp = state.customPlan || getDefaultState().customPlan;
-  const savedPlans = Array.isArray(state.savedCustomPlans) ? state.savedCustomPlans : [];
-  const totalDays = Math.max(1, Math.min(90, parseInt(cp.days, 10) || 15));
-  if (selectedCustomPlanDay > totalDays) selectedCustomPlanDay = 1;
-
-  if (!['grammar', 'reading', 'listening', 'quick'].includes(dayLessonFilterSection)) dayLessonFilterSection = 'quick';
-  if (dayModelGroup === 'basic' && dayModelSubFilter === 'all') {
-    dayModelSubFilter = 'grammar';
-  }
-
-  const activeTracks = Array.isArray(cp.curriculumPerDay) && cp.curriculumPerDay.length
-    ? cp.curriculumPerDay
-    : ['grammar', 'reading'];
-
-  const isCustomActive = Boolean(cp.active);
-  const currentPreset = state.profile.plan || 'month';
-  const daySel = getDayPlanSelections(selectedCustomPlanDay);
-
-  const dayTasks = Array.isArray(cp.dailyTasks?.[String(selectedCustomPlanDay)])
-    ? cp.dailyTasks[String(selectedCustomPlanDay)]
-    : [];
-
-  const allLessonsCatalog = getAllCurriculumLessonsCatalog();
-  const allModelsCatalog = getAllHassaniModelsCatalog();
-
-  const lessonMap = new Map(allLessonsCatalog.map(l => [l.id, l]));
-  const modelMap = new Map(allModelsCatalog.map(m => [m.id, m]));
-
-  const filteredLessonsForPicker = allLessonsCatalog.filter(l => {
-    const secOk = l.section === dayLessonFilterSection;
-    const q = dayLessonSearchText.trim().toLowerCase();
-    const txtOk = !q || `${l.title} ${l.sectionLabel} ${l.id} ${window.stepI18n?.t(l.title) ?? ''} ${window.stepI18n?.t(l.sectionLabel) ?? ''}`.toLowerCase().includes(q);
-    return secOk && txtOk;
-  });
-
-  const filteredModelsForPicker = allModelsCatalog.filter(m => {
-    const isFreq =
-      String(m.id || '').includes('frequent') ||
-      String(m.sectionLabel || '').includes('الأكثر تكراراً');
-
-    if (dayModelGroup === 'frequent') {
-      if (!isFreq) return false;
-      if (dayModelSubFilter !== 'all') {
-        const matchSec =
-          (dayModelSubFilter === 'grammar' && (String(m.id).includes('grammar') || String(m.sectionLabel).includes('القرامر'))) ||
-          (dayModelSubFilter === 'reading' && (String(m.id).includes('reading') || String(m.sectionLabel).includes('الريدنق'))) ||
-          (dayModelSubFilter === 'listening' && (String(m.id).includes('listening') || String(m.sectionLabel).includes('الاستماع')));
-        if (!matchSec) return false;
-      }
-    } else {
-      if (isFreq) return false;
-      const secMatches =
-        String(m.id || '').startsWith(`hassani-${dayModelSubFilter}-`) ||
-        (dayModelSubFilter === 'grammar' && String(m.sectionLabel || '').includes('القرامر')) ||
-        (dayModelSubFilter === 'reading' && String(m.sectionLabel || '').includes('الريدنق')) ||
-        (dayModelSubFilter === 'listening' && String(m.sectionLabel || '').includes('الاستماع'));
-      if (!secMatches) return false;
-    }
-
-    const q = dayModelSearchText.trim().toLowerCase();
-    if (!q) return true;
-    const numMatch = /^\d+$/.test(q) ? parseInt(q, 10) : null;
-    if (numMatch !== null && m.number === numMatch) return true;
-    return `${m.title} ${m.sectionLabel} ${m.number} ${window.stepI18n?.t(m.title) ?? ''} ${window.stepI18n?.t(m.sectionLabel) ?? ''}`.toLowerCase().includes(q);
-  });
-
-  const dayButtonsHtml = Array.from({ length: totalDays }, (_, idx) => {
-    const dNum = idx + 1;
-    const isSelected = dNum === selectedCustomPlanDay;
-    const dSel = getDayPlanSelections(dNum);
-    const itemsCount = dSel.lessonIds.length + dSel.modelIds.length + ((cp.dailyTasks?.[String(dNum)] || []).length);
-    return `
-      <button
-        type="button"
-        data-plan-day="${dNum}"
-        class="px-3 py-2 rounded-xl text-xs font-bold cursor-pointer transition flex items-center gap-1.5 shrink-0 ${isSelected ? 'accent-btn' : 'subtle-box'}"
-      >
-        <span>اليوم ${dNum}</span>
-        ${itemsCount > 0 ? `<span class="text-[10px] px-1.5 py-0.2 rounded-full ${isSelected ? 'bg-white/20 text-white' : 'accent-badge'}">${itemsCount}</span>` : ''}
-      </button>
-    `;
-  }).join('');
-
-  const remainingDays = calcDaysRemaining(state.profile?.examDate);
-
-  container.innerHTML = `
-    <div class="space-y-6">
-      <div class="surface-card rounded-2xl p-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div class="flex items-start gap-3.5">
-          <div class="accent-badge p-2.5 rounded-xl shrink-0">
-            ${CALENDAR_PLAN_ICON_SVG}
-          </div>
-          <div class="space-y-1">
-            <h2 class="text-xl font-bold">الخطط والجدول الدراسي</h2>
-            <p class="text-xs sm:text-sm" style="color: var(--text-muted);">
-              تاريخ الاختبار: <strong style="color: var(--accent-text);">${escapeHtml(state.profile?.examDate || 'غير محدد')}</strong>
-              ${state.profile?.examDate ? `• (${remainingDays > 0 ? `باقي ${remainingDays} يوم` : remainingDays === 0 ? 'الاختبار اليوم' : `مضى ${Math.abs(remainingDays)} يوم`})` : ''}
-            </p>
-          </div>
-        </div>
-        <div class="flex flex-wrap items-center gap-2 self-start sm:self-center shrink-0">
-          <button
-            type="button"
-            id="startBrandNewPlanBtn"
-            class="accent-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-bold cursor-pointer transition"
-          >
-            + خطة جديدة
-          </button>
-          <span class="accent-badge text-xs font-bold px-3 py-1.5 rounded-xl">
-            ${isCustomActive ? `${escapeHtml(cp.title)} (${totalDays} يوم)` : getPlanDisplayName(currentPreset)}
-          </span>
-        </div>
-      </div>
-
-      ${savedPlans.length ? `
-        <div class="surface-card rounded-2xl p-5 sm:p-6 space-y-4">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h3 class="text-base sm:text-lg font-bold">خططك المحفوظة (${savedPlans.length})</h3>
-              <p class="text-xs" style="color: var(--text-muted);">
-                خططك السابقة محفوظة هنا دون حذف؛ يمكنك فتح أي خطة لتعديلها أو إزالتها من القائمة.
-              </p>
-            </div>
-          </div>
-
-          <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-            ${savedPlans.map(entry => {
-              const pObj = entry.plan || {};
-              const daysCount = Math.max(1, Math.min(90, parseInt(pObj.days, 10) || 15));
-              const selCount = Object.values(pObj.daySelections || {}).reduce(
-                (acc, s) => acc + ((s?.lessonIds?.length || 0) + (s?.modelIds?.length || 0)),
-                0
-              );
-              const tasksCount = Object.values(pObj.dailyTasks || {}).reduce(
-                (acc, arr) => acc + (Array.isArray(arr) ? arr.length : 0),
-                0
-              );
-              return `
-                <div class="subtle-box rounded-2xl p-4 flex flex-col justify-between gap-3">
-                  <div class="space-y-1">
-                    <div class="flex items-center justify-between gap-2">
-                      <span class="accent-badge text-[11px] font-bold px-2.5 py-0.5 rounded-full">${daysCount} أيام</span>
-                      ${entry.savedAt ? `<span class="text-[11px]" style="color: var(--text-muted);">${escapeHtml(entry.savedAt)}</span>` : ''}
-                    </div>
-                    <div class="font-bold text-sm sm:text-base">${escapeHtml(pObj.title || 'خطة محفوظة')}</div>
-                    <div class="text-xs" style="color: var(--text-secondary);">
-                      ${selCount} درس/نموذج • ${tasksCount} مهمة إضافية
-                    </div>
-                  </div>
-                  <div class="flex items-center justify-between gap-2 pt-1">
-                    <button
-                      type="button"
-                      data-load-archived-plan="${escapeHtml(entry.id)}"
-                      class="accent-btn px-3.5 py-2 rounded-xl text-xs font-semibold cursor-pointer"
-                    >
-                      فتح وتعديل الخطة
-                    </button>
-                    <button
-                      type="button"
-                      data-remove-archived-plan="${escapeHtml(entry.id)}"
-                      class="px-3 py-2 rounded-xl text-xs font-semibold text-rose-400 hover:bg-rose-500/10 cursor-pointer"
-                    >
-                      حذف من المحفوظات
-                    </button>
-                  </div>
-                </div>
-              `;
-            }).join('')}
-          </div>
-        </div>
-      ` : ''}
-
-      <div class="surface-card rounded-2xl p-5 sm:p-6 space-y-6" style="${isCustomActive ? 'border: 2px solid var(--accent-border); box-shadow: 0 0 0 3px var(--accent-soft);' : ''}">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <div class="space-y-1">
-            <div class="flex items-center gap-2">
-              <h3 class="text-base sm:text-lg font-bold">إنشاء خطتك الدراسية</h3>
-              ${isCustomActive ? '<span class="accent-badge text-[11px] font-bold px-2.5 py-0.5 rounded-full">مفعّلة</span>' : ''}
-            </div>
-            <p class="text-xs" style="color: var(--text-muted);">
-              حدّد اسم الخطة ومدتها، ثم اختر اليوم وأضف له الدروس أو النماذج.
-            </p>
-          </div>
-        </div>
-
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <div class="sm:col-span-2 space-y-1.5">
-            <label for="customPlanTitleInput" class="block text-xs font-bold" style="color: var(--text-secondary);">اسم الخطة</label>
-            <input
-              type="text"
-              id="customPlanTitleInput"
-              value="${escapeHtml(cp.title || 'خطتي المخصصة')}"
-              placeholder="مثال: خطة مراجعة ستيب النهائية"
-              class="w-full subtle-box rounded-xl px-4 py-2.5 text-xs sm:text-sm outline-none"
-            />
-          </div>
-
-          <div class="space-y-2 min-w-0">
-            <label for="customPlanDaysInput" class="block text-xs font-bold" style="color: var(--text-secondary);">مدة الخطة (1–90 يوم)</label>
-            <div class="plan-day-stepper grid grid-cols-[44px_minmax(0,1fr)_44px] gap-2 items-center">
-              <button type="button" data-step-plan-days="-1" aria-label="تقليل يوم" class="subtle-box min-h-11 rounded-xl text-lg font-bold">−</button>
-              <input type="number" id="customPlanDaysInput" min="1" max="90" value="${totalDays}" inputmode="numeric" class="w-full min-w-0 subtle-box rounded-xl px-3 py-2.5 text-center text-sm font-bold outline-none" />
-              <button type="button" data-step-plan-days="1" aria-label="زيادة يوم" class="subtle-box min-h-11 rounded-xl text-lg font-bold">+</button>
-            </div>
-            <button type="button" id="syncDaysToExamBtn" class="subtle-box w-full rounded-xl px-3 py-2 text-xs font-semibold">ضبط الأيام حتى موعد الاختبار</button>
-          </div>
-        </div>
-
-        <div class="pt-5 border-t space-y-5" style="border-color: var(--border-color);">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <div class="text-sm sm:text-base font-bold">اختر اليوم لتحديد دروسه ونماذجه:</div>
-            <span class="text-xs" style="color: var(--text-muted);">المحدد حالياً: اليوم ${selectedCustomPlanDay} من ${totalDays}</span>
-          </div>
-
-          <div class="flex items-center gap-2 overflow-x-auto pb-2">
-            ${dayButtonsHtml}
-          </div>
-
-          <div class="subtle-box rounded-2xl p-4 sm:p-5 space-y-6">
-            <div class="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h4 class="text-sm sm:text-base font-extrabold" style="color: var(--accent-text);">
-                  محتوى اليوم ${selectedCustomPlanDay} المحفوظ
-                </h4>
-                <p class="text-xs" style="color: var(--text-muted);">
-                  دروسك ونماذجك المحددة لهذا اليوم (${daySel.lessonIds.length} دروس • ${daySel.modelIds.length} نماذج).
-                </p>
-              </div>
-              <button
-                type="button"
-                id="saveDayPlanExplicitBtn"
-                class="accent-btn px-4 py-2 rounded-xl text-xs font-bold cursor-pointer"
-              >
-                حفظ اليوم ${selectedCustomPlanDay} ✓
-              </button>
-            </div>
-
-            <div class="space-y-2.5">
-              <div class="text-xs font-bold">الدروس المحددة لليوم ${selectedCustomPlanDay}:</div>
-              ${daySel.lessonIds.length ? `
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-                  ${daySel.lessonIds.map(lid => {
-                    const lObj = lessonMap.get(lid);
-                    if (!lObj) return '';
-                    const isDone = daySel.completedLessonIds.includes(lid) || state.completedLessons.includes(lid);
-                    return `
-                      <div class="elevated-box rounded-xl p-3 flex items-center justify-between gap-2">
-                        <div class="min-w-0 space-y-0.5">
-                          <div class="flex items-center gap-1.5">
-                            <span class="accent-badge text-[10px] font-bold px-2 py-0.5 rounded-full">${escapeHtml(lObj.sectionLabel)}</span>
-                            <span class="text-[11px] font-bold text-emerald-300">✓ مختار</span>
-                            ${isDone ? '<span class="text-[11px] font-bold text-emerald-300">• منجز</span>' : ''}
-                          </div>
-                          <div class="text-xs sm:text-sm font-bold truncate">${escapeHtml(lObj.title)}</div>
-                        </div>
-                        <div class="flex items-center gap-1.5 shrink-0">
-                          <button
-                            type="button"
-                            data-day-lesson-done="${lid}"
-                            class="subtle-box px-2.5 py-1.5 rounded-lg text-[11px] font-semibold cursor-pointer"
-                          >
-                            ${isDone ? 'إلغاء' : 'إنجاز'}
-                          </button>
-                          <button
-                            type="button"
-                            onclick="jumpToLesson('${lObj.section}', '${lObj.id}')"
-                            class="accent-btn px-2.5 py-1.5 rounded-lg text-[11px] font-semibold cursor-pointer"
-                          >
-                            فتح
-                          </button>
-                          <button
-                            type="button"
-                            data-remove-day-lesson="${lid}"
-                            class="px-2 py-1.5 rounded-lg text-[11px] font-semibold text-rose-400 hover:bg-rose-500/10 cursor-pointer"
-                          >
-                            إزالة
-                          </button>
-                        </div>
-                      </div>
-                    `;
-                  }).join('')}
-                </div>
-              ` : `
-                <div class="elevated-box rounded-xl p-3.5 text-xs" style="color: var(--text-muted);">
-                  لم تحدد دروساً لليوم ${selectedCustomPlanDay} بعد — اخترها من قسم المنهج بالأسفل.
-                </div>
-              `}
-            </div>
-
-            <div class="space-y-2.5">
-              <div class="text-xs font-bold">النماذج المحددة لليوم ${selectedCustomPlanDay}:</div>
-              ${daySel.modelIds.length ? `
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-                  ${daySel.modelIds.map(mid => {
-                    const mObj = modelMap.get(mid);
-                    if (!mObj) return '';
-                    const isDone = daySel.completedModelIds.includes(mid) || (state.completedHassaniModels || []).includes(mid);
-                    return `
-                      <div class="elevated-box rounded-xl p-3 flex items-center justify-between gap-2">
-                        <div class="min-w-0 space-y-0.5">
-                          <div class="flex items-center gap-1.5">
-                            <span class="accent-badge text-[10px] font-bold px-2 py-0.5 rounded-full">${escapeHtml(mObj.sectionLabel)}</span>
-                            <span class="text-[11px] font-bold text-emerald-300">✓ مختار</span>
-                            ${isDone ? '<span class="text-[11px] font-bold text-emerald-300">• منجز</span>' : ''}
-                          </div>
-                          <div class="text-xs sm:text-sm font-bold truncate">${escapeHtml(mObj.title)}</div>
-                        </div>
-                        <div class="flex items-center gap-1.5 shrink-0">
-                          <button
-                            type="button"
-                            data-day-model-done="${mid}"
-                            class="subtle-box px-2.5 py-1.5 rounded-lg text-[11px] font-semibold cursor-pointer"
-                          >
-                            ${isDone ? 'إلغاء' : 'إنجاز'}
-                          </button>
-                          <button
-                            type="button"
-                            onclick="openPlanModel('${mid}')"
-                            class="accent-btn px-2.5 py-1.5 rounded-lg text-[11px] font-semibold cursor-pointer"
-                          >
-                            فتح
-                          </button>
-                          <button
-                            type="button"
-                            data-remove-day-model="${mid}"
-                            class="px-2 py-1.5 rounded-lg text-[11px] font-semibold text-rose-400 hover:bg-rose-500/10 cursor-pointer"
-                          >
-                            إزالة
-                          </button>
-                        </div>
-                      </div>
-                    `;
-                  }).join('')}
-                </div>
-              ` : `
-                <div class="elevated-box rounded-xl p-3.5 text-xs" style="color: var(--text-muted);">
-                  لم تحدد نماذج لليوم ${selectedCustomPlanDay} بعد — اخترها من قسم النماذج بالأسفل.
-                </div>
-              `}
-            </div>
-
-            <div class="pt-4 border-t space-y-4" style="border-color: var(--border-color);">
-              <div class="grid grid-cols-2 sm:grid-cols-5 gap-2">
-                ${[
-                  { key:'quick', label:'تأسيس مستعجل' },
-                  { key:'grammar', label:'القواعد' },
-                  { key:'reading', label:'القراءة' },
-                  { key:'listening', label:'الاستماع' },
-                  { key:'models', label:'نماذج الحساني' }
-                ].map(option => `
-                  <button type="button" data-day-picker-cat="${option.key}"
-                    class="py-2.5 px-2 rounded-xl text-xs font-bold ${dayPickerCategory === option.key ? 'accent-btn' : 'elevated-box'}">
-                    ${option.label}
-                  </button>
-                `).join('')}
-              </div>
-              ${dayPickerCategory !== 'models' ? `
-                <div class="space-y-3">
-                  <div class="flex flex-wrap items-center justify-between gap-2">
-                    <div class="text-xs sm:text-sm font-bold">اختر الدروس من المنهج لليوم ${selectedCustomPlanDay}</div>
-                    <span class="text-[11px]" style="color: var(--text-muted);">اضغط على الدرس لإضافته أو إزالته</span>
-                  </div>
-
-                  <input
-                    type="search"
-                    id="dayLessonSearchInput"
-                    value="${escapeHtml(dayLessonSearchText)}"
-                    placeholder="ابحث باسم الدرس داخل القسم المحدد..."
-                    class="w-full elevated-box rounded-xl px-3.5 py-2 text-xs outline-none"
-                  />
-
-                  <div class="grid grid-cols-1 md:grid-cols-2 gap-2 max-h-64 overflow-y-auto pr-1">
-                    ${filteredLessonsForPicker.length ? filteredLessonsForPicker.map(les => {
-                      const selected = daySel.lessonIds.includes(les.id);
-                      const otherDays = getOtherDaysForPlanItem('lesson', les.id, selectedCustomPlanDay);
-                      const isDark = typeof isDarkThemeActive === 'function' ? isDarkThemeActive() : document.documentElement.classList.contains('dark');
-                      const chosenStyle = isDark
-                        ? 'border: 1.5px solid rgba(52,211,153,.58); background:linear-gradient(125deg,rgba(16,185,129,.16),rgba(15,23,42,.88) 78%); box-shadow:0 0 0 2px rgba(16,185,129,.12);'
-                        : 'border: 1.5px solid rgba(5,150,105,.4); background:linear-gradient(125deg,rgba(16,185,129,.10),rgba(240,253,250,.98) 78%); box-shadow:0 0 0 2px rgba(16,185,129,.08);';
-                      return `
-                        <button
-                          type="button"
-                          data-pick-day-lesson="${les.id}"
-                          style="${selected ? chosenStyle : ''}"
-                          class="p-3 rounded-xl text-right cursor-pointer transition flex items-center justify-between gap-2 ${selected ? (isDark ? 'text-emerald-100' : 'text-emerald-900') : 'elevated-box'}"
-                        >
-                          <div class="min-w-0">
-                            <div class="text-[10px] font-bold opacity-80">${escapeHtml(les.sectionLabel)}</div>
-                            <div class="text-xs font-bold truncate">${escapeHtml(les.title)}</div>
-                          </div>
-                          <span class="text-[10px] sm:text-xs font-extrabold shrink-0 px-2 py-1 rounded-lg ${selected || otherDays.length ? `border border-emerald-400/30 bg-emerald-500/10 ${isDark ? 'text-emerald-300' : 'text-emerald-800'}` : 'subtle-box'}">
-                            ${selected ? '✓ لهذا اليوم' : otherDays.length ? `محدد يوم ${otherDays.join('، ')}` : '+ اختيار'}
-                          </span>
-                        </button>
-                      `;
-                    }).join('') : `
-                      <div class="col-span-2 text-xs py-3 text-center" style="color: var(--text-muted);">لا توجد دروس مطابقة للبحث.</div>
-                    `}
-                  </div>
-                </div>
-              ` : `
-                <div class="space-y-3">
-                  <div class="flex flex-wrap items-center justify-between gap-2">
-                    <div class="text-xs sm:text-sm font-bold">اختر النماذج لليوم ${selectedCustomPlanDay}</div>
-                    <span class="text-[11px]" style="color: var(--text-muted);">اضغط على النموذج لإضافته أو إزالته</span>
-                  </div>
-
-                  <div class="grid grid-cols-2 gap-2.5">
-                    <button
-                      type="button"
-                      data-day-model-group="frequent"
-                      class="py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold cursor-pointer transition text-center ${dayModelGroup === 'frequent' ? 'accent-btn' : 'elevated-box'}"
-                    >
-                      الأكثر تكراراً
-                    </button>
-                    <button
-                      type="button"
-                      data-day-model-group="basic"
-                      class="py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold cursor-pointer transition text-center ${dayModelGroup === 'basic' ? 'accent-btn' : 'elevated-box'}"
-                    >
-                      النماذج الأساسية
-                    </button>
-                  </div>
-
-                  <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                    ${dayModelGroup === 'frequent' ? `
-                      ${[
-                        { k: 'all', lbl: 'الكل' },
-                        { k: 'grammar', lbl: 'القرامر' },
-                        { k: 'reading', lbl: 'الريدنق' },
-                        { k: 'listening', lbl: 'الاستماع' }
-                      ].map(sub => `
-                        <button
-                          type="button"
-                          data-day-model-sub="${sub.k}"
-                          class="py-2 px-3 rounded-xl text-xs font-bold cursor-pointer transition text-center ${dayModelSubFilter === sub.k ? 'accent-btn' : 'elevated-box'}"
-                        >
-                          ${sub.lbl}
-                        </button>
-                      `).join('')}
-                    ` : `
-                      ${[
-                        { k: 'grammar', lbl: 'القرامر' },
-                        { k: 'reading', lbl: 'الريدنق' },
-                        { k: 'listening', lbl: 'الاستماع' }
-                      ].map(sub => `
-                        <button
-                          type="button"
-                          data-day-model-sub="${sub.k}"
-                          class="py-2 px-3 rounded-xl text-xs font-bold cursor-pointer transition text-center ${dayModelSubFilter === sub.k ? 'accent-btn' : 'elevated-box'}"
-                        >
-                          ${sub.lbl}
-                        </button>
-                      `).join('')}
-                    `}
-                  </div>
-
-                  <input
-                    type="search"
-                    id="dayModelSearchInput"
-                    value="${escapeHtml(dayModelSearchText)}"
-                    placeholder="ابحث برقم النموذج أو عنوانه داخل التصنيف المحدد..."
-                    class="w-full elevated-box rounded-xl px-3.5 py-2 text-xs outline-none"
-                  />
-
-                  <div class="grid grid-cols-1 md:grid-cols-2 gap-2 max-h-64 overflow-y-auto pr-1">
-                    ${filteredModelsForPicker.length ? filteredModelsForPicker.map(mod => {
-                      const selected = daySel.modelIds.includes(mod.id);
-                      const otherDays = getOtherDaysForPlanItem('model', mod.id, selectedCustomPlanDay);
-                      const isDark = typeof isDarkThemeActive === 'function' ? isDarkThemeActive() : document.documentElement.classList.contains('dark');
-                      const chosenStyle = isDark
-                        ? 'border: 1.5px solid rgba(52,211,153,.58); background:linear-gradient(125deg,rgba(16,185,129,.16),rgba(15,23,42,.88) 78%); box-shadow:0 0 0 2px rgba(16,185,129,.12);'
-                        : 'border: 1.5px solid rgba(5,150,105,.4); background:linear-gradient(125deg,rgba(16,185,129,.10),rgba(240,253,250,.98) 78%); box-shadow:0 0 0 2px rgba(16,185,129,.08);';
-                      return `
-                        <button
-                          type="button"
-                          data-pick-day-model="${mod.id}"
-                          style="${selected ? chosenStyle : ''}"
-                          class="p-3 rounded-xl text-right cursor-pointer transition flex items-center justify-between gap-2 ${selected ? (isDark ? 'text-emerald-100' : 'text-emerald-900') : 'elevated-box'}"
-                        >
-                          <div class="min-w-0">
-                            <div class="text-[10px] font-bold opacity-80">${escapeHtml(mod.sectionLabel)}</div>
-                            <div class="text-xs font-bold truncate">${escapeHtml(mod.title)}</div>
-                          </div>
-                          <span class="text-[10px] sm:text-xs font-extrabold shrink-0 px-2 py-1 rounded-lg ${selected || otherDays.length ? `border border-emerald-400/30 bg-emerald-500/10 ${isDark ? 'text-emerald-300' : 'text-emerald-800'}` : 'subtle-box'}">
-                            ${selected ? '✓ لهذا اليوم' : otherDays.length ? `محدد يوم ${otherDays.join('، ')}` : '+ اختيار'}
-                          </span>
-                        </button>
-                      `;
-                    }).join('') : `
-                      <div class="col-span-2 text-xs py-3 text-center" style="color: var(--text-muted);">لا توجد نماذج مطابقة للبحث.</div>
-                    `}
-                  </div>
-                </div>
-              `}
-            </div>
-
-            <div class="pt-4 border-t space-y-3" style="border-color: var(--border-color);">
-              <label for="newCustomDayTaskInput" class="block text-xs font-bold" style="color: var(--accent-text);">
-                ملاحظات أو مهام إضافية لليوم ${selectedCustomPlanDay}
-              </label>
-              <div class="flex flex-col sm:flex-row gap-2">
-                <input
-                  type="text"
-                  id="newCustomDayTaskInput"
-                  placeholder="اكتب مهمة إضافية لهذا اليوم..."
-                  class="flex-1 elevated-box rounded-xl px-4 py-2.5 text-xs sm:text-sm outline-none"
-                />
-                <button
-                  type="button"
-                  id="addCustomDayTaskBtn"
-                  class="accent-btn px-5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold cursor-pointer shrink-0"
-                >
-                  إضافة مهمة
-                </button>
-              </div>
-
-              <div class="space-y-2">
-                ${dayTasks.length ? dayTasks.map(task => `
-                  <div class="elevated-box rounded-xl p-3 flex items-center justify-between gap-3">
-                    <button
-                      type="button"
-                      data-toggle-task="${escapeHtml(task.id)}"
-                      class="flex items-center gap-2.5 text-right flex-1 min-w-0 cursor-pointer"
-                    >
-                      <span class="w-5 h-5 rounded-md flex items-center justify-center text-xs font-bold shrink-0 ${task.done ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/40' : 'subtle-box'}">
-                        ${task.done ? 'تم' : ''}
-                      </span>
-                      <span class="text-xs sm:text-sm font-semibold break-words ${task.done ? 'line-through opacity-65' : ''}">
-                        ${escapeHtml(task.text)}
-                      </span>
-                    </button>
-                    <button
-                      type="button"
-                      data-del-task="${escapeHtml(task.id)}"
-                      class="text-xs text-rose-400 hover:underline cursor-pointer shrink-0"
-                    >
-                      حذف
-                    </button>
-                  </div>
-                `).join('') : ''}
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div class="pt-4 border-t space-y-4" style="border-color: var(--border-color);">
-          <div class="space-y-1">
-            <h4 class="text-sm font-bold">مشاركة كود الخطة واستيراد خطة</h4>
-            <p class="text-xs" style="color: var(--text-muted);">
-              انسخ كود الخطة لإرساله لأي شخص ليستعمل نفس الخطة والدروس والنماذج المحددة لكل يوم، أو الصق كود خطة لاعتماده.
-            </p>
-          </div>
-
-          <div class="subtle-box rounded-2xl p-4 space-y-3">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <span class="text-xs font-bold" style="color: var(--accent-text);">كود الخطة الحالية للمشاركة</span>
-              <div class="flex items-center gap-2">
-                <button
-                  type="button"
-                  id="generatePlanShareCodeBtn"
-                  class="elevated-box px-3 py-1.5 rounded-xl text-xs font-semibold cursor-pointer"
-                >
-                  توليد الكود
-                </button>
-                <button
-                  type="button"
-                  id="copyPlanShareCodeBtn"
-                  class="accent-btn px-3.5 py-1.5 rounded-xl text-xs font-semibold cursor-pointer"
-                >
-                  نسخ كود الخطة
-                </button>
-              </div>
-            </div>
-            <textarea
-              id="planShareCodeBox"
-              rows="2"
-              readonly
-              class="w-full elevated-box rounded-xl p-3 text-xs font-en outline-none resize-none"
-            >${escapeHtml(generatedPlanShareCode || buildShareablePlanCode())}</textarea>
-          </div>
-
-          <div class="subtle-box rounded-2xl p-4 space-y-2.5">
-            <label for="importPlanCodeInput" class="block text-xs font-bold" style="color: var(--accent-text);">
-              لصق كود خطة لاعتمادها
-            </label>
-            <div class="flex flex-col sm:flex-row gap-2">
-              <input
-                type="text"
-                id="importPlanCodeInput"
-                placeholder="الصق كود الخطة هنا (PLAN-...)"
-                class="flex-1 elevated-box rounded-xl px-4 py-2.5 text-xs font-en outline-none"
-              />
-              <button
-                type="button"
-                id="importPlanCodeBtn"
-                class="accent-btn px-5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold cursor-pointer shrink-0"
-              >
-                اعتماد الخطة من الكود
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-  `;
-  const jump = document.getElementById('planDayJump');
-  if (jump) jump.onchange = () => { selectedCustomPlanDay = Number(jump.value); renderPlansSection(); };
-
-}
-
-function hideDashboardQuickPlanBar() {
-  const dash = document.getElementById('view-dashboard');
-  if (!dash) return;
-
-  dash.querySelectorAll('div, section, nav').forEach(el => {
-    if (el.id === 'todayTasksList' || el.closest('#todayTasksList')) return;
-    if (el.id === 'hatemBottomFooter' || el.closest('#hatemBottomFooter')) return;
-
-    const btns = Array.from(el.querySelectorAll('button'));
-    if (!btns.length || btns.length > 5) return;
-
-    const texts = btns.map(b => (b.textContent || '').replace(/\s+/g, ' ').trim());
-    const looksLikePlanBar =
-      texts.some(t => t.includes('خطة شهر') || t.includes('خطة 30')) &&
-      texts.some(t => t.includes('خطة 15') || t.includes('خطة أسبوع') || t.includes('خطة 7'));
-
-    const wrapperText = (el.textContent || '').replace(/\s+/g, ' ').trim();
-    if (looksLikePlanBar && wrapperText.length < 90) {
-      el.remove();
-    }
-  });
-}
 
 function renderDashboard() {
-  ensureExamPlan();
-  hideDashboardQuickPlanBar();
   arrangeDashboardQuickActionButtons();
 
   const displayName = (state.profile.name || '').trim();
-  const currentPlan = state.profile.plan || 'month';
   const cp = state.customPlan || getDefaultState().customPlan;
   const isCustomActive = Boolean(cp.active);
 
@@ -5672,11 +4262,7 @@ function renderDashboard() {
   if (greetingEl) greetingEl.textContent = stepLayout.text('home','welcome').replaceAll('{الاسم}',()=>displayName).trim();
 
   const planSub = document.getElementById('activePlanSubtitle');
-  if (planSub) {
-    planSub.textContent = isCustomActive
-      ? `${cp.title || 'خطتي المخصصة'} (${cp.days} يوم • اليوم ${selectedCustomPlanDay})`
-      : getPlanDisplayName(currentPlan);
-  }
+  if (planSub) planSub.textContent = isCustomActive ? cp.title || 'جدولي' : '';
 
   refreshExamCountdownAndWidgets(state.profile.examDate || '');
 
@@ -5696,8 +4282,8 @@ function renderDashboard() {
   const badgeEl = document.getElementById('todayTasksBadge');
   const tasksListEl = document.getElementById('todayTasksList');
 
-  if (isCustomActive) {
-    if (!progress.byDay[selectedCustomPlanDay]) selectedCustomPlanDay = planDayToday();
+  // Without a plan, on a day of rest, and after its last day there is no list of tasks to show.
+  if (!dressHomeForPlan()) {
     const { lessonMap, modelMap } = progress;
     const daySel = progress.byDay[selectedCustomPlanDay];
     const { tasks: dayTasks, totalItems, doneItems } = daySel;
@@ -5792,7 +4378,7 @@ function renderDashboard() {
           >
             ${task.done ? 'إلغاء' : 'إنجاز'}
           </button>
-            ${Object.hasOwn(PLAN_TASK_GO, task.go || '') ? `<button type="button" onclick="openPlanTask('${task.go}')" style="${vis.completeBtnStyle}" class="${task.done ? '' : 'accent-btn'} px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer transition">${stepLayout.button(task.done ? 'openLesson' : 'startLesson').replace('الدرس', '').trim()}</button>` : ''}</div>
+            ${planTaskLeads(task.go) ? `<button type="button" onclick="openPlanTask('${task.go}')" style="${vis.completeBtnStyle}" class="${task.done ? '' : 'accent-btn'} px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer transition">${stepLayout.button(task.done ? 'openLesson' : 'startLesson').replace('الدرس', '').trim()}</button>` : ''}</div>
         </div>
       `);
     });
@@ -5805,68 +4391,15 @@ function renderDashboard() {
     }
 
     if (tasksListEl) {
-      tasksListEl.innerHTML = cardsHtml.length
-        ? cardsHtml.join('')
-        : `
-          <div class="subtle-box rounded-xl p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-            <div class="space-y-1">
-              <div class="font-bold text-sm">${escapeHtml(cp.title || 'خطتي المخصصة')} — اليوم ${selectedCustomPlanDay}</div>
-              <p class="text-xs" style="color: var(--text-muted);">لم يتم إضافة دروس أو نماذج أو مهام لليوم ${selectedCustomPlanDay} بعد.</p>
-            </div>
-            <button
-              type="button"
-              onclick="navigateTo('plans')"
-              class="accent-btn px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer shrink-0"
-            >
-              تحديد محتوى اليوم
-            </button>
-          </div>
-        `;
-    }
-  } else {
-    const todayItems = progress.items;
-    const doneToday = progress.done;
-    if (badgeEl) badgeEl.textContent = `${doneToday} من ${todayItems.length} منجز`;
-
-    if (tasksListEl) {
-      if (!todayItems.length) {
-        if (badgeEl) badgeEl.textContent = '';
-        tasksListEl.innerHTML = `<div class="subtle-box rounded-xl p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-          <div class="space-y-1"><div class="font-bold text-sm">موعد اختبارك مضى</div>
-          <p class="text-xs" style="color: var(--text-muted);">حدّد موعدك القادم لنرتّب لك خطة جديدة حتى يومه.</p></div>
-          <button type="button" onclick="navigateTo('profile')" class="accent-btn px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer shrink-0">تحديد الموعد</button></div>`;
-      } else tasksListEl.innerHTML = todayItems.map(item => {
-        const isDone = state.completedLessons.includes(item.id);
-        const vis = getCompletedLessonVisuals(isDone);
-        return `
-          <div data-completed-lesson="${isDone ? '1' : '0'}" style="${vis.cardStyle}" class="subtle-box rounded-xl p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 transition">
-            <div class="space-y-1">
-              <div class="flex flex-wrap items-center gap-2">
-                <span class="accent-badge text-[11px] font-semibold px-2.5 py-0.5 rounded-full">${item.sectionLabel}</span>
-                <span class="text-xs" style="color: var(--text-muted);">${escapeHtml(item.duration||'')}</span>
-                ${vis.badgeHtml}
-              </div>
-              <div class="font-bold text-sm ${vis.titleClass}">${escapeHtml(item.title)}</div>
-            </div>
-            <button
-              type="button"
-              onclick="jumpToLesson('${item.section}', '${item.id}')"
-              style="${vis.completeBtnStyle}"
-              class="${isDone ? '' : 'accent-btn'} px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer shrink-0 transition"
-            >
-              ${stepLayout.button(isDone?'openLesson':'startLesson')}
-            </button>
-          </div>
-        `;
-      }).join('');
+      tasksListEl.innerHTML = missedNote() + cardsHtml.join('');
     }
   }
 
-  hideDashboardQuickPlanBar();
   applySectionFade();
 }
 
 function jumpToLesson(section, lessonId) {
+  activeGrammarTraining = activeReadingTraining = false; activeListeningUnitsTab = 'strategies';   // the lessons, and not the practice that was open last
   activePlanSection = section;
   state.activePlanSection = section;
   saveState();
@@ -6112,7 +4645,6 @@ function renderListeningTrainingLinks(container) {
 }
 
 function renderPlanSection() {
-  ensureExamPlan();
   closeLessonVideo();
   if (['quick', 'grammar', 'reading', 'listening'].includes(state.activePlanSection)) {
     activePlanSection = state.activePlanSection;
@@ -6354,9 +4886,11 @@ function commitLessonCompleteToggle(lessonId) {
   const idx = state.completedLessons.indexOf(lessonId);
   if (idx === -1) {
     state.completedLessons.push(lessonId);
+    noteInPlan('lesson:' + lessonId);
     showToast(currentUser ? 'تم تحديد الدرس كمكتمل وحفظه على حسابك.' : 'تم تحديد الدرس كمكتمل.');
   } else {
     state.completedLessons.splice(idx, 1);
+    noteInPlan('lesson:' + lessonId, false);
     showToast('تم إلغاء تحديد الإتمام.');
   }
   saveState();
@@ -7046,6 +5580,7 @@ function toggleLessonComplete(lessonId) {
       nowCompleted = false;
     }
 
+    noteInPlan('model:' + modelId, nowCompleted);
     setCompletedHassaniIds(current);
     renderHassaniModelsSection(false);
 
@@ -7501,7 +6036,7 @@ function showMockListeningInstructions() {
   overlay.style.cssText = 'background:rgba(3,7,18,.78);backdrop-filter:blur(7px)';
   overlay.innerHTML = `<section role="dialog" aria-modal="true" aria-labelledby="listenBriefTitle" dir="rtl" class="surface-card w-full max-w-xl rounded-3xl p-5 sm:p-7 space-y-5 shadow-2xl border" style="border-color:var(--border-color)">
     <h2 id="listenBriefTitle" class="text-xl font-extrabold">تعليمات قسم الاستماع</h2>
-    <p class="text-sm leading-7" style="color:var(--text-secondary)">${arabicCount(talks, 'مقطع واحد', 'مقطعان', 'مقاطع', 'مقطعًا')}، ${arabicCount(rows.length, 'سؤال واحد', 'سؤالان', 'أسئلة', 'سؤالًا')}، ${arabicCount(minutes, 'دقيقة', 'دقيقتان', 'دقائق', 'دقيقة')}.</p>
+    <p class="text-sm leading-7" style="color:var(--text-secondary)">${arabicCount(talks, 'مقطع واحد', 'مقطعان', 'مقاطع', 'مقطعًا')}، ${arabicCount(rows.length, 'سؤال واحد', 'سؤالان', 'أسئلة', 'سؤالًا')}، ${Number.isFinite(minutes) ? arabicCount(Math.round(minutes), 'دقيقة', 'دقيقتان', 'دقائق', 'دقيقة') : 'بدون وقت'}.</p>
     <ul class="listen-rules">
       <li>تظهر أسئلة المقطع أولًا، ولك ${LISTEN_READ_SECONDS} ثانية لكل سؤال لتقرأه مع خياراته.</li>
       <li>يبدأ المقطع وحده عند انتهاء العدّ، ويُسمع مرة واحدة.</li>
@@ -7540,6 +6075,7 @@ function renderMocksSection() {
       <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
         <article class="subtle-box rounded-2xl p-5 space-y-4"><h2 class="font-bold text-lg">المحاكي الأساسي</h2><p class="text-sm leading-7" style="color:var(--text-secondary)">100 سؤال: 20 استماع، 40 قراءة، 40 قرامر. المدة 130 دقيقة.</p><div class="flex flex-wrap items-center gap-3"><button type="button" onclick="launchMockExam(100)" class="accent-btn rounded-xl px-6 py-3 text-sm font-bold">${fullSaved && !fullSaved.completed ? 'استكمال الاختبار المحاكي' : 'بدء الاختبار المحاكي'}</button>${fullSaved && !fullSaved.completed ? '<button type="button" onclick="startNewMockExam(100)" class="subtle-box rounded-xl px-4 py-3 text-sm">بدء اختبار جديد</button>' : ''}</div></article>
         <article class="subtle-box rounded-2xl p-5 space-y-4"><h2 class="font-bold text-lg">المحاكي الصغير</h2><p class="text-sm leading-7" style="color:var(--text-secondary)">50 سؤال: 10 استماع، 20 قراءة، 20 قرامر.</p><div class="flex flex-wrap items-center gap-3"><button type="button" onclick="launchMockExam(50)" class="accent-btn rounded-xl px-6 py-3 text-sm font-bold">${smallSaved && !smallSaved.completed ? 'استكمال المحاكي الصغير' : 'بدء المحاكي الصغير'}</button>${smallSaved && !smallSaved.completed ? '<button type="button" onclick="startNewMockExam(50)" class="subtle-box rounded-xl px-4 py-3 text-sm">بدء اختبار جديد</button>' : ''}</div></article>
+        ${moreMocks()}
       </div>
       <p class="text-xs leading-6" style="color:var(--text-muted)">قسم الاستماع بمقاطع صوتية تعمل مرة واحدة: مقاطع محاكية من إعداد المنصة بأصوات آلية، ومقاطع من <a class="underline" href="https://learningenglish.voanews.com" target="_blank" rel="noopener noreferrer">VOA Learning English</a>. جهّز سماعتك قبل البدء.</p>
     </section>`;
@@ -7649,7 +6185,9 @@ function stopRunnerTimer() {
 function updateRunnerElapsedUi() {
   const timerEl = document.getElementById('runnerElapsedTimer');
   if (!timerEl) return;
-  timerEl.textContent = formatElapsedClock(runnerElapsedSeconds);
+  const limit = runnerSession?.limitSeconds, label = timerEl.closest('.practice-clock')?.querySelector('span');
+  timerEl.textContent = formatElapsedClock(limit ? Math.max(0, limit - runnerElapsedSeconds) : runnerElapsedSeconds);
+  if (limit && label) label.textContent = 'الوقت المتبقي';
 }
 
 function startRunnerTimer(initialSeconds = 0) {
@@ -7661,6 +6199,7 @@ function startRunnerTimer(initialSeconds = 0) {
   runnerTimerInterval = setInterval(() => {
     const previous = runnerElapsedSeconds;
     runnerElapsedSeconds = Math.max(previous, Math.floor((performance.now() - epoch) / 1000));
+    noteQuestionTime(runnerElapsedSeconds - previous);
     if (runnerSession?.mode === 'mock_quiz') {
       runnerSession.partElapsedSeconds = Math.max(Number(runnerSession.partElapsedSeconds) || 0, Math.floor((performance.now() - sectionEpoch) / 1000));
       if (runnerElapsedSeconds % 30 === 0) {
@@ -7673,10 +6212,20 @@ function startRunnerTimer(initialSeconds = 0) {
     }
     if (runnerSession && Math.floor(previous/5) !== Math.floor(runnerElapsedSeconds/5)) persistRunnerProgress();
     updateRunnerElapsedUi();
+    if (runnerSession?.limitSeconds && runnerElapsedSeconds >= runnerSession.limitSeconds) { showToast('انتهى الوقت.'); finishRunnerQuiz(); }
   }, 1000);
 }
 
+// How long every question of an exam was on the screen; the analysis of the result is made of it.
+function noteQuestionTime(seconds) {
+  if (!runnerSession || !['mock_quiz', 'custom_quiz'].includes(runnerSession.mode) || !(seconds > 0)) return;
+  const q = runnerSession.questions[runnerSession.mockReviewQueue?.length ? runnerSession.mockReviewQueue[runnerSession.mockReviewCursor || 0] : runnerSession.currentIndex];
+  // A computer that slept does not count as thinking.
+  if (q) runnerSession.spent = { ...runnerSession.spent, [q.id]: (runnerSession.spent?.[q.id] || 0) + Math.min(seconds, 60) };
+}
+
 function getMockPartDurationSeconds(question) {
+  if (question?.examSeconds !== undefined) return question.examSeconds || Infinity;   // an exam to measure: nought is without a time
   const key = question?.examSection || 'listening';
   if (Number(question?.examTotal) === 50) return ({ listening: 900, reading: 1800, grammar: 1200 }[key] || 900);
   return ({ listening: 1800, reading: 3600, grammar: 2400 }[key] || 1800);
@@ -7686,7 +6235,9 @@ function renderMockExamClock() {
   if (!runnerSession || runnerSession.mode !== 'mock_quiz') return;
   const el = document.getElementById('runnerElapsedTimer');
   const q = runnerSession.questions[runnerSession.mockReviewQueue?.length ? runnerSession.mockReviewQueue[runnerSession.mockReviewCursor || 0] : runnerSession.currentIndex];
-  if (el) el.textContent = formatElapsedClock(getMockPartDurationSeconds(q) - (runnerSession.partElapsedSeconds || 0));
+  const whole = getMockPartDurationSeconds(q), passed = runnerSession.partElapsedSeconds || 0, label = el?.previousElementSibling;
+  if (el) el.textContent = formatElapsedClock(Number.isFinite(whole) ? whole - passed : passed);
+  if (label) label.textContent = Number.isFinite(whole) ? 'الوقت المتبقي للقسم' : 'الوقت المنقضي';
 }
 
 // Keep intervening untitled additions in place without assigning a guessed passage.
@@ -7854,7 +6405,7 @@ function startMistakesReview(section, hassaniOnly = false) {
     sectionLabel: labelMap[section] || 'بنك الأخطاء',
     title: `مراجعة أخطاء ${labelMap[section] || ''}`,
     lessonId: null,
-    questions: restoreReadingContext(due.length ? due : list).map(m => ({ ...m }))
+    questions: restoreReadingContext(due.length ? due : list).map(m => mistakeIsDue(m) ? rewordedQuestion({ ...m }) : { ...m })
   });
 }
 
@@ -8033,7 +6584,8 @@ function startRunner(config) {
     }
   }
   if (config.mode !== 'mock_quiz') runnerQuestions = runnerQuestions.map(withQuizChoices);
-  const keptOrders = config.mode !== 'mock_quiz' && config.resumeSession?.choiceOrders;
+  // The questions of a custom exam are kept as they stood on the screen, with their choices in order already.
+  const keptOrders = !['mock_quiz', 'custom_quiz'].includes(config.mode) && config.resumeSession?.choiceOrders;
   if (keptOrders) runnerQuestions = runnerQuestions.map(q => orderQuizChoices(q, keptOrders[`${q.modelId || ''}::${q.id}`]));
   const questionOrder = runnerQuestions.map(q => `${q.modelId || ''}::${q.id}`);
   if (config.resumeSession) {
@@ -8078,7 +6630,7 @@ function startRunner(config) {
       flaggedIds: [...(config.resumeSession.flaggedIds || [])],
       partElapsedSeconds: Number(config.resumeSession.partElapsedSeconds) || 0,
       playedAudioKeys: [...(config.resumeSession.playedAudioKeys || [])],
-      partDurations: config.partDurations || null,
+      partDurations: config.partDurations || null, kind: config.kind || null, limitSeconds: config.limitSeconds || 0,
       currentIndex: Math.min(Math.max(currentIndex, 0), Math.max(runnerQuestions.length - 1, 0))
     };
   } else {
@@ -8086,7 +6638,7 @@ function startRunner(config) {
       mode: config.mode, section: config.section, sectionLabel: config.sectionLabel, title: config.title,
       lessonId: config.lessonId, questions: runnerQuestions, questionOrder, currentIndex: 0, answers: {}, finished: false,
       modelId: config.modelId || null, progressKey, flaggedIds: [], partElapsedSeconds: 0,
-      partDurations: config.partDurations || null
+      partDurations: config.partDurations || null, kind: config.kind || null, limitSeconds: config.limitSeconds || 0
     };
   }
   const quizView = ensureQuizRunnerView(config.mode === 'mock_quiz');
@@ -8095,7 +6647,6 @@ function startRunner(config) {
   if (quizView) { quizView.classList.remove('hidden'); quizView.scrollTop = 0; }
   document.body.classList.add('quiz-running');
   startRunnerTimer(config.resumeSession && config.resumeSession.elapsedSeconds || 0);
-  if (runnerSession.mode === 'mock_quiz' && runnerSession.mockReviewQueue?.length) stopRunnerTimer();
   addRunnerSaveExitButton();
   renderRunnerQuestion();
   persistRunnerProgress();
@@ -8128,14 +6679,16 @@ function persistRunnerProgress(completed = false, includeCloud = false) {
     ...(runnerSession.listeningState ? { listeningState: { ...runnerSession.listeningState } } : {}),
     ...(runnerSession.mockReviewQueue?.length ? { mockReviewQueue: [...runnerSession.mockReviewQueue], mockReviewCursor: runnerSession.mockReviewCursor || 0, mockReviewSectionEnd: runnerSession.mockReviewSectionEnd } : {}),
     questionOrder: Array.isArray(runnerSession.questionOrder) ? [...runnerSession.questionOrder] : questions.map(q => `${q.modelId || ''}::${q.id}`),
-    ...(runnerSession.mode === 'mock_quiz' ? { mockQuestions: questions.map(q => ({ ...q, options: [...(q.options || [])] })) } : {}),
+    ...(runnerSession.kind ? { kind: runnerSession.kind, limitSeconds: runnerSession.limitSeconds || 0 } : {}),
+    ...(runnerSession.spent ? { spent: { ...runnerSession.spent } } : {}),
+    ...(['mock_quiz', 'custom_quiz'].includes(runnerSession.mode) ? { mockQuestions: questions.map(q => ({ ...q, options: [...(q.options || [])] })) } : {}),
     elapsedSeconds: runnerElapsedSeconds, completed: Boolean(completed), savedAt: new Date().toISOString()
   };
 
   if (completed) delete progressMap[progressKey];
   else progressMap[progressKey] = progress;
   state.runnerProgress=progressMap;
-  if(currentUser) scheduleCloudSave();
+  scheduleCloudSave();
   return progress;
 }
 function persistReadingQuizProgress(includeCloud = false) { persistRunnerProgress(false, includeCloud); }
@@ -8260,7 +6813,7 @@ function renderMockExamQuestion() {
   const partName = group ? `الأسئلة ${sectionIndex - (idx - group.start)}–${sectionIndex + group.end - idx} من ${sectionTotal}` : `السؤال ${sectionIndex} من ${sectionTotal}`;
   const title = document.getElementById('runnerQuizTitle');
   const badge = document.getElementById('runnerSectionBadge');
-  if (title) title.textContent = 'الاختبار المحاكي';
+  if (title) title.textContent = runnerSession.kind ? runnerSession.title : 'الاختبار المحاكي';
   if (badge) badge.textContent = `${sectionNames[q.examSection]} — ${partName}`;
   const counter = document.getElementById('runnerCounterText');
   if (counter) counter.textContent = group ? `المقطع ${group.number} من ${group.total} · ${partName}` : `${sectionIndex} من ${sectionTotal} سؤالاً في القسم · السؤال ${idx + 1} من ${questions.length}`;
@@ -8782,6 +7335,7 @@ function renderRunnerQuestion() {
   stage.innerHTML = `
     <div class="space-y-2">
       ${q.source && !isMockQuiz ? `<div class="text-xs font-semibold" style="color: var(--text-muted);">المصدر: ${escapeHtml(q.source)}</div>` : ''}
+      ${q.rewordedFrom ? '<div class="text-xs font-semibold" style="color: var(--text-muted);">القاعدة نفسها بسؤال جديد</div>' : ''}
       ${!isGradable ? '<div class="rounded-lg px-3 py-2 text-xs leading-6 border border-amber-400/25 bg-amber-400/5" style="color:var(--text-secondary)">لا يحدد ملف المصدر إجابة لهذا السؤال؛ سيظهر للتدريب خارج الدرجة.</div>' : ''}
       ${beside ? '' : renderPassageScan(q)}
       ${!beside && q.passageIntro ? `<div class="subtle-box rounded-xl p-3 text-sm leading-7 whitespace-pre-line" dir="auto">${escapeHtml(q.passageIntro)}</div>` : ''}
@@ -8840,11 +7394,12 @@ function renderRunnerQuestion() {
         <div class="text-xs font-bold">
           ${!isGradable ? 'لا يحدد الملف إجابة صحيحة لهذا السؤال؛ لن يدخل في الدرجة أو بنك الأخطاء.' : isCorrect ? 'إجابة صحيحة — أحسنت!' : 'إجابة غير صحيحة — تم حفظ السؤال تلقائياً في بنك الأخطاء'}
         </div>
-        ${q.section === 'grammar' ? '<strong class="text-xs">شرح الإجابة</strong>' : ''}
-        <p class="text-sm leading-relaxed" dir="${q.section === 'grammar' ? 'rtl' : 'auto'}">${escapeHtml(q.section === 'grammar' ? grammarExplanationFor(q) : q.explanation)}</p>
+        ${explanationOf(q) ? `${q.section === 'grammar' ? '<strong class="text-xs">شرح الإجابة</strong>' : ''}
+        <p class="text-sm leading-relaxed" dir="rtl">${escapeHtml(explanationOf(q))}</p>` : ''}
       </div>
+      ${answerHelp(q, chosenIndex)}
     ` : ''}
-    <div class="question-ends">${questionPlaceButton(q)}${stepReportButton(q,currentIndex,runnerSession)}</div>
+    <div class="question-ends">${askGroupButton(q)}${q.rewordedFrom ? '' : questionPlaceButton(q)}${stepReportButton(q,currentIndex,runnerSession)}</div>
   `;
 
   stage.querySelectorAll('img[data-quiz-image]').forEach(img => {
@@ -8858,6 +7413,8 @@ function renderRunnerQuestion() {
 
   const prevBtn = document.getElementById('runnerPrevBtn');
   const nextBtn = document.getElementById('runnerNextBtn');
+  showAnswerPlace(q, hasAnswered);
+  if (hasAnswered) goToAnswerPlace();
   showFromStart(view, q);
   if (prevBtn) prevBtn.disabled = currentIndex === 0;
   if (nextBtn) {
@@ -8912,7 +7469,9 @@ function selectRunnerOption(optionIdx) {
     };
     const mistakeSection = q.mistakeBucket || (mistakeQuestion.sourceType === 'hassani_model'
       ? 'hassani' : mistakeQuestion.section || runnerSession.section);
-    addQuestionToMistakes(mistakeSection, mistakeQuestion, optionIdx);
+    // Wrong in its other words: the question itself goes back to its first day in the bank.
+    if (q.rewordedFrom) addQuestionToMistakes(mistakeSection, q.rewordedFrom, q.rewordedFrom.lastWrongIndex);
+    else addQuestionToMistakes(mistakeSection, mistakeQuestion, optionIdx);
   } else if (isGradable && runnerSession.mode === 'mistakes_review') {
     noteMistakeSuccess(q.mistakeBucket || runnerSession.section, q.id);
   }
@@ -8990,12 +7549,16 @@ function finishRunnerQuiz() {
 
     if (correct === gradableQuestions.length && !state.completedLessons.includes(completedSession.lessonId)) {
       state.completedLessons.push(completedSession.lessonId);
+      noteInPlan('lesson:' + completedSession.lessonId);
     }
   }
 
   if (['reading_skill', 'grammar_training', 'listening_training'].includes(completedSession.mode) && !state.completedQuizzes.includes(completedSession.progressKey)) state.completedQuizzes.push(completedSession.progressKey);
 
-  if (completedSession.mode === 'mock_quiz') {
+  noteQuizInPlan(completedSession);
+
+  const isExam = ['mock_quiz', 'custom_quiz'].includes(completedSession.mode), resultsKey = completedSession.kind ? 'practiceExamResults' : 'mockExamResults';
+  if (isExam) {
     const questions = completedSession.questions || [];
     const answered = questions.filter(q => completedSession.answers?.[q.id] !== undefined).length;
     const gradableQuestions = questions.filter(isGradableQuizQuestion);
@@ -9005,17 +7568,18 @@ function finishRunnerQuiz() {
       const sectionCorrect = items.filter(q => isGradableQuizQuestion(q) && completedSession.answers?.[q.id] === q.correctIndex).length;
       const sectionAnswered = items.filter(q => completedSession.answers?.[q.id] !== undefined).length;
       return { key, total: items.length, answered: sectionAnswered, correct: sectionCorrect };
-    });
+    }).filter(part => part.total);
     for (const q of gradableQuestions) {
       const choice = completedSession.answers[q.id];
-      if (!Number.isInteger(choice) || choice === q.correctIndex) continue;
+      if (!Number.isInteger(choice) || choice === q.correctIndex || completedSession.mode === 'custom_quiz') continue;   // corrected at once, they are in the bank already
       const originalId = q.originalQuestionId || q.id;
       const bucket = q.sourceType === 'hassani_model' ? 'hassani' : q.examSection;
       addQuestionToMistakes(bucket, { ...q, id: q.modelId ? q.modelId + ':' + originalId : originalId }, choice);
     }
-    state.mockExamResults = [{
+    state[resultsKey] = [{
       id: `mock-result-${Date.now()}`,
-      kind: questions.length === 50 ? 'small' : 'full',
+      kind: completedSession.kind || (questions.length === 50 ? 'small' : 'full'),
+      ...(completedSession.kind ? { title: completedSession.title } : {}),
       date: new Date().toISOString(),
       total: questions.length,
       answered,
@@ -9023,16 +7587,16 @@ function finishRunnerQuiz() {
       percent: gradableQuestions.length ? Math.round(correct / gradableQuestions.length * 100) : 0,
       elapsedSeconds: elapsed,
       sections,
-      review: snapshotMockAnswers(questions, completedSession.answers)
-    }, ...(state.mockExamResults || [])].slice(0, 30);
+      review: snapshotMockAnswers(questions, completedSession.answers, completedSession.spent)
+    }, ...(state[resultsKey] || [])].slice(0, completedSession.kind ? 15 : 30);
   }
 
   saveState();
   exitRunnerToPlatform(false);
   renderAll();
-  if (completedSession.mode === 'mock_quiz') {
+  if (isExam) {
     navigateTo('mocks');
-    showMockResult(state.mockExamResults[0]);
+    showMockResult(state[resultsKey][0]);
   } else {
     openQuizReportModal(completedSession, elapsed);
   }
@@ -9132,6 +7696,10 @@ function clearMistakeItem(section, questionId) {
   showToast('تمت إزالة السؤال من بنك الأخطاء.');
 }
 
+const shownMistakes = () => activeMistakeTab === 'hassani'
+  ? [...(state.mistakes[activeHassaniMistakeSection] || []).filter(item => item.sourceType === 'hassani_model').map(item => ({ ...item, mistakeBucket: activeHassaniMistakeSection })), ...(state.mistakes.hassani || []).filter(item => item.section === activeHassaniMistakeSection).map(item => ({ ...item, mistakeBucket: 'hassani' }))]
+  : (state.mistakes[activeMistakeTab] || []).filter(item => item.sourceType !== 'hassani_model');
+
 function renderMistakesSection() {
   const hassaniSubnav = document.getElementById('hassaniMistakeSubnav');
   if (hassaniSubnav) hassaniSubnav.classList.toggle('hidden', activeMistakeTab !== 'hassani');
@@ -9157,9 +7725,7 @@ function renderMistakesSection() {
     btn.className = `mistake-tab-btn py-2.5 px-3 rounded-xl text-xs sm:text-sm font-semibold cursor-pointer transition text-center ${active ? 'accent-btn' : 'subtle-box'}`;
   });
 
-  const list = activeMistakeTab === 'hassani'
-    ? [...(state.mistakes[activeHassaniMistakeSection] || []).filter(item => item.sourceType === 'hassani_model').map(item => ({ ...item, mistakeBucket: activeHassaniMistakeSection })), ...(state.mistakes.hassani || []).filter(item => item.section === activeHassaniMistakeSection).map(item => ({ ...item, mistakeBucket: 'hassani' }))]
-    : (state.mistakes[activeMistakeTab] || []).filter(item => item.sourceType !== 'hassani_model');
+  const list = shownMistakes();
   const reviewBtn = document.getElementById('reviewMistakesBtn');
   if (reviewBtn) {
     reviewBtn.disabled = list.length === 0;
@@ -9201,7 +7767,7 @@ function renderMistakesSection() {
 
         ${englishPassageName(m.pieceName) ? '<div class="text-xs font-bold" style="color:var(--accent-text)">القطعة: <bdi>' + escapeHtml(englishPassageName(m.pieceName)) + '</bdi></div>' : ''}
         ${renderPassageScan(m)}
-        ${m.passage ? '<div class="subtle-box rounded-xl p-3 text-xs leading-6 font-en whitespace-pre-line" dir="ltr">' + escapeHtml(m.passage) + '</div>' : ''}
+        ${m.passage ? '<div class="subtle-box rounded-xl p-3 text-xs leading-6 font-en whitespace-pre-line" dir="ltr">' + markedPassage(m.passage, readingProof(m)?.[0]) + '</div>' : ''}
         <div class="font-en text-sm sm:text-base font-bold leading-relaxed">${renderPromptWithLines(m)}</div>
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
@@ -9217,7 +7783,7 @@ function renderMistakesSection() {
           </div>
         </div>
 
-        <p class="text-xs leading-relaxed" style="color: var(--text-secondary);">${escapeHtml(m.section === 'grammar' ? grammarExplanationFor(m) : m.explanation || '')}</p>
+        <p class="text-xs leading-relaxed" style="color: var(--text-secondary);">${escapeHtml(explanationOf(m))}</p>
         <div class="question-ends">${questionPlaceButton(m)}${stepReportButton(m,i)}</div>
       </div>
     `;
@@ -9645,7 +8211,6 @@ function arrangeDashboardQuickActionButtons() {
 }
 
 function renderAll() {
-  ensureExamPlan();
   ensureExtraViewsExist();
   ensureExtraNavButtonsExist();
   bindTopTitleToDashboard();
@@ -9670,9 +8235,7 @@ function renderAll() {
   if (sideName) sideName.textContent = nameDisplay;
   if (topbarName) topbarName.textContent = String(state.profile.name || '').trim();
   if (sidePlan) {
-    sidePlan.textContent = state.customPlan?.active
-      ? (state.customPlan.title || 'خطتي المخصصة')
-      : getPlanDisplayName(state.profile.plan || 'month');
+    sidePlan.textContent = state.customPlan?.active ? state.customPlan.title || 'جدولي' : '';
   }
 
   syncAllUserAvatarsEverywhere();
@@ -9830,7 +8393,6 @@ document.addEventListener('DOMContentLoaded', () => {
   if (window.stepPreview) navigateTo('dashboard');
   if (!window.stepPreview) initAuthAndCloudSync();
 });
-let selectedCustomDays = 30;
 
 function formatFutureDateISO(daysFromToday) {
   const d = new Date();
@@ -9841,63 +8403,3 @@ function formatFutureDateISO(daysFromToday) {
   return `${yyyy}-${mm}-${dd}`;
 }
 
-function setCustomPlanDays(days) {
-  const clamped = Math.max(1, Math.min(90, parseInt(days, 10) || 1));
-  selectedCustomDays = clamped;
-
-  const display = document.getElementById('customDaysDisplay');
-  const slider = document.getElementById('customDaysSlider');
-  const targetBadge = document.getElementById('plansPreviewTargetDate');
-  const paceSummary = document.getElementById('planPaceSummary');
-
-  if (display) display.textContent = clamped;
-  if (slider) slider.value = clamped;
-  if (targetBadge) {
-    targetBadge.textContent = `موعد الاختبار المتوقع: ${formatFutureDateISO(clamped)}`;
-  }
-
-  if (paceSummary) {
-    if (clamped <= 5) paceSummary.textContent = 'وتيرة المذاكرة: مكثفة جداً (تركيز على التأسيس السريع والنماذج)';
-    else if (clamped <= 14) paceSummary.textContent = 'وتيرة المذاكرة: سريعة ومكثفة يومياً';
-    else if (clamped <= 30) paceSummary.textContent = 'وتيرة المذاكرة: متوازنة ومثالية لتغطية جميع الأقسام';
-    else paceSummary.textContent = 'وتيرة المذاكرة: مريحة مع وقت كافٍ للمراجعة وحل النماذج';
-  }
-
-  document.querySelectorAll('.preset-days-btn').forEach((btn) => {
-    const isMatch = Number(btn.dataset.presetDays) === clamped;
-    btn.classList.toggle('accent-btn', isMatch);
-    btn.classList.toggle('subtle-box', !isMatch);
-  });
-}
-
-function adjustCustomPlanDays(delta) {
-  setCustomPlanDays(selectedCustomDays + delta);
-}
-
-function applyCustomDaysPlan() {
-  const newExamDate = formatFutureDateISO(selectedCustomDays);
-
-  // ربط الخطة الأقرب تلقائياً حسب عدد الأيام
-  let mappedPlan = 'month';
-  if (selectedCustomDays <= 4) mappedPlan = 'quick';
-  else if (selectedCustomDays <= 10) mappedPlan = 'week';
-  else if (selectedCustomDays <= 20) mappedPlan = '15days';
-
-  // تحديث الحقول الموجودة في التطبيق وحفظها
-  const profileDate = document.getElementById('profileExamDateInput');
-  if (profileDate) profileDate.value = newExamDate;
-
-  if (typeof state !== 'undefined' && state.profile) {
-    state.profile.examDate = newExamDate;
-    state.profile.plan = mappedPlan;
-    if (typeof saveState === 'function') saveState();
-    if (typeof renderAll === 'function') renderAll();
-  }
-
-  if (typeof showToast === 'function') {
-    showToast(`تم اعتماد خطة ${selectedCustomDays} يوم (الاختبار: ${newExamDate})`);
-  }
-  if (typeof navigateTo ==='function') {
-    navigateTo('dashboard');
-  }
-}

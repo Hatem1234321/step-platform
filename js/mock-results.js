@@ -28,7 +28,43 @@ function mockScore(result, animated = false) {
   </div>`;
 }
 
-function mockAnalysis(sections) {
+/* The analysis of one section: every passage or recording with its score and time, every rule with its score, and the questions that took longest. */
+let rulesByQuestion = null;
+function ruleOfQuestion(q) {
+  if (q.rule) return q.rule;
+  rulesByQuestion ||= new Map((window.GRAMMAR_RULE_BANK || []).flatMap(rule => rule.questions.map(own => [lastIdPart(own.id), rule.id])));
+  return questionIdParts(q).map(id => rulesByQuestion.get(id)).find(Boolean) || '';
+}
+const examClock = seconds => formatElapsedClock(Math.round(seconds));
+// Questions that were never opened do not pull the average down.
+const perQuestion = list => { const seen = list.filter(q => q.seconds > 0); return seen.length ? examClock(seen.reduce((sum, q) => sum + q.seconds, 0) / seen.length) : '–'; };
+function sectionAnalysis(result, key) {
+  const rows = (result.review || []).map((q, i) => ({ ...q, number: i + 1, right: q.selected != null && q.selected === q.correct })).filter(q => q.section === key);
+  const timed = rows.some(q => q.seconds > 0), spent = rows.reduce((sum, q) => sum + (q.seconds || 0), 0), groups = new Map();
+  if (!rows.length) return '';
+  const rules = new Map((window.GRAMMAR_RULE_BANK || []).map(rule => [rule.id, rule.title]));
+  for (const q of rows) {
+    const id = key === 'grammar' ? rules.has(q.rule) ? q.rule : '' : q.piece ?? '';
+    if (!groups.has(id)) groups.set(id, []);
+    groups.get(id).push(q);
+  }
+  const right = list => list.filter(q => q.right).length, took = list => list.reduce((sum, q) => sum + (q.seconds || 0), 0);
+  const list = [...groups].map(([id, items]) => ({ id, items, right: right(items), took: took(items) }));
+  if (key === 'grammar') list.sort((a, b) => !a.id - !b.id || a.right / a.items.length - b.right / b.items.length || b.items.length - a.items.length);
+  const known = list.some(group => group.id), name = group => key === 'grammar' ? group.id ? escapeHtml(rules.get(group.id)) : 'قواعد أخرى' : group.items[0].pieceName ? `<bdi>${escapeHtml(group.items[0].pieceName)}</bdi>` : 'قطعة بلا اسم';
+  const slow = timed && key !== 'listening' ? [...rows].filter(q => q.seconds > 0).sort((a, b) => b.seconds - a.seconds).slice(0, 3) : [];
+  return `<div class="exam-more" hidden>${timed ? `<dl><div><dt>وقت القسم</dt><dd>${examClock(spent)}</dd></div>${key === 'listening' ? '' : `<div><dt>متوسط السؤال</dt><dd>${perQuestion(rows)}</dd></div>`}</dl>` : ''}
+    ${known ? `<table><thead><tr><th scope="col">${{ listening: 'المقطع', reading: 'القطعة', grammar: 'القاعدة' }[key]}</th><th scope="col">صحيح</th>${timed && key !== 'listening' ? `<th scope="col">${key === 'reading' ? 'الوقت' : 'للسؤال'}</th>` : ''}</tr></thead>
+      <tbody>${list.map(group => `<tr><th scope="row">${name(group)}</th><td><bdi dir="ltr">${group.right}/${group.items.length}</bdi><i style="--part:${group.right / group.items.length}"></i></td>${timed && key !== 'listening' ? `<td>${key !== 'reading' ? perQuestion(group.items) : group.took ? examClock(group.took) : '–'}</td>` : ''}</tr>`).join('')}</tbody></table>` : ''}
+    ${slow.length ? `<p>أطول الأسئلة وقتًا: ${slow.map(q => `<span>السؤال ${q.number} <bdi>(${examClock(q.seconds)})</bdi></span>`).join('، ')}</p>` : ''}
+    ${timed ? '' : '<p>هذه المحاولة أقدم من تسجيل الوقت لكل سؤال.</p>'}</div>`;
+}
+function toggleAnalysis(button) {
+  const more = button.parentElement.querySelector('.exam-more'), open = more.hidden;
+  more.hidden = !open; button.setAttribute('aria-expanded', String(open)); button.textContent = open ? 'إخفاء التحليل' : 'عرض التحليل';
+}
+
+function mockAnalysis(sections, result = {}) {
   const names = {listening:'الاستماع',reading:'القراءة',grammar:'القرامر'};
   const tips = {listening:'تدرّب على تحديد الفكرة والتفاصيل أثناء الاستماع.',reading:'حدّد الجملة التي تدعم إجابتك في القطعة.',grammar:'راجع القاعدة المرتبطة بكل خطأ ثم جرّب كويزها.'};
   return (sections || []).filter(part => Object.hasOwn(names,part.key)).map(part => {
@@ -44,22 +80,24 @@ function mockAnalysis(sections) {
       <progress value="${correct}" max="${total}" aria-label="${names[part.key]}"></progress>
       <small>صحيح ${correct} · خطأ ${answered-correct} · متروك ${skipped}</small>
       <p>${tip}</p>
+      ${result.review?.some(q => q.section === part.key) ? `<button type="button" class="elevated-box exam-more-open" aria-expanded="false" onclick="toggleAnalysis(this)">عرض التحليل</button>${sectionAnalysis(result, part.key)}` : ''}
     </section>`;
   }).join('');
 }
 
 function mockResultTitle(result) {
-  return result.kind === 'small' ? 'المحاكي الصغير' : 'المحاكي الأساسي';
+  return result.title || (result.kind === 'small' ? 'المحاكي الصغير' : 'المحاكي الأساسي');
 }
 
-function mockHistory() {
-  const results = state.mockExamResults || [];
+const mockHistory = () => examHistory('mockExamResults', 'نتائج محاولاتي') + examHistory('practiceExamResults', 'نتائج القسم الواحد والمخصص');
+function examHistory(key, title) {
+  const results = state[key] || [];
   if (!results.length) return '';
   return `<section class="surface-card rounded-2xl p-5 exam-history">
-    <h2 class="font-bold">نتائج محاولاتي</h2>
-    ${results.map((result,index) => `<button type="button" onclick="showMockResult(state.mockExamResults[${index}])">
-      ${mockScore(result)}<span><b>${mockResultTitle(result)}</b>
-      <small>${new Date(result.date).toLocaleDateString(window.stepLang?.now === 'en' ? 'en-GB' : 'ar-SA-u-ca-gregory')} · <bdi>${formatDurationArabic(result.elapsedSeconds || 0).clock}</bdi></small></span>
+    <h2 class="font-bold">${title}</h2>
+    ${results.map((result,index) => `<button type="button" onclick="showMockResult(state.${key}[${index}])">
+      ${mockScore(result)}<span><b>${escapeHtml(mockResultTitle(result))}</b>
+      <small>${result.kind === 'custom' ? result.sections.map(part => ({ listening: 'الاستماع', reading: 'القراءة', grammar: 'القرامر' })[part.key]).join(' و') + ' · ' : ''}${new Date(result.date).toLocaleDateString(window.stepLang?.now === 'en' ? 'en-GB' : 'ar-SA-u-ca-gregory')} · <bdi>${formatDurationArabic(result.elapsedSeconds || 0).clock}</bdi></small></span>
       <span>عرض التحليل ‹</span></button>`).join('')}
   </section>`;
 }
@@ -76,7 +114,7 @@ function showMockResult(result) {
   dialog.setAttribute('aria-labelledby','examResultHeading');
   dialog.dir = 'rtl';
   dialog.innerHTML = `<form method="dialog">
-    <header><span class="accent-badge exam-symbol">${MOCK_SECTION_ICON_SVG}</span><h2 id="examResultHeading">نتيجة ${mockResultTitle(result)}</h2>
+    <header><span class="accent-badge exam-symbol">${MOCK_SECTION_ICON_SVG}</span><h2 id="examResultHeading">نتيجة ${escapeHtml(mockResultTitle(result))}</h2>
     <button class="subtle-box" aria-label="إغلاق النتيجة">×</button></header>
     <div class="exam-overview">
       ${mockScore(result,true)}
@@ -86,7 +124,7 @@ function showMockResult(result) {
         <p>الوقت المستغرق <bdi>${formatDurationArabic(result.elapsedSeconds || 0).clock}</bdi></p>
       </div>
     </div>
-    ${mockAnalysis(result.sections)}
+    ${mockAnalysis(result.sections, result)}
     ${result.review?.length ? '<button type="button" class="subtle-box exam-open-review">مراجعة إجاباتي</button>' : '<p class="text-sm mt-3">حُفظت هذه المحاولة قبل إضافة مراجعة الإجابات.</p>'}
     ${wrong.length ? `<button type="button" class="accent-btn exam-train-wrong">تدرّب على أخطاء هذا الاختبار (${wrong.length})</button>` : ''}
     <button class="${wrong.length ? 'subtle-box' : 'accent-btn'}">العودة إلى الاختبارات المحاكية</button>
@@ -114,12 +152,14 @@ function showMockResult(result) {
 }
 
 // Freeze the graded content. A later edit in the bank must not re-grade past attempts.
-function snapshotMockAnswers(questions, answers) {
+function snapshotMockAnswers(questions, answers, spent = {}) {
   return questions.map(q => ({
     id:q.originalQuestionId || q.id, section:q.examSection, prompt:q.prompt, options:[...q.options],
     selected:answers[q.id] ?? null, correct:q.correctIndex, image:q.image || undefined,
     ...(q.examSection === 'grammar' ? { explanation: grammarExplanationFor(q) } : {}),
-    promptUnderlines:q.promptUnderlines, passageImage:q.passageImage || undefined
+    promptUnderlines:q.promptUnderlines, passageImage:q.passageImage || undefined,
+    ...(spent[q.id] ? { seconds: spent[q.id] } : {}),
+    ...(q.examSection === 'grammar' ? { rule: ruleOfQuestion(q) || undefined } : { piece: questionPiece(q).slice(0, 80), pieceName: (englishPassageName(q.pieceName) || arabicPassageName(q.pieceName)).slice(0, 60) || undefined })
   }));
 }
 
@@ -153,11 +193,12 @@ function openAnswerReview(result) {
       const labels = {correct:'صحيحة',wrong:'خاطئة',skipped:'متروكة'};
       const original = originals.get(q.id);
       const same = original?.prompt === q.prompt;
-      const explanation = q.section === 'grammar' ? grammarExplanationFor(q, original) : same && original.modelId === 'simulator-bank' || same && original.audio ? original.explanation : '';
+      const explanation = q.section === 'grammar' ? grammarExplanationFor(q, original) : same ? explanationOf(original) : '';
+      const looked = same && status === 'wrong' ? whyItLookedRight({ ...original, options: q.options, correctIndex: q.correct }, q.selected) : '';
       const sound = same && original.audio ? `<audio class="quiz-sound" controls preload="none" src="${escapeHtml(resolvePlatformAssetUrl(original.audio))}"></audio>
         <details><summary>نص المقطع</summary><p dir="ltr" style="white-space:pre-line">${escapeHtml(original.transcript)}</p></details><small>${escapeHtml(original.source)}</small>` : '';
       const context = same && original.passage?.trim() ?
-        `<details><summary>عرض القطعة</summary><p dir="auto">${escapeHtml(original.passage)}</p></details>` : renderPassageScan(q);
+        `<details><summary>عرض القطعة</summary><p dir="auto">${markedPassage(original.passage, readingProof(original)?.[0])}</p></details>` : renderPassageScan(q);
       const image = /^assets\/[\w.\/-]+$/i.test(q.image||'') ?
         `<img loading="lazy" src="${escapeHtml(resolvePlatformAssetUrl(q.image))}" alt="صورة السؤال">` : '';
       return `<article class="subtle-box" data-answer-status="${status}">
@@ -170,6 +211,7 @@ function openAnswerReview(result) {
           <span dir="auto">${escapeHtml(option)}</span>
           ${i===q.correct ? `<small>${i===q.selected?'إجابتك الصحيحة':'الإجابة الصحيحة'}</small>` : i===q.selected?'<small>إجابتك</small>':''}</div>`).join('')}
         ${explanation ? `<p dir="rtl"><strong>شرح الإجابة</strong> · ${escapeHtml(explanation)}</p>` : ''}
+        ${looked ? `<p dir="rtl"><strong>لماذا بدا اختيارك منطقيًا؟</strong> · ${escapeHtml(looked)}</p>` : ''}
         </article>`;
     }).join('') || '<p>لا توجد أسئلة تطابق اختيارك.</p>';
     list.scrollTop = 0;
