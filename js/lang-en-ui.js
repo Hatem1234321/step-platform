@@ -1684,4 +1684,16 @@ window.STEP_EN_UI={"تواصل معي على تلجرام":"Contact me on Telegr
 "{0} ونصف":"{0} and a half",
 "مهمتين":"2 tasks",
 "من مهمتين":"of 2 tasks",
-"تغيّر جدولك بعد المعاينة. هذا توزيعه الجديد.":"Your plan has changed since the preview. This is its new order."};
+"تغيّر جدولك بعد المعاينة. هذا توزيعه الجديد.":"Your plan has changed since the preview. This is its new order.",
+"مقاطع المنصة":"The platform's recordings",
+"الأكثر تكرارًا، بدون صوت":"Most repeated, no sound",
+"النماذج، بدون صوت":"Models, no sound",
+"محاكية من إعداد المنصة":"Written by the platform",
+"كم سؤالًا من كل قسم؟ ومن أين؟":"How many questions from each section, and from where?",
+"مصدر أسئلة {0}":"Source of the {0} questions",
+"بلا صوت: يظهر لك السؤال وخياراته فقط.":"No sound: you see only the question and its choices.",
+"استماع بدون صوت":"Listening without sound",
+"أسئلة الاستماع في النماذج ليس لها مقاطع صوتية. يظهر لك السؤال وخياراته مكتوبة فقط. للتدرب بالصوت اختر «مقاطع المنصة».":"The models' listening questions have no recordings. You see only the written question and its choices. To practise with sound choose “The platform's recordings”.",
+"أكمل بدون صوت":"Go on without sound",
+"لا تكفي الأسئلة لهذا العدد. قلّل العدد أو غيّر مصدرها.":"There are not enough questions for this number. Lower it or change where they come from.",
+"الصورة منسوخة. في القروب اضغط {0} ثم أرسلها.":"The picture is copied. In the group press {0}, then send it."};

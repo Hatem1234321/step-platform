@@ -797,12 +797,12 @@ function forgetSession(id){
 }
 
 // A question in the site's own window. Closing it in any other way than the second button means no.
-function askInWindow(title,text,yes){
+function askInWindow(title,text,yes,calm=false){
   return new Promise(done=>{
     const box=document.createElement('dialog');
     box.className='report-box report-remove';box.dir='rtl';box.setAttribute('aria-labelledby','askHeading');
     box.innerHTML=`<form method="dialog"><h2 id="askHeading">${escapeHtml(title)}</h2><p>${escapeHtml(text)}</p>
-      <div><button class="subtle-box" value="cancel" autofocus>إلغاء</button><button class="remove-confirm" value="yes">${escapeHtml(yes)}</button></div></form>`;
+      <div><button class="subtle-box" value="cancel" autofocus>إلغاء</button><button class="${calm?'accent-btn':'remove-confirm'}" value="yes">${escapeHtml(yes)}</button></div></form>`;
     box.onclose=()=>{box.remove();done(box.returnValue==='yes')};
     document.body.append(box);box.showModal();
   });
@@ -6026,7 +6026,7 @@ function beginMockExamWithInstructions(totalCount = 100) {
 function showMockListeningInstructions() {
   if (!runnerSession || runnerSession.mode !== 'mock_quiz') return;
   const current = runnerSession.questions[runnerSession.currentIndex];
-  if (runnerSession.currentIndex !== 0 || current?.examSection !== 'listening' || current.examPart !== 1 || runnerSession.listeningBriefAcknowledged) return;
+  if (runnerSession.currentIndex !== 0 || !heardOnce(current) || current.examPart !== 1 || runnerSession.listeningBriefAcknowledged) return;
   stopRunnerTimer();
   document.getElementById('mockListeningInstructions')?.remove();
   const rows = runnerSession.questions.filter(q => q.examSection === 'listening'), talks = new Set(rows.map(q => q.passageId)).size, minutes = getMockPartDurationSeconds(current) / 60;
@@ -6762,6 +6762,9 @@ function addRunnerSaveExitButton() {
   };
 }
 
+// A recording is heard once and has no way back. A listening question of the models has no sound, so it is asked like any other question.
+const heardOnce = q => q?.examSection === 'listening' && Boolean(q.audio);
+
 function getMockSectionRange(sectionKey) {
   const questions = runnerSession?.questions || [];
   const indices = questions.map((q, i) => q.examSection === sectionKey ? i : -1).filter(i => i >= 0);
@@ -6856,7 +6859,7 @@ function renderMockExamQuestion() {
     const isCurrent = !group && questionIndex === idx;
     const outsideReviewQueue = isReviewing && !runnerSession.mockReviewQueue.includes(questionIndex);
     const isOutsideCurrentPart = !isReviewing && question.examSection !== q.examSection;
-    const isLockedPrevious = !isReviewing && q.examSection === 'listening' && (group ? questionIndex < group.start || questionIndex > group.end : questionIndex < idx);
+    const isLockedPrevious = !isReviewing && heardOnce(q) && (group ? questionIndex < group.start || questionIndex > group.end : questionIndex < idx);
     const cls = isCurrent ? 'accent-btn' : flagged ? 'bg-amber-300/25 border-amber-300/70 text-amber-200' : done ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-200' : 'subtle-box';
     return `<button type="button" ${(isLockedPrevious || outsideReviewQueue || isOutsideCurrentPart) ? 'disabled' : `onclick="jumpMockQuestion(${questionIndex})"`} aria-label="السؤال ${questionIndex + 1}${flagged ? ' للمراجعة' : ''}" class="${cls} border rounded-lg min-h-9 text-[11px] font-bold disabled:opacity-35">${questionIndex + 1}</button>`;
   }).join('');
@@ -6872,14 +6875,14 @@ function renderMockExamQuestion() {
   if (head) head.textContent = `${sectionNames[q.examSection]} — ${sectionIndex}/${sectionTotal}`;
   if (desc) desc.textContent = partName;
   const prev = document.getElementById('runnerPrevBtn');
-  if (prev) prev.disabled = isReviewing ? (runnerSession.mockReviewCursor || 0) <= 0 : (q.examSection === 'listening' || idx <= (range?.start ?? 0));
+  if (prev) prev.disabled = isReviewing ? (runnerSession.mockReviewCursor || 0) <= 0 : (heardOnce(q) || idx <= (range?.start ?? 0));
   const next = document.getElementById('runnerNextBtn');
   if (next) next.textContent = group ? 'التالي' : idx === questions.length - 1 ? 'إنهاء الاختبار' : 'حفظ والتالي';
   if (next && !group) next.disabled = false;
   const flagBtn = document.getElementById('mockFlagBtn');
   if (flagBtn) {
     if (beside) examBody.querySelector('.exam-side').append(flagBtn); else prev.parentElement.prepend(flagBtn);
-    flagBtn.hidden = q.examSection === 'listening';
+    flagBtn.hidden = heardOnce(q);
     flagBtn.textContent = flags.has(q.id) ? 'إزالة علامة المراجعة' : 'تعليم السؤال للمراجعة';
     flagBtn.classList.toggle('bg-amber-300/20', flags.has(q.id));
     flagBtn.classList.toggle('border-amber-300/60', flags.has(q.id));
@@ -6889,7 +6892,7 @@ function renderMockExamQuestion() {
 function getMockSectionInstructions() {
   const q = runnerSession?.questions?.[runnerSession.currentIndex];
   if (!q) return '';
-  if (q.examSection === 'listening') return 'الاستماع: لا يمكن الرجوع للأسئلة السابقة بعد الانتقال. يبدأ المقطع تلقائياً مرة واحدة؛ ركّز من بدايته.';
+  if (heardOnce(q)) return 'الاستماع: لا يمكن الرجوع للأسئلة السابقة بعد الانتقال. يبدأ المقطع تلقائياً مرة واحدة؛ ركّز من بدايته.';
   if (q.examSection === 'reading') return 'القراءة: أجب عن أسئلة القطعة ضمن الوقت المحدد، ويمكنك التنقل داخل القسم ومراجعة الأسئلة قبل الانتقال.';
   return 'القواعد: أجب عن كل سؤال ضمن الوقت المحدد، ويمكنك التنقل داخل القسم ومراجعة الأسئلة قبل الانتقال.';
 }
@@ -6914,7 +6917,7 @@ function jumpMockQuestion(index) {
   }
   if (target.examSection !== current.examSection) return;
   if (current.audio && current.examSection === 'listening') { document.querySelector(`[data-listen-question="${index}"]`)?.scrollIntoView({ block: 'start', behavior: 'smooth' }); return; }
-  if (current.examSection === 'listening' && index < runnerSession.currentIndex) return;
+  if (heardOnce(current) && index < runnerSession.currentIndex) return;
   runnerSession.currentIndex = index;
   persistRunnerProgress(false, true);
   saveState();
@@ -6925,7 +6928,7 @@ function toggleMockQuestionFlag() {
   if (!runnerSession || runnerSession.mode !== 'mock_quiz') return;
   const displayIndex = runnerSession.mockReviewQueue?.length ? runnerSession.mockReviewQueue[runnerSession.mockReviewCursor || 0] : runnerSession.currentIndex;
   const question = runnerSession.questions[displayIndex];
-  if (!question || question.examSection === 'listening') return;
+  if (!question || heardOnce(question)) return;
   const id = question.id;
   const flags = new Set(runnerSession.flaggedIds || []);
   flags.has(id) ? flags.delete(id) : flags.add(id);
@@ -6940,7 +6943,7 @@ const mockTimeIsUp = () => runnerSession?.mode === 'mock_quiz' && (Number(runner
 function showMockSectionCompletionDialog() {
   if (!runnerSession || runnerSession.mode !== 'mock_quiz') return;
   const q = runnerSession.questions[runnerSession.currentIndex], timeUp = mockTimeIsUp();
-  const canReview = q.examSection !== 'listening' && !timeUp;
+  const canReview = !heardOnce(q) && !timeUp;
   if (!canReview) stopRunnerTimer();
   if (timeUp) {
     stopListening();
@@ -7022,8 +7025,15 @@ function advanceMockExamPart(timedOut = false) {
    On a phone the passage stays in sight at the top while the question moves under it. */
 const isReadingQuestion = q => (q?.examSection || q?.section) === 'reading';
 
-// Wherever a reading question asks what a word refers to, that word stands in quotation marks.
-function quotedReference(prompt) {
+// Wherever a reading question asks what a word refers to, that word stands in quotation marks, and a pronoun is called a pronoun.
+const PRONOUNS = 'I|me|my|mine|myself|you|yours?|yourself|yourselves|he|him|his|himself|she|hers?|herself|it|its|itself|we|us|ours?|ourselves|they|them|theirs?|themselves|this|that|these|those|who|whom|whose|which|ones?';
+const PRONOUN_ASKED = [
+  [new RegExp(`\\bwords?(?=\\s*“(?:${PRONOUNS})”)`, 'i'), 'pronoun'],
+  [new RegExp(`^\\s*(?=“(?:${PRONOUNS})”\\s+refers?\\b)`, 'i'), 'The pronoun '],
+  [new RegExp(`(?<=^\\s*what do(?:es)?\\s+)(?=“(?:${PRONOUNS})”\\s+refers?\\b)`, 'i'), 'the pronoun ']
+];
+const quotedReference = prompt => PRONOUN_ASKED.reduce((text, [place, name]) => text.replace(place, name), quotedWord(prompt));
+function quotedWord(prompt) {
   const text = String(prompt || '');
   if (!/\brefer(?:s|ring)?\b|\bpronouns?\b/i.test(text)) return text;
   const set = words => `“${words.trim()}”`, tidy = out => out.replace(/([.…])\s*["”]\s*$/, '$1').replace(/”(?=[A-Za-z])/g, '” ').replace(/([a-z])“/g, '$1 “').replace(/\s+([?:])/g, '$1');
@@ -7491,7 +7501,7 @@ function runnerPrevQuestion() {
     }
     const current = runnerSession.questions[runnerSession.currentIndex];
     const previous = runnerSession.questions[runnerSession.currentIndex - 1];
-    if (current.examSection === 'listening' || previous.examSection !== current.examSection || previous.examPart !== current.examPart) return;
+    if (heardOnce(current) || previous.examSection !== current.examSection || previous.examPart !== current.examPart) return;
     runnerSession.currentIndex -= 1;
     renderRunnerQuestion();
     return;

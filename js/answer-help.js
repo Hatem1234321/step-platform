@@ -248,13 +248,26 @@ async function askGroup() {
   } else if (navigator.clipboard?.write && window.ClipboardItem) {
     try {
       await navigator.clipboard.write([new ClipboardItem({ 'image/png': file })]);
-      showToast('نُسخت صورة السؤال. الصقها في القروب.');
-      const group = window.open(STEP_GROUP, '_blank');
-      if (group) { group.opener = null; return; }
-      offerQuestionPicture(file, true); return;
+      showToast(`الصورة منسوخة. في القروب اضغط ${/Mac/.test(navigator.platform) ? '⌘V' : 'Ctrl+V'} ثم أرسلها.`);
+      openGroup(() => offerQuestionPicture(file, true)); return;
     } catch { /* the browser does not let a page copy a picture */ }
   }
   offerQuestionPicture(file);
+}
+/* Telegram takes no picture from a web page, only a link or words. So the picture is copied and the app opens on the group itself, with its
+   message box ready for the paste. The page loses the window when the app comes up; if it does not, Telegram is not installed here. */
+function openGroup(failed) {
+  let gone = false;
+  const left = () => { gone = true; }, door = document.createElement('iframe');
+  addEventListener('blur', left, { once: true });
+  door.hidden = true; document.body.append(door);
+  setTimeout(() => { door.src = 'tg://resolve?domain=' + STEP_GROUP.split('/').pop(); }, 700);   // long enough to read what to press
+  setTimeout(() => {
+    removeEventListener('blur', left); door.remove();
+    if (gone || document.hidden || !document.hasFocus()) return;
+    const group = window.open(STEP_GROUP, '_blank');
+    if (group) group.opener = null; else failed();
+  }, 2900);
 }
 function offerQuestionPicture(file, copied = false) {
   const box = document.createElement('dialog'), url = URL.createObjectURL(file);

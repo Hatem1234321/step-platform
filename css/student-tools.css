@@ -212,3 +212,9 @@ html[dir=ltr] .plan-page .plan-week button{font-size:.8rem}
 /* As in the real exam, the words of a quiz or an exam cannot be selected; only what the student writes can. */
 #quizRunnerView,#quizRunnerView *{-webkit-user-select:none!important;user-select:none!important;-webkit-touch-callout:none}
 #quizRunnerView :is(input,textarea),#quizRunnerView [contenteditable=true]{-webkit-user-select:text!important;user-select:text!important}
+
+.exam-part{padding:4px 0 10px;border-top:1px solid var(--border-color)}h3+.exam-part{border-top:0}
+.exam-part .exam-count{border-top:0;padding-bottom:4px}
+.exam-part select{width:100%;min-height:46px;padding:8px 14px;border-radius:12px;font-size:.95rem;color:var(--text-primary);cursor:pointer}
+.plan-sheet .exam-silent{margin-top:7px;font-size:.9rem;font-weight:500;color:var(--accent-text)}
+.report-box .accent-btn[value=yes]{color:var(--on-accent,#fff)}
