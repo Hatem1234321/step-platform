@@ -215,7 +215,22 @@ function renderReadingPractice(container) {
     button.onclick = () => openReadingSkill(id, Number(part));
   }
   for (const button of container.querySelectorAll('[data-passage]')) button.onclick = () => openReadingPassage(button.dataset.passage);
+  const search = container.querySelector('#passageSearchInput');
+  if (search) {
+    search.oninput = () => { passageQuery = search.value; showSoughtPassages(container); };
+    for (const button of container.querySelectorAll('[data-passage-filter]')) button.onclick = () => {
+      passageFilter = button.dataset.passageFilter;
+      for (const other of container.querySelectorAll('[data-passage-filter]')) {
+        other.classList.toggle('accent-btn', other === button);
+        other.classList.toggle('subtle-box', other !== button);
+        other.setAttribute('aria-pressed', String(other === button));
+      }
+      showSoughtPassages(container);
+    };
+    if (passageSought()) showSoughtPassages(container);
+  }
   container.querySelectorAll('[data-reading-list]').forEach(details => details.addEventListener('toggle', () => {
+    if (passageSought() && details.dataset.readingList.startsWith('topic-')) return;   // opened by the search, not by the student
     if (details.open) window.__activeReadingList = details.dataset.readingList;
     else if (window.__activeReadingList === details.dataset.readingList) window.__activeReadingList = null;
   }));
@@ -250,11 +265,46 @@ function passageHeading(title) {
   const [arabic, english] = title.split(' · ');
   return window.stepLang?.now === 'en' ? escapeHtml(english) : `${escapeHtml(arabic)}<bdi dir="ltr">${escapeHtml(english)}</bdi>`;
 }
+// Finding a passage: by either of its names, and by how far the student is with it. Both stay while the platform is open.
+let passageQuery = '', passageFilter = 'all';
+const PASSAGE_FILTERS = [['all', 'الكل'], ['frequent', 'الأكثر تكرارًا'], ['new', 'لم أبدأها'], ['open', 'قيد التدريب'], ['done', 'مكتملة']];
+// Spellings a student would not tell apart count as one.
+const findForm = text => text.toLowerCase().replace(/[\u064B-\u065F\u0640’']/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/\s+/g, ' ').trim();
+
+function passageSearch() {
+  return `<div class="surface-card rounded-2xl p-4 passage-find">
+    <input type="search" id="passageSearchInput" class="w-full subtle-box rounded-xl px-4 py-2.5 text-sm outline-none" value="${escapeHtml(passageQuery)}" placeholder="ابحث باسم القطعة بالعربي أو الإنجليزي" aria-label="ابحث باسم القطعة" autocomplete="off">
+    <div class="passage-filters" role="group" aria-label="تصفية القطع">${PASSAGE_FILTERS.map(([id, name]) => `<button type="button" class="${passageFilter === id ? 'accent-btn' : 'subtle-box'} rounded-xl" data-passage-filter="${id}" aria-pressed="${passageFilter === id}">${name}</button>`).join('')}</div>
+    <p class="passage-found" role="status" hidden></p></div>`;
+}
+
+// Cards are hidden in place, so the box keeps the cursor while the student types.
+const passageSought = () => Boolean(findForm(passageQuery)) || passageFilter !== 'all';
+function showSoughtPassages(container) {
+  const words = findForm(passageQuery), sought = passageSought();
+  let found = 0;
+  for (const list of container.querySelectorAll('[data-reading-list^="topic-"]')) {
+    let here = 0;
+    for (const card of list.querySelectorAll('article')) {
+      const fits = card.dataset.find.includes(words) && (passageFilter === 'all' || card.dataset.tags.split(' ').includes(passageFilter));
+      card.hidden = !fits;
+      if (fits) here++;
+    }
+    list.hidden = !here;
+    list.open = sought ? here > 0 : window.__activeReadingList === list.dataset.readingList;
+    found += here;
+  }
+  const note = container.querySelector('.passage-found');
+  note.hidden = !sought;
+  note.textContent = found ? arabicCount(found, 'قطعة واحدة', 'قطعتان', 'قطع', 'قطعة') : 'ما فيه قطعة تطابق بحثك. جرّب اسمًا آخر أو اختر «الكل».';
+  for (const part of container.querySelectorAll('.reading-more, .reading-more + div')) part.hidden = sought;
+}
+
 function readingPassageLists(topics) {
-  return `<div class="space-y-3">${topics.map(topic => {
+  return passageSearch() + `<div class="space-y-3">${topics.map(topic => {
     const states = topic.passages.map(passage => getSavedRunnerProgress(readingPassageKey(passage)) ? 'open' : state.completedQuizzes.includes(readingPassageKey(passage)) ? 'done' : '');
     return readingList('topic-' + topic.id, escapeHtml(topic.title), `${states.filter(s => s === 'done').length}/${topic.passages.length} مكتمل`,
-      `<div class="reading-practice passage-list">${topic.passages.map((passage, i) => `<article class="subtle-box" data-completed-lesson="${states[i] === 'done' ? 1 : 0}">
+      `<div class="reading-practice passage-list">${topic.passages.map((passage, i) => `<article class="subtle-box" data-completed-lesson="${states[i] === 'done' ? 1 : 0}" data-find="${escapeHtml(findForm(passage.title))}" data-tags="${states[i] || 'new'}${passage.frequent ? ' frequent' : ''}">
           <h3>${passageHeading(passage.title)}</h3>
           <p>${[readingCount(passage.questions.length), passage.frequent && 'من الأكثر تكرارًا', { open: 'قيد التدريب', done: 'مكتمل' }[states[i]]].filter(Boolean).join(' · ')}</p>
           <div><button type="button" class="accent-btn" data-passage="${passage.key}" aria-label="${escapeHtml(passage.title)}">${stepLayout.button(states[i] === 'open' ? 'resumeQuiz' : 'startQuiz')}</button></div>

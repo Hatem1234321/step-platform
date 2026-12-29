@@ -720,4 +720,9 @@ html.look #mainApp main #planSectionList details[data-reading-list]{padding:0!im
 .reading-more{padding:14px 4px 0}
 .reading-more h2{font-size:1.1rem;font-weight:700}
 .reading-more p{margin-top:4px;color:var(--text-muted);font-size:.88rem;line-height:1.8}
+.passage-find{display:grid;gap:12px}
+.passage-filters{display:flex;flex-wrap:wrap;gap:8px}
+#mainApp main .passage-filters button{min-height:40px;padding:8px 14px;font-size:.86rem;font-weight:600;cursor:pointer}
+.passage-found{margin:0;color:var(--text-muted);font-size:.86rem;line-height:1.7}
+.passage-list article[hidden],details[data-reading-list][hidden],.passage-found[hidden]{display:none!important}
 /* ways:end */

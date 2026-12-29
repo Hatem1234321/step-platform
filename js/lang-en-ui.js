@@ -1378,4 +1378,12 @@ window.STEP_EN_UI={"تواصل معي على تلجرام":"Contact me on Telegr
 "التقنية والعلوم":"Technology and science",
 "المدن والأماكن":"Cities and places",
 "التاريخ والأعلام":"History and famous people",
-"الحياة اليومية":"Everyday life"};
+"الحياة اليومية":"Everyday life",
+"الأكثر تكرارًا":"Most repeated",
+"لم أبدأها":"Not started",
+"مكتملة":"Completed",
+"ابحث باسم القطعة بالعربي أو الإنجليزي":"Search by passage name, Arabic or English",
+"ابحث باسم القطعة":"Search by passage name",
+"تصفية القطع":"Filter passages",
+"ما فيه قطعة تطابق بحثك. جرّب اسمًا آخر أو اختر «الكل».":"No passage matches your search. Try another name or choose All.",
+"قطعتان":"2 passages"};
