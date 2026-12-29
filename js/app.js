@@ -6549,7 +6549,7 @@ function toggleLessonComplete(lessonId) {
     const pieceNamesSummaryHtml = pieceNames.length
       ? '<div class="subtle-box rounded-xl mt-4 p-3.5"><div class="text-xs font-bold mb-2">القطع الموجودة في هذا النموذج</div><ul class="space-y-1.5 text-sm leading-6" style="max-height:22dvh;overflow:auto">' + pieceNames.map(name => '<li>• ' + escapeHtml(name) + '</li>').join('') + '</ul></div>'
       : '';
-    const generatedChoiceCount = questions.filter(q => q.generatedDistractors).length;
+    const generatedChoiceCount = questions.filter(q => q.generatedDistractors || quizChoicesOf(q)).length;
     const unscoredQuestionCount = questions.filter(q => !isGradableQuizQuestion(q)).length;
     const credit = model.credit || HASSANI_CREDITS[model.section];
     const modelCreditHtml = credit
@@ -6564,7 +6564,7 @@ function toggleLessonComplete(lessonId) {
         '<p class="mt-4 text-sm leading-7" style="color:var(--text-secondary)">ابدأ التدريب أو استكمل محاولتك المحفوظة. يمكنك حفظ تقدمك والعودة إليه لاحقاً.' + (quizSec === 'reading' ? ' يظهر اسم القطعة قبل أسئلتها.' : '') + '</p>' +
         pieceNamesSummaryHtml +
         modelCreditHtml +
-        '<div class="subtle-box rounded-xl mt-4 p-3 text-sm">' + questions.length + ' سؤالاً · يفضّل حفظ النموذج قبل الاختبار.' + (generatedChoiceCount ? '<br><span class="text-amber-300">' + generatedChoiceCount + ' سؤالاً خياراته تدريبية مضافة وليست منسوخة من الملف.</span>' : '') + (unscoredQuestionCount ? '<br><span class="text-amber-200">' + unscoredQuestionCount + ' سؤالاً لا يحدد المصدر إجابته؛ يظهر للتدريب خارج الدرجة وبنك الأخطاء.</span>' : '') + '</div>' +
+        '<div class="subtle-box rounded-xl mt-4 p-3 text-sm">' + questions.length + ' سؤالاً · يفضّل حفظ النموذج قبل الاختبار.' + (generatedChoiceCount ? '<br><span class="text-amber-300">' + arabicCount(generatedChoiceCount, 'سؤال واحد', 'سؤالان', 'أسئلة', 'سؤالًا') + ' لها إجابة واحدة في الملف، فأضفنا لها خيارات للتدريب.</span>' : '') + (unscoredQuestionCount ? '<br><span class="text-amber-200">' + unscoredQuestionCount + ' سؤالاً لا يحدد المصدر إجابته؛ يظهر للتدريب خارج الدرجة وبنك الأخطاء.</span>' : '') + '</div>' +
         (resume && !resume.completed ? '<div class="mt-4 rounded-xl p-3 text-sm border border-emerald-500/30 bg-emerald-500/10">تقدم محفوظ عند السؤال ' + (Number(resume.currentIndex || 0) + 1) + '، وأجبت عن ' + getQuizProgressAnsweredCount(resume, questions) + ' من ' + questions.length + '.</div>' : '') +
         '<div class="start-model-actions mt-6 flex flex-wrap gap-2">' +
           (resume && !resume.completed
@@ -7929,6 +7929,7 @@ function startRunner(config) {
       config = { ...config, resumeSession: { ...config.resumeSession, currentIndex: Math.max(0, position) } };
     }
   }
+  if (config.mode !== 'mock_quiz') runnerQuestions = runnerQuestions.map(withQuizChoices);
   const questionOrder = runnerQuestions.map(q => `${q.modelId || ''}::${q.id}`);
   if (config.resumeSession) {
     let currentIndex = Number(config.resumeSession.currentIndex) || 0;
@@ -7939,8 +7940,19 @@ function startRunner(config) {
         if (!available.has(id) || available.get(id) !== config.resumeSession.editRevisions?.[id]) delete answers[id];
       }
     }
+    if (config.mode !== 'mock_quiz') {
+      for (const question of runnerQuestions) {
+        if (question.sourceAnswer === undefined || !Number.isInteger(answers[question.id])) continue;
+        // An attempt from before the training choices had the answer as its only choice.
+        const text = config.resumeSession.selectedOptionText?.[question.id] ?? question.sourceAnswer;
+        const index = text === question.sourceAnswer ? question.correctIndex : question.options.indexOf(text);
+        if (index >= 0) answers[question.id] = index;
+        else delete answers[question.id];
+      }
+    }
     if (config.mode === 'hassani_quiz') {
       for (const question of runnerQuestions) {
+        if (question.sourceAnswer !== undefined) continue;
         const selected = answers[question.id];
         if (!Number.isInteger(selected)) continue;
         const oldText = config.resumeSession.selectedOptionText?.[question.id] ?? question.legacyOptions?.[selected];
@@ -8001,8 +8013,8 @@ function persistRunnerProgress(completed = false, includeCloud = false) {
     progressKey, mode: runnerSession.mode, section: runnerSession.section, sectionLabel: runnerSession.sectionLabel,
     title: runnerSession.title, lessonId: runnerSession.lessonId || null, modelId: runnerSession.modelId || null,
     currentIndex: runnerSession.currentIndex || 0, answers, editRevisions, total: questions.length, answeredCount, correctCount,
-    ...(runnerSession.mode === 'hassani_quiz' ? { selectedOptionText: Object.fromEntries(
-      questions.filter(q => Number.isInteger(answers[q.id])).map(q => [q.id, q.options[answers[q.id]]])
+    ...(runnerSession.mode !== 'mock_quiz' ? { selectedOptionText: Object.fromEntries(
+      questions.filter(q => Number.isInteger(answers[q.id]) && (runnerSession.mode === 'hassani_quiz' || q.sourceAnswer !== undefined)).map(q => [q.id, q.options[answers[q.id]]])
     ) } : {}),
     flaggedIds: [...(runnerSession.flaggedIds || [])], partElapsedSeconds: Number(runnerSession.partElapsedSeconds) || 0,
     playedAudioKeys: [...(runnerSession.playedAudioKeys || [])],
