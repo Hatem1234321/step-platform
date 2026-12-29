@@ -7635,6 +7635,25 @@ function renderMockExamClock() {
 }
 
 // Keep intervening untitled additions in place without assigning a guessed passage.
+// The same question with its choices in another order; the right one is still marked right.
+function orderQuizChoices(question, order) {
+  if (!Array.isArray(order) || order.length !== question.options?.length || !question.options.every((_, i) => order.includes(i))) return question;
+  const moved = index => Number.isInteger(index) ? order.indexOf(index) : index;
+  return { ...question, options: order.map(i => question.options[i]), correctIndex: moved(question.correctIndex),
+    ...(question.markedIndexes ? { markedIndexes: question.markedIndexes.map(moved) } : {}) };
+}
+
+function mixQuizChoices(question) {
+  const count = question.options?.length || 0;
+  // "All of the above" speaks of the choices before it, so it stays where it is.
+  const fixed = i => /\b(all|none|both|neither) of the (above|previous)\b|كل ما سبق|جميع ما سبق/i.test(String(question.options[i]));
+  const free = [...Array(count).keys()].filter(i => !fixed(i));
+  if (free.length < 2) return null;
+  const mixed = pickRandomSample(free, free.length);
+  if (mixed.every((from, i) => from === free[i])) mixed.push(mixed.shift());
+  return [...Array(count).keys()].map(i => fixed(i) ? i : mixed.shift());
+}
+
 function shuffleRemainingPractice() {
   if (!runnerSession || runnerSession.mode === 'mock_quiz') return;
   const { questions, answers } = runnerSession;
@@ -7655,7 +7674,17 @@ function shuffleRemainingPractice() {
     const offset = blocks.length > 1 ? blocks[0].length : 1;
     shuffled.push(...shuffled.splice(0,offset));
   }
-  runnerSession.questions = [...answered, ...shuffled];
+  // The order kept for a question is counted from its choices as they were first shown.
+  const orders = { ...runnerSession.choiceOrders };
+  const mixed = shuffled.map(q => {
+    const order = mixQuizChoices(q);
+    if (!order) return q;
+    const key = `${q.modelId || ''}::${q.id}`, before = orders[key];
+    orders[key] = before?.length === order.length ? order.map(i => before[i]) : order;
+    return orderQuizChoices(q, order);
+  });
+  runnerSession.choiceOrders = orders;
+  runnerSession.questions = [...answered, ...mixed];
   runnerSession.manualShuffle = true;
   runnerSession.currentIndex = answered.length;
   runnerSession.questionOrder = runnerSession.questions.map(q => `${q.modelId || ''}::${q.id}`);
@@ -7949,6 +7978,8 @@ function startRunner(config) {
     }
   }
   if (config.mode !== 'mock_quiz') runnerQuestions = runnerQuestions.map(withQuizChoices);
+  const keptOrders = config.mode !== 'mock_quiz' && config.resumeSession?.choiceOrders;
+  if (keptOrders) runnerQuestions = runnerQuestions.map(q => orderQuizChoices(q, keptOrders[`${q.modelId || ''}::${q.id}`]));
   const questionOrder = runnerQuestions.map(q => `${q.modelId || ''}::${q.id}`);
   if (config.resumeSession) {
     let currentIndex = Number(config.resumeSession.currentIndex) || 0;
@@ -8029,6 +8060,7 @@ function persistRunnerProgress(completed = false, includeCloud = false) {
   const progressMap = getRunnerProgressMap();
   const progress = {
     manualShuffle: Boolean(runnerSession.manualShuffle),
+    ...(runnerSession.choiceOrders ? { choiceOrders: { ...runnerSession.choiceOrders } } : {}),
     progressKey, mode: runnerSession.mode, section: runnerSession.section, sectionLabel: runnerSession.sectionLabel,
     title: runnerSession.title, lessonId: runnerSession.lessonId || null, modelId: runnerSession.modelId || null,
     currentIndex: runnerSession.currentIndex || 0, answers, editRevisions, total: questions.length, answeredCount, correctCount,
