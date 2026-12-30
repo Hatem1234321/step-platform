@@ -196,7 +196,7 @@ function renderReadingPractice(container) {
   const count = list => list.reduce((n, item) => n + item.questions.length, 0);
   const way = (id, title, text, total) => `<button type="button" class="${readingWay === id ? 'accent-btn' : 'surface-card'} rounded-2xl" data-reading-way="${id}" aria-pressed="${readingWay === id}">
       <strong>${title}</strong><span>${text}</span><small>${total}</small></button>`;
-  container.innerHTML = trainingBar('reading') + `<div class="reading-ways">${way('skills', 'تدريب على مهارة محددة', 'اختر نوع السؤال الذي يصعب عليك وتدرب عليه وحده.', readingCount(count(skills)))}${
+  container.innerHTML = fullTrainingCard('reading') + trainingBar('reading') + `<div class="reading-ways">${way('skills', 'تدريب على مهارة محددة', 'اختر نوع السؤال الذي يصعب عليك وتدرب عليه وحده.', readingCount(count(skills)))}${
     way('passages', 'تدريب على القطع', 'اختر قطعة، اقرأ نصها وحل أسئلتها.', arabicCount(passages.length, 'قطعة', 'قطعتان', 'قطع', 'قطعة') + ' · ' + readingCount(count(passages)))}</div>`
     + (readingWay === 'skills' ? readingSkillCards(skills) : readingPassageLists(topics) + readingSourceLists());
   bindTrainingBar(container, 'reading', renderReadingPractice);

@@ -589,6 +589,7 @@ function resumeStepsOf(key, saved) {
   if (!named(id) && !named(saved.modelId)) return '';
   if (saved.kind === 'section') return Object.hasOwn(EXAM_PARTS, id) ? `openSectionMock('${id}')` : '';
   if (saved.kind === 'custom') return 'continueCustomMock()';
+  if (saved.kind === 'full') return Object.hasOwn(FULL_TRAINING, saved.section) ? `continueFullTraining('${saved.section}')` : '';
   if (saved.mode === 'mock_quiz') return [50, 100].includes(saved.total) ? `launchMockExam(${saved.total})` : '';
   if (saved.mode === 'hassani_quiz' && named(saved.modelId)) return `continueModelQuiz('${saved.modelId}')`;
   if (saved.mode === 'lesson_quiz' && named(saved.lessonId)) return `openLessonQuiz('${/^q-/.test(saved.lessonId) || !['grammar', 'reading', 'listening'].includes(saved.section) ? 'quick' : saved.section}','${saved.lessonId}')`;

@@ -52,10 +52,10 @@ function customExamQuestions(setup, last = []) {
       const pick = (list, n) => part === 'grammar' ? list.some(q => q.rule) ? pickAcrossRules(list, n) : pickRandomSample(list, n) : selectMockReading(list, n);
       if (from.length > 1) {
         const share = MOCK_SHARES[part], own = Math.round(count * share.own / 100), basic = Math.round(count * share.basic / 100);
-        const mixed = [...pick(pool.own, own), ...pick(pool.basic, basic), ...pick(pool.frequent, count - own - basic)];
+        const mixed = [...(part === 'reading' ? examReading(pool.own, own) : pick(pool.own, own)), ...pick(pool.basic, basic), ...pick(pool.frequent, count - own - basic)];
         if (mixed.length === count) return mixed;
       }
-      return pick(from.flatMap(key => pool[key]), count);
+      return part === 'reading' && source === 'own' ? examReading(pool.own, count) : pick(from.flatMap(key => pool[key]), count);
     };
     let chosen = asked.size ? choose(true) : [];
     if (chosen.length !== count) chosen = choose(false);

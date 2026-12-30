@@ -103,9 +103,10 @@ function placeListeningTrainer(root, pane, q) {
 function tellTrainer() {
   const pane = document.getElementById('readingPane'), told = pane?.querySelector('.trainer-told'), words = pane?.querySelector('.trainer-words');
   if (!told || !words || runnerSession?.mode !== 'listening_training') return;
-  const { questions, answers, currentIndex } = runnerSession, open = questions.filter(q => answers[q.id] === undefined).length, q = questions[currentIndex];
+  const { questions, answers, currentIndex, late } = runnerSession, q = questions[currentIndex], open = questions.filter(other => other.passageId === q.passageId && (late || answers[other.id] === undefined)).length;
   const put = text => { if (told.textContent !== text) told.textContent = text; };
   if (told.dataset.bad) put('تعذّر تشغيل المقطع. تحقق من اتصالك ثم اضغط زر التشغيل.');
+  else if (late) put('التصحيح بعد ما تنهي كل المقاطع.');
   else put(open ? `يظهر نص المقطع بعد إجابتك على كل الأسئلة. ${open > 2 ? 'بقيت ' : ''}${arabicCount(open, 'بقي سؤال واحد', 'بقي سؤالان', 'أسئلة', 'سؤالًا')}.` : 'نص المقطع. الجزء المظلل هو موضع الإجابة.');
   words.hidden = open > 0;
   if (open) { words.textContent = ''; words.dataset.of = ''; return; }

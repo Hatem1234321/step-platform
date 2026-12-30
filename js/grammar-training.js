@@ -1,6 +1,6 @@
 function renderGrammarTraining(container) {
   const topics = window.GRAMMAR_RULE_BANK, setup = trainingSetup('grammar');
-  container.innerHTML = trainingBar('grammar') + '<div class="rule-training-grid">' + topics.map(topic => {
+  container.innerHTML = fullTrainingCard('grammar') + trainingBar('grammar') + '<div class="rule-training-grid">' + topics.map(topic => {
     const key = ruleKey(topic.id, setup.from), saved = getSavedRunnerProgress(key), all = rulePool(topic, setup.from).length, some = Math.min(setup.count || all, all);
     const done = !saved && state.completedQuizzes.includes(key), status = saved ? 'قيد التدريب' : done ? 'مكتمل' : '';
     return '<article class="surface-card rounded-2xl p-4 space-y-3" data-completed-lesson="' + Number(done) + '"><h3 class="font-bold">' +

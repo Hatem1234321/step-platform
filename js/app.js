@@ -2318,7 +2318,7 @@ function getMockQuestionPools() {
   // What was written for the simulator stands apart, so that an exam takes its share of it.
   const written = window.SIMULATOR_BANK || [], own = {
     listening: basic.listening,
-    reading: written.filter(q => q.section === 'reading'),
+    reading: written.filter(q => q.section === 'reading' && q.only !== 'train'),
     grammar: written.filter(q => q.section === 'grammar')
   };
   return { basic, frequent, own };
@@ -2378,7 +2378,7 @@ function generateBalancedMockQuestions(totalCount = 100, pools = getMockQuestion
   const reading = [
     ...frequentReading,
     ...selectMockReading(uniqueQuizQuestions(pools.basic.reading.filter(q => !frequentReading.some(f => f.ref === q.id || f.passage?.trim() && f.passage === q.passage)), readingKeys), share('reading', 'basic')),
-    ...selectMockReading(uniqueQuizQuestions(pools.own.reading), share('reading', 'own'))
+    ...examReading(uniqueQuizQuestions(pools.own.reading), share('reading', 'own'))
   ];
   const frequentGrammar = pickRandomSample(uniqueQuizQuestions(pools.frequent.grammar), share('grammar', 'frequent'));
   const grammarKeys = new Set(frequentGrammar.map(quizQuestionKey));
@@ -3914,6 +3914,7 @@ function openQuizReportModal(session, elapsedSeconds) {
   }
   if (msgHeadEl) msgHeadEl.textContent = comment.heading;
   if (msgBodyEl) msgBodyEl.textContent = comment.body;
+  showFullPoints(session, msgBoxEl);
 
   if (mistakesBtnEl) {
     const sessionQuestions = Array.isArray(session?.questions) ? session.questions : [];
@@ -4678,7 +4679,7 @@ function renderListeningTrainingLinks(container) {
       </div>
     </details>
   `;}).join('');
-  container.innerHTML = listeningTrainingCards() + `
+  container.innerHTML = fullTrainingCard('listening') + listeningTrainingCards() + `
     <div class="surface-card rounded-2xl p-4 sm:p-5 space-y-2">
       <h2 class="font-bold text-base">مقاطع إضافية من ESL Lab</h2>
       <p class="text-xs sm:text-sm leading-6" style="color:var(--text-muted)">روابط التدريب مرتبة حسب الموضوع كما وردت في صفحة ESL Lab المرفقة. يفتح كل مقطع في نافذة جديدة.</p>
@@ -7450,6 +7451,7 @@ function selectRunnerOption(optionIdx) {
     ? runnerSession.mockReviewQueue[runnerSession.mockReviewCursor || 0]
     : runnerSession.currentIndex;
   const q = runnerSession.questions[displayIndex];
+  noteAsked(q);
   if (runnerSession.mode === 'mock_quiz') {
     runnerSession.answers[q.id] = optionIdx;
     persistRunnerProgress(false, true);

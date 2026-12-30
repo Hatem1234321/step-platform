@@ -10,6 +10,21 @@
 html.look #mainApp main .rule-training-grid>.word-group>p{margin:12px 0 0}
 .word-group .word-track{align-self:stretch;margin:8px 0 16px}
 
+/* the full training of a section, and synonyms in the plan */
+#mainApp main .full-training{display:flex;align-items:center;justify-content:space-between;gap:12px 20px;margin-bottom:16px;padding:18px 20px;border-radius:20px}
+.full-training h2{font-size:1.12rem;font-weight:600;line-height:1.5}
+.full-training p{margin-top:2px;font-size:.92rem;line-height:1.7;color:var(--text-secondary)}
+#mainApp main .full-training button{flex:none;min-height:44px;min-width:96px;padding:8px 20px;border-radius:12px;font-size:.95rem;font-weight:600;cursor:pointer}
+.plan-sheet .full-fresh{margin-top:4px;text-align:center;font-size:.9rem}
+.plan-paces{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:14px}
+.plan-sheet .plan-paces button{padding-inline:4px}
+#reportPoints{margin-top:14px}
+#reportPoints h4{font-size:1rem;font-weight:600}
+#reportPoints li{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:12px;min-height:52px;border-top:1px solid var(--rim2,var(--border-color));font-size:.95rem}
+#reportPoints li:first-child{border-top:0}
+#reportPoints small{font-size:.88rem;color:var(--text-secondary);font-variant-numeric:tabular-nums}
+#reportPoints button{min-height:40px;padding:4px 14px;border-radius:10px;font-size:.88rem;font-weight:600;cursor:pointer}
+
 /* cards */
 .word-cards{display:grid;grid-template-rows:auto minmax(max-content,1fr) auto;gap:12px;width:100%;max-width:720px;margin:0 auto}
 #quizRunnerView[data-runner-layout=cards]:not(.hidden){display:grid;grid-template-rows:minmax(100%,auto);height:100dvh;min-height:0;overflow-y:auto;padding:16px}

@@ -1,7 +1,7 @@
 /* The training page: the STEP synonyms, and the practice of reading, grammar and listening that used to stand among the lessons.
    Synonyms are learnt in ten groups, by cards or by choices as the student likes. What is asked is always the synonym; the translation stands small under it once answered. A word is known once it was right on one day, and settled after a second day.
    What was wrong, or not known on a card, goes to its own part of the bank of mistakes and leaves it by the bank's own rule. */
-const TRAINING_ICON = '<svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 6.500v11M17 6.500v11M3.500 9.500v5M20.500 9.500v5M7 12h10"/></svg>';
+const TRAINING_ICON = '<svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.500"/><circle cx="12" cy="12" r="4.500"/><circle cx="12" cy="12" r=".700" fill="currentColor"/></svg>';
 const TRAINING_TABS = { words: 'مترادفات ستيب', reading: 'القراءة', grammar: 'القرامر', listening: 'الاستماع' };
 let activeTrainingTab = 'words';
 
@@ -100,8 +100,8 @@ const wordsTold = ({ known, sure, all }) => `<p>عرفت <b>${known}</b> من ${
   <div class="word-track" aria-hidden="true"><i style="width:${100 * known / all}%"></i><i style="width:${100 * sure / all}%"></i></div>`;
 function renderWordsTraining(container) {
   const kept = wordsKept(), bank = (state.mistakes.words || []).length;
-  container.innerHTML = wordsBar(`<div class="words-stand">${wordsTold(wordStand(WORDS))}<small>الكلمة تثبت إذا عرفتها في يومين مختلفين.</small>
-      <div class="words-acts">${bank ? `<button type="button" class="elevated-box" onclick="openWordMistakes()">أخطائي (${bank})</button>` : ''}<a class="elevated-box" href="${WORDS_FILE}" target="_blank" rel="noopener">فتح الملف</a></div></div>`) + `
+  container.innerHTML = fullTrainingCard('words') + wordsBar(`<div class="words-stand">${wordsTold(wordStand(WORDS))}<small>الكلمة تثبت إذا عرفتها في يومين مختلفين.</small>
+      <div class="words-acts">${bank ? `<button type="button" class="elevated-box" onclick="openWordMistakes()">أخطائي (${bank})</button>` : ''}<a class="elevated-box" href="${WORDS_FILE}" target="_blank" rel="noopener">فتح الملف</a>${planTakesWords() ? `<button type="button" class="elevated-box" onclick="openWordsInPlan()">${planHasWords() ? 'غيّر توزيعها في خطتي' : 'أضفها لخطتي'}</button>` : ''}</div></div>`) + `
     <div class="rule-training-grid">${WORD_GROUPS.map((group, i) => {
       const words = wordsOf(group), stand = wordStand(words), open = kept.way === 'cards' ? kept.left[group] : getSavedRunnerProgress(wordQuizKey(group)), done = stand.sure === stand.all;
       return `<article class="surface-card rounded-2xl p-4 word-group" data-completed-lesson="${Number(done)}"><h3 class="font-bold">المجموعة ${group}</h3>

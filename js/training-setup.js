@@ -41,10 +41,11 @@ function rulePool(topic, from) {
 }
 function ruleSample(topic, { from, count }) {
   const pool = rulePool(topic, from), some = Math.min(count || pool.length, pool.length);
-  if (from !== 'mix' || some === pool.length) return pickRandomSample(pool, some);
+  const asked = askedOrder();   // what the student has not met comes first
+  if (from !== 'mix' || some === pool.length) return newFirst(pool, asked).slice(0, some);
   const own = pool.filter(q => q.modelId === 'simulator-bank'), models = pool.filter(q => q.modelId !== 'simulator-bank');
   const ours = Math.min(own.length, Math.max(Math.floor(some / 2), some - models.length));
-  return pickRandomSample([...pickRandomSample(own, ours), ...pickRandomSample(models, some - ours)], some);
+  return pickRandomSample([...newFirst(own, asked).slice(0, ours), ...newFirst(models, asked).slice(0, some - ours)], some);
 }
 // An attempt that was left goes on with its own questions, whatever is chosen now; a new one follows the choice.
 function openTraining(config, pool, fresh) {
@@ -70,7 +71,7 @@ function platformReading() {
     if (!texts.get(q.passageId).some(other => other.id === q.id)) texts.get(q.passageId).push(q);
   };
   for (const skill of window.READING_SKILL_BANK || []) for (const q of skill.questions) if (!q.modelId) put(skill.id, q);
-  const written = (window.SIMULATOR_BANK || []).filter(q => q.section === 'reading').map(q => [READING_KINDS.find(([, words]) => words.test(q.prompt))?.[0] || 'information', q]);
+  const written = (window.SIMULATOR_BANK || []).filter(q => q.section === 'reading' && q.only !== 'exam').map(q => [READING_KINDS.find(([, words]) => words.test(q.prompt))?.[0] || 'information', q]);
   for (const [skill, q] of written) put(skill, q);
   const order = id => Number(String(id).split('-').pop()) || 0;
   ownReading = { of: window.READING_SKILL_BANK, skills, written, passages: [...texts].map(([key, questions]) => ({ key, title: questions[0].pieceName, questions: questions.sort((a, b) => order(a.id) - order(b.id)) })) };
@@ -84,10 +85,12 @@ function readingSkillParts(skill, from) {
     const more = written.filter(([kind]) => kind === skill.id).map(([, q]) => q);
     return skill.parts.map(part => amongThem(part, more.splice(0, Math.max(0, READING_PART_MOST - part.length))));
   }
-  const own = [...skills[skill.id] || []].sort((a, b) => a.passageId.localeCompare(b.passageId)), parts = Math.ceil(own.length / READING_PART_MOST);
-  return Array.from({ length: parts }, (_, i) => own.slice(Math.round(own.length * i / parts), Math.round(own.length * (i + 1) / parts)));
+  // The passages written later make parts of their own, so the parts a student has done stay what they were.
+  const own = [...skills[skill.id] || []].sort((a, b) => a.passageId.localeCompare(b.passageId)), share = list => { const parts = Math.ceil(list.length / READING_PART_MOST); return Array.from({ length: parts }, (_, i) => list.slice(Math.round(list.length * i / parts), Math.round(list.length * (i + 1) / parts))); };
+  return [...share(own.filter(q => !q.only)), ...share(own.filter(q => q.only))];
 }
 function readingPassageTopics(from) {
-  const own = { id: 'platform', title: 'قطع من إعداد المنصة', passages: platformReading().passages };
-  return [...(from === 'own' ? [] : window.READING_PASSAGE_BANK || []), ...(from === 'models' || !own.passages.length ? [] : [own])];
+  const all = platformReading().passages, of = later => all.filter(passage => Boolean(passage.questions[0].only) === later);
+  const own = [{ id: 'platform-new', title: 'قطع جديدة بمستوى النماذج', passages: of(true) }, { id: 'platform', title: 'قطع من إعداد المنصة', passages: of(false) }].filter(topic => topic.passages.length);
+  return [...(from === 'own' ? [] : window.READING_PASSAGE_BANK || []), ...(from === 'models' ? [] : own)];
 }
