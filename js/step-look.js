@@ -775,10 +775,10 @@
       float w=26.*D,k=clamp(-d/w,0.,1.),x=1.-k,x3=x*x*x;
       vec2 off=-n*(x3*x3*16.+x*7.)*D*a;
       vec3 g=textureLod(T,(p+off)/R,mix(1.3,3.1,smoothstep(.05,.6,k))+log2(max(D,1.))).rgb;
-      float in_=smoothstep(0.,.7,k); g=mix(g,min(cIn*mix(1.3,1.,in_),1.),mix(mix(.5,.68,day),mix(.76,.74,day),in_)*(1.-.16*E[i]))+cHi*.022*E[i]*(1.-day);
+      float in_=smoothstep(0.,.7,k); g=mix(g,min(cIn*mix(mix(1.3,1.02,day),1.,in_),1.),mix(mix(.5,.68,day),mix(.76,.74,day),in_)*(1.-.16*E[i]))+cHi*.022*E[i]*(1.-day);
       // the edge catches a little light from above, no more than the site's cards do
       vec2 l=normalize(vec2(-.55+L.x*.9,.83+L.y*.5)); float to=dot(n,l),lip=smoothstep(1.7*D,.2*D,abs(d+1.*D));
-      g+=cHi*lip*(.05+.13*pow(max(to,0.),2.)+.16*E[i])*mix(1.,1.6,day);
+      g+=cHi*lip*(.05+.13*pow(max(to,0.),2.)+.16*E[i])*mix(1.,.7,day);
       c=mix(c,g,smoothstep(.75,-.75,d)*a);
     }
     o=vec4(c+(fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453)-.5)/200.,1.);
@@ -881,8 +881,8 @@
     themeKey = key; bg = rgb('--bg0'); gl.useProgram(sheet);
     for (const [u, v] of [['cBg', '--bg0'], ['cLo', '--sheet-lo'], ['cHi', '--sheet-hi'], ['lLo', '--line-lo'], ['lHi', '--line-hi']]) gl.uniform3fv(U[u], rgb(v));
     if (lens) {
-      const day = !html.classList.contains('dark'), pan = rgb('--pan'), hi = rgb('--sheet-hi'), body = day ? [1, 1, 1] : pan.map((c, i) => c * .86 + hi[i] * .14);
-      gl.useProgram(lens.p); gl.uniform3fv(lens.u.cBg, bg); gl.uniform3fv(lens.u.cIn, body); gl.uniform3fv(lens.u.cHi, day ? [1, 1, 1] : [.93, .95, 1]); gl.uniform1f(lens.u.day, day ? 1 : 0);
+      const day = !html.classList.contains('dark'), pan = rgb('--pan'), hi = rgb('--sheet-hi'), body = day ? pan : pan.map((c, i) => c * .86 + hi[i] * .14);
+      gl.useProgram(lens.p); gl.uniform3fv(lens.u.cBg, bg); gl.uniform3fv(lens.u.cIn, body); gl.uniform3fv(lens.u.cHi, day ? [.98, .97, .94] : [.93, .95, 1]); gl.uniform1f(lens.u.day, day ? 1 : 0);
     }
     return true;
   };

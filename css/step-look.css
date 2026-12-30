@@ -17,12 +17,12 @@ html.look.dark{
   --ok:#84d2b5;--no:#f0a4b0;--ok-chip:#2c7a63;--no-chip:#8d4354;--ok-bg:color-mix(in srgb,#2f8f74 30%,transparent);--no-bg:color-mix(in srgb,#b54a5b 23%,transparent);--scrim:#04050d80;color-scheme:dark}
 /* Light: pearl paper, indigo ink. */
 html.look:not(.dark){
-  --bg0:#e8ebf7;--pan:#ffffff;--pan2:#f7f8fe;--rai:#4a57b31c;--lin:#cbd1ea;--ink:#1b2145;--sub:#434a72;--mut:#5a6289;--tin:#39439f;--dep:#434da3;
-  --sel:#cbd2f3;--act:#4a55ad;--silver:linear-gradient(160deg,#6672c8 0%,#4b56a8 50%,#3c4694 100%);
-  --deep:linear-gradient(150deg,#5a66bf 0%,#4752a8 50%,#38428f 100%);
-  --pane:#ffffffd4;--pane2:#fffffff0;--rim:#ffffffd9;--rim2:#ffffff;--fall:0 3px 10px -5px #2b356f33;--float:0 10px 28px -12px #2b356f59;
-  --sheet-lo:#d5dbf1;--sheet-hi:#fbfcff;--line-lo:#c3cbec;--line-hi:#7f8bd2;--under:#343f88;
-  --ok:#1f6a53;--no:#9a3344;--ok-chip:#2f7f66;--no-chip:#b04d5f;--ok-bg:color-mix(in srgb,#2f8f74 19%,#fff);--no-bg:color-mix(in srgb,#c04a5c 13%,#fff);--scrim:#2b335c80;color-scheme:light}
+  --bg0:#e4e0d8;--pan:#f1eee8;--pan2:#ebe7df;--rai:#5a4f3e17;--lin:#d3cec4;--ink:#302f2e;--sub:#4d4a46;--mut:#605b54;--tin:#48546c;--dep:#5c6880;
+  --sel:#d9dbde;--act:#5c6880;--silver:linear-gradient(160deg,#7d889d 0%,#647088 50%,#566279 100%);
+  --deep:linear-gradient(150deg,#6a768e 0%,#5c6880 50%,#525d74 100%);
+  --pane:#f1eee8e0;--pane2:#f1eee8f5;--rim:#4a443a17;--rim2:#ffffff73;--fall:0 2px 8px -4px #3a342a26;--float:0 10px 28px -12px #3a342a40;
+  --sheet-lo:#dbd6cc;--sheet-hi:#ebe8e1;--line-lo:#d6d1c7;--line-hi:#bdb7ab;--under:#5c574e;
+  --ok:#1f6a53;--no:#9a3344;--ok-chip:#2f7f66;--no-chip:#b04d5f;--ok-bg:color-mix(in srgb,#2f8f74 20%,var(--pan));--no-bg:color-mix(in srgb,#c04a5c 15%,var(--pan));--scrim:#2b28236b;color-scheme:light}
 /* A colour picked by the student in Settings recolours the same materials. */
 html.look.dark:not([data-reference-palette]){--mut:#a0a4ba;--hue:var(--wave-bright);
   --bg0:color-mix(in srgb,var(--hue) 6%,#0d0f18);--pan:color-mix(in srgb,var(--hue) 8%,#151823);--pan2:color-mix(in srgb,var(--hue) 11%,#181b28);--rai:color-mix(in srgb,color-mix(in srgb,var(--hue) 60%,#fff) 12%,transparent);--lin:color-mix(in srgb,var(--hue) 21%,#222636);
@@ -32,11 +32,17 @@ html.look.dark:not([data-reference-palette]){--mut:#a0a4ba;--hue:var(--wave-brig
   --pane:color-mix(in srgb,var(--pan2) 78%,transparent);--pane2:color-mix(in srgb,var(--pan2) 88%,transparent);--rim:#ffffff14;--rim2:#ffffff26;
   --sheet-lo:color-mix(in srgb,var(--hue) 8%,#0f111b);--sheet-hi:color-mix(in srgb,var(--hue) 32%,#0f111b);--line-lo:color-mix(in srgb,var(--hue) 30%,#151823);--line-hi:color-mix(in srgb,var(--hue) 74%,#dfe2f2)}
 html.look:not(.dark):not([data-reference-palette]){--hue:color-mix(in srgb,var(--wave-ink) 78%,#000);
-  --bg0:color-mix(in srgb,var(--hue) 8%,#f5f6fa);--rai:color-mix(in srgb,var(--hue) 11%,transparent);--lin:color-mix(in srgb,var(--hue) 24%,#eef0f5);--pan2:color-mix(in srgb,var(--hue) 3%,#fff);
-  --tin:color-mix(in srgb,var(--hue) 92%,#000);--dep:var(--hue);--sel:color-mix(in srgb,var(--hue) 24%,#fff);--act:var(--hue);
-  --silver:linear-gradient(160deg,color-mix(in srgb,var(--hue) 82%,#fff),var(--hue));--deep:linear-gradient(150deg,color-mix(in srgb,var(--hue) 88%,#fff),color-mix(in srgb,var(--hue) 90%,#000));
-  --sheet-lo:color-mix(in srgb,var(--hue) 17%,#f0f1f6);--line-lo:color-mix(in srgb,var(--hue) 25%,#f0f1f6);--line-hi:color-mix(in srgb,var(--hue) 62%,#fff)}
-@supports (color:oklch(from red min(l,.5) c h)){html.look:not(.dark):not([data-reference-palette]){--hue:oklch(from var(--wave-ink) min(l,.44) c h)}}
+  --bg0:color-mix(in srgb,var(--hue) 2%,#e5e1da);--rai:color-mix(in srgb,color-mix(in srgb,var(--hue) 35%,#5a4f3e) 9%,transparent);--lin:color-mix(in srgb,var(--hue) 9%,#d9d4ca);--pan2:color-mix(in srgb,var(--hue) 2%,#ece8e1);
+  --act:color-mix(in srgb,var(--hue) 66%,#83807b);--dep:var(--act);--tin:color-mix(in srgb,var(--hue) 74%,#45423e);--sel:color-mix(in srgb,var(--hue) 15%,#e9e5de);
+  --silver:linear-gradient(160deg,color-mix(in srgb,var(--act) 82%,#fff),var(--act));--deep:linear-gradient(150deg,color-mix(in srgb,var(--act) 92%,#fff),color-mix(in srgb,var(--act) 94%,#000));
+  --sheet-lo:color-mix(in srgb,var(--hue) 4%,#dcd7cd);--line-lo:color-mix(in srgb,var(--hue) 5%,#d9d4ca);--line-hi:color-mix(in srgb,var(--hue) 16%,#c6c0b5)}
+@supports (color:oklch(from red min(l,.5) c h)){html.look:not(.dark):not([data-reference-palette]){--hue:oklch(from var(--wave-ink) min(l,.44) min(c,.075) h)}}
+/* day-count:start */
+html.look:not(.dark) #mainApp main #view-dashboard [data-look=count]{background:color-mix(in srgb,var(--sel) 88%,var(--pan))!important;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--act) 12%,transparent)!important}
+html.look:not(.dark) #view-dashboard [data-look=count] :is(div,span):not(.day-ticks,.day-ticks *){color:var(--ink)!important}
+html.look:not(.dark) .day-ticks i{background:color-mix(in srgb,var(--act) calc(28% + var(--t)*52%),transparent)}
+html.look:not(.dark) .day-ticks .exam,html.look:not(.dark) .day-ticks .exam::before{background:var(--act)}
+/* day-count:end */
 
 html.look:is(.dark,:not(.dark)):not([data-identity]){
   --bg-solid:var(--bg0)!important;--bg-app:var(--bg0)!important;--page-glow:none!important;--sidebar-bg:var(--bg0)!important;
@@ -420,7 +426,7 @@ html.look .track-list .scene{grid-column:1/-1;grid-row:3;margin-top:18px;min-hei
 .w{display:inline-block;position:relative}
 .k::before{content:"";position:absolute;inset:.17em -.22em;z-index:-1;background:color-mix(in srgb,var(--dep) 84%,var(--bg0));transform-origin:50% 100%}
 .k:first-child::before{left:-.14em;border-radius:5px 0 0 5px}.k:last-child::before{right:-.14em;border-radius:0 5px 5px 0}
-html.look:not(.dark) .k::before{background:color-mix(in srgb,var(--dep) 26%,#fff)}
+html.look:not(.dark) .k::before{background:color-mix(in srgb,var(--dep) 26%,var(--pan))}
 .found{justify-self:end;display:inline-flex;align-items:center;gap:7px;margin-top:12px;padding:3px 12px;border-radius:9px;background:var(--leaf-chip);color:var(--leaf-ink);font-size:.86rem;font-weight:500;line-height:1.8}
 .found::before{content:"";width:12px;height:12px;background:currentColor;-webkit-mask:var(--tick) 50%/contain no-repeat;mask:var(--tick) 50%/contain no-repeat}
 .scene>div{display:grid}
@@ -520,7 +526,7 @@ html.look #quizRunnerView .step-support{width:fit-content;max-width:100%;margin-
 /* Every window is a pane of the same quiet glass as the rest of the site: the page shows through it, hushed and out of focus. */
 html.look :is(#quizReportModalBox,#unsolvedQuizConfirmBox,.exam-result,.report-box,.start-model-dialog,.practice dialog,body>.fixed.inset-0>[role=dialog],body>.fixed.inset-0[role=dialog]>div){--tinge:color-mix(in srgb,#0f1330 63%,transparent);--shine:linear-gradient(140deg,#ffffff1f 0%,#ffffff0b 22%,#ffffff00 46%,#ffffff00 74%,#ffffff12 100%);--pane:blur(15px) saturate(1.7) brightness(1.5);border:1px solid #ffffff14!important;border-radius:22px!important;background:var(--shine),linear-gradient(var(--tinge) 0 0)!important;-webkit-backdrop-filter:var(--pane)!important;backdrop-filter:var(--pane)!important;box-shadow:inset 0 1.5px 1px -.5px #ffffff73,inset 1.5px 0 1px -.5px #ffffff30,inset 0 -1.5px 1px -.5px #ffffff3b,inset -1.5px 0 1px -.5px #ffffff24,var(--float)!important;color:var(--ink)!important}
 html.look.dark:not([data-reference-palette]) :is(#quizReportModalBox,#unsolvedQuizConfirmBox,.exam-result,.report-box,.start-model-dialog,.practice dialog,body>.fixed.inset-0>[role=dialog],body>.fixed.inset-0[role=dialog]>div){--tinge:color-mix(in srgb,var(--pan) 66%,transparent)}
-html.look:not(.dark) :is(#quizReportModalBox,#unsolvedQuizConfirmBox,.exam-result,.report-box,.start-model-dialog,.practice dialog,body>.fixed.inset-0>[role=dialog],body>.fixed.inset-0[role=dialog]>div){--tinge:#ffffffb8;--shine:linear-gradient(140deg,#ffffffb3 0%,#ffffff40 24%,#ffffff00 50%,#ffffff00 76%,#ffffff66 100%);--pane:blur(15px) saturate(1.6) brightness(1.12);border-color:#ffffff80!important;box-shadow:inset 0 1.5px 1px -.5px #fff,inset 1.5px 0 1px -.5px #ffffffb3,inset 0 -1.5px 1px -.5px #ffffffd9,inset -1.5px 0 1px -.5px #ffffff99,var(--float)!important}
+html.look:not(.dark) :is(#quizReportModalBox,#unsolvedQuizConfirmBox,.exam-result,.report-box,.start-model-dialog,.practice dialog,body>.fixed.inset-0>[role=dialog],body>.fixed.inset-0[role=dialog]>div){--tinge:#f1eee8d9;--shine:linear-gradient(140deg,#ffffff59 0%,#ffffff1f 24%,#ffffff00 50%,#ffffff00 76%,#ffffff33 100%);--pane:blur(15px) saturate(1.2);border-color:#ffffff59!important;box-shadow:inset 0 1.5px 1px -.5px #fff,inset 1.5px 0 1px -.5px #ffffffb3,inset 0 -1.5px 1px -.5px #ffffffd9,inset -1.5px 0 1px -.5px #ffffff99,var(--float)!important}
 html.look.lite :is(#quizReportModalBox,#unsolvedQuizConfirmBox,.exam-result,.report-box,.start-model-dialog,.practice dialog,body>.fixed.inset-0>[role=dialog],body>.fixed.inset-0[role=dialog]>div){background:var(--solid)!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
 html.look .start-model-dialog .start-model-actions{bottom:-1.25rem;margin:16px -1.25rem -1.25rem!important;padding:14px 1.25rem 1.25rem;border-top:1px solid var(--rim2);border-radius:0 0 21px 21px;background:linear-gradient(color-mix(in srgb,var(--bg0) 34%,transparent) 0 0)!important;-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
 @media(min-width:640px){html.look .start-model-dialog .start-model-actions{bottom:-1.75rem;margin:18px -1.75rem -1.75rem!important;padding:16px 1.75rem 1.5rem}}
@@ -613,7 +619,7 @@ html.look :is(.exam-result,.report-box) :is(button,select,textarea,input,.exam-b
 /* phones: the same look without the wide soft shadows, which are slow to paint */
 @media(max-width:760px){
   html.look{--fall:0 0 #0000}
-  html.look.dark{--pane:#10142ae6;--pane2:#10142ae6}html.look:not(.dark){--pane:#ffffffeb;--pane2:#ffffffeb}
+  html.look.dark{--pane:#10142ae6;--pane2:#10142ae6}html.look:not(.dark){--pane:#f1eee8f0;--pane2:#f1eee8f0}
   html.look .surface-card,html.look .desk{box-shadow:var(--lip)!important}
   html.look :is(dialog,dialog *,.fixed)::backdrop,html.look dialog::backdrop,html.look .fixed{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
   html.look #welcomeStep .welcome-hero{--u:calc((100vw - 36px)/68.500);grid-template-columns:1fr;gap:34px;min-height:0;padding:26px 0 40px}
@@ -645,8 +651,8 @@ html.look #hassaniModelsList>*{contain-intrinsic-size:auto 124px}html.look #mist
 html.look{--film:linear-gradient(180deg,#ffffff0f 0%,#ffffff05 45%,#ffffff00 100%);--film-deep:var(--film);--hair:inset 0 1px 0 #ffffff17,inset 0 0 0 1px #c9d2ff10;--hair2:inset 0 0 0 1px #c9d2ff0e;--lens:blur(11px) saturate(1.35) brightness(1.1);
   --body:#10142a;--ca:53%;--cb:15%;--h1:color-mix(in srgb,var(--sheet-hi) 35%,var(--bg0));--v1:color-mix(in srgb,var(--sheet-hi) 58%,var(--bg0))}
 html.look.dark:not([data-reference-palette]){--body:var(--pan2)}
-html.look:not(.dark){--film:linear-gradient(180deg,#ffffff52 0%,#ffffff1a 50%,#ffffff00 100%);--film-deep:linear-gradient(180deg,#ffffff17 0%,#ffffff08 45%,#ffffff00 100%);--hair:inset 0 1px 0 #ffffffa6,inset 0 0 0 1px #39439f14;--hair2:inset 0 0 0 1px #39439f0f;--lens:blur(11px) saturate(1.3);
-  --body:#fff;--ca:60%;--cb:46%;--h1:#fff;--v1:#fff}
+html.look:not(.dark){--film:linear-gradient(180deg,#ffffff1f 0%,#ffffff0a 50%,#ffffff00 100%);--film-deep:linear-gradient(180deg,#ffffff12 0%,#ffffff08 45%,#ffffff00 100%);--hair:inset 0 1px 0 #ffffff59,inset 0 0 0 1px #4a443a14;--hair2:inset 0 0 0 1px #4a443a0f;--lens:blur(11px) saturate(1.3);
+  --body:var(--pan);--ca:74%;--cb:62%;--h1:var(--pan);--v1:var(--pan)}
 html.look.dark #mainApp main :is(#planSectionList>.surface-card,#hassaniModelsList>.surface-card,#mistakeSectionItems>.surface-card,#view-faq>.step-faq-category,#view-plan .rule-training-grid>article),html.look.dark.lite,html.look.dark #quizRunnerView .desk{--ca:68%;--cb:25%;--h1:color-mix(in srgb,var(--sheet-hi) 25%,var(--bg0));--v1:color-mix(in srgb,var(--sheet-hi) 43%,var(--bg0))}
 html.look:not(.dark) #mainApp main :is(#planSectionList>.surface-card,#hassaniModelsList>.surface-card,#mistakeSectionItems>.surface-card,#view-faq>.step-faq-category,#view-plan .rule-training-grid>article),html.look.lite:not(.dark),html.look:not(.dark) #quizRunnerView .desk{--ca:76%;--cb:62%}
 @media(max-width:1023px){html.look.dark{--ca:68%;--cb:25%;--h1:color-mix(in srgb,var(--sheet-hi) 25%,var(--bg0));--v1:color-mix(in srgb,var(--sheet-hi) 43%,var(--bg0))}html.look:not(.dark){--ca:76%;--cb:62%}}
