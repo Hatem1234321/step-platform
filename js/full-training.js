@@ -142,9 +142,10 @@ function startFull(section, saved) {
   }
   const questions = fullQuestions(section, setup);
   if (!questions.length) { showToast('لا تكفي الأسئلة لهذا العدد. قلّل العدد أو غيّر مصدرها.'); return false; }
-  clearRunnerProgress(config.progressKey);
-  startRunner({ ...config, questions, late: setup.late, limitSeconds: setup.timed ? questions.length * each : 0,
-    ...(section === 'words' ? { choiceOrders: Object.fromEntries(questions.map(q => [`::${q.id}`, pickRandomSample([0, 1, 2, 3], 4)])) } : {}) });
+  const fresh = { ...config, questions, late: setup.late, limitSeconds: setup.timed ? questions.length * each : 0,
+    ...(section === 'words' ? { choiceOrders: Object.fromEntries(questions.map(q => [`::${q.id}`, pickRandomSample([0, 1, 2, 3], 4)])) } : {}) };
+  const go = way => { clearRunnerProgress(config.progressKey); startRunner({ ...fresh, way }); };
+  if (gameOffer(fresh)) askQuizWay(fresh, go); else go('quiz');
   return true;
 }
 function openFullTraining(section) {

@@ -840,6 +840,7 @@ function forgetSession(id){
     if(['password','email','text','date','textarea','search'].includes(el.type))el.value='';
   });
   document.getElementById('quizRunnerView')?.classList.add('hidden');
+  quizGame.close();
   document.body.classList.remove('quiz-running');
   if(navigator.onLine===false){updateAuthUI(null);syncScreens();setOnboardingStep('auth');setEmailAuthMode('login');return}
   checkingInitialSession=true;syncScreens({scrollTop:false});
@@ -5162,6 +5163,7 @@ function toggleLessonComplete(lessonId) {
     const modelCreditHtml = credit
       ? '<div class="subtle-box rounded-xl mt-4 p-3.5 text-xs leading-6" style="color:var(--text-secondary)">' + escapeHtml(credit) + ' الحقوق لأصحاب المادة.</div>'
       : '';
+    const going = resume && !resume.completed ? resume : null, base = { mode: 'hassani_quiz', section: quizSec, sectionLabel: model.sectionLabel, title: 'كويز: ' + model.title, lessonId: null, questions, modelId: model.id }, ways = gameOffer({ ...base, resumeSession: going });
     const overlay = document.createElement('div');
     overlay.className = 'fixed inset-0 z-[100] flex items-center justify-center p-4';
     overlay.style.cssText = 'background:rgba(3,7,18,.72);backdrop-filter:blur(7px)';
@@ -5173,29 +5175,24 @@ function toggleLessonComplete(lessonId) {
         modelCreditHtml +
         '<div class="subtle-box rounded-xl mt-4 p-3 text-sm">' + questions.length + ' سؤالاً · يفضّل حفظ النموذج قبل الاختبار.<br>الأسئلة بنفس ترتيب الملف.' + (generatedChoiceCount ? '<br><span class="text-amber-300">' + arabicCount(generatedChoiceCount, 'سؤال واحد', 'سؤالان', 'أسئلة', 'سؤالًا') + ' لها إجابة واحدة في الملف، فأضفنا لها خيارات للتدريب.</span>' : '') + (unscoredQuestionCount ? '<br><span class="text-amber-200">' + unscoredQuestionCount + ' سؤالاً لا يحدد المصدر إجابته؛ يظهر للتدريب خارج الدرجة وبنك الأخطاء.</span>' : '') + '</div>' +
         (resume && !resume.completed ? '<div class="mt-4 rounded-xl p-3 text-sm border border-emerald-500/30 bg-emerald-500/10">تقدم محفوظ عند السؤال ' + (Number(resume.currentIndex || 0) + 1) + '، وأجبت عن ' + getQuizProgressAnsweredCount(resume, questions) + ' من ' + questions.length + '.</div>' : '') +
+        (ways ? quizWays(ways, { on: Boolean(going), door: going ? 'data-quiz-resume' : 'data-quiz-start' }) : '') +
         '<div class="start-model-actions mt-6 flex flex-wrap gap-2">' +
-          (resume && !resume.completed
-            ? '<button type="button" data-quiz-resume class="accent-btn rounded-xl px-4 py-3 text-sm font-bold">' + stepLayout.button('resumeQuiz') + '</button><button type="button" data-quiz-restart class="elevated-box rounded-xl px-4 py-3 text-sm font-semibold">' + stepLayout.button('restartQuiz') + '</button>'
-            : '<button type="button" data-quiz-start class="accent-btn rounded-xl px-5 py-3 text-sm font-bold">' + stepLayout.button('startQuiz') + '</button>') +
+          (going
+            ? (ways ? '' : '<button type="button" data-quiz-resume class="accent-btn rounded-xl px-4 py-3 text-sm font-bold">' + stepLayout.button('resumeQuiz') + '</button>') + '<button type="button" data-quiz-restart class="elevated-box rounded-xl px-4 py-3 text-sm font-semibold">' + stepLayout.button('restartQuiz') + '</button>'
+            : ways ? '' : '<button type="button" data-quiz-start class="accent-btn rounded-xl px-5 py-3 text-sm font-bold">' + stepLayout.button('startQuiz') + '</button>') +
           '<button type="button" data-quiz-close class="subtle-box rounded-xl px-4 py-3 text-sm font-semibold">إغلاق</button></div></section>';
     document.body.appendChild(overlay);
-    const begin = (resumeSession) => {
-      overlay.remove();
-      startRunner({
-        mode: 'hassani_quiz', section: quizSec, sectionLabel: model.sectionLabel,
-        title: 'كويز: ' + model.title, lessonId: null, questions, modelId: model.id, resumeSession
-      });
-    };
+    const begin = (resumeSession, way) => { overlay.remove(); startRunner({ ...base, resumeSession, way }); };
     overlay.addEventListener('click', (event) => {
       const target = event.target instanceof Element ? event.target : null;
       if (!target) return;
       if (target === overlay || target.closest('[data-quiz-close]')) return overlay.remove();
-      if (target.closest('[data-quiz-resume]')) return begin(resume);
+      const way = target.closest('[data-way]')?.dataset.way;
+      if (target.closest('[data-quiz-resume]')) return begin(resume, way || 'quiz');
       if (target.closest('[data-quiz-restart], [data-quiz-start]')) {
-        if (resume) {
-          clearRunnerProgress(progressKey);
-        }
-        begin(null);
+        const fresh = chosen => { if (resume) clearRunnerProgress(progressKey); begin(null, chosen); };
+        if (way || !gameOffer(base)) return fresh(way || 'quiz');
+        overlay.remove(); askQuizWay(base, fresh);
       }
     });
   }
@@ -6335,7 +6332,7 @@ function getQuizProgressAnsweredCount(progress, questions = []) {
 function showRunnerResumeDialog(config, savedProgress) {
   const total = Array.isArray(config.questions) ? config.questions.length : Number(savedProgress && savedProgress.total) || 0;
   const answered = getQuizProgressAnsweredCount(savedProgress, config.questions);
-  const nextQuestion = Math.min(Number(savedProgress.currentIndex || 0) + 1, Math.max(total, 1));
+  const nextQuestion = Math.min(Number(savedProgress.currentIndex || 0) + 1, Math.max(total, 1)), ways = gameOffer({ ...config, resumeSession: savedProgress });
   const overlay = document.createElement('div');
   overlay.className = 'fixed inset-0 z-[120] flex items-center justify-center p-4';
   overlay.style.cssText = 'background:rgba(3,7,18,.76);backdrop-filter:blur(8px)';
@@ -6344,18 +6341,20 @@ function showRunnerResumeDialog(config, savedProgress) {
       '<div class="flex items-start justify-between gap-4"><div><span class="accent-badge rounded-full px-3 py-1 text-xs font-bold">تقدم محفوظ</span><h2 class="mt-4 text-xl font-extrabold">' + escapeHtml(config.title) + '</h2></div><button type="button" data-resume-close class="elevated-box rounded-xl w-10 h-10 text-lg" aria-label="إغلاق">×</button></div>' +
       '<p class="mt-4 text-sm leading-7" style="color:var(--text-secondary)">لديك إجابات محفوظة لهذا الكويز. يمكنك استكماله من آخر سؤال أو البدء من جديد.</p>' +
       '<div class="subtle-box rounded-xl mt-4 p-3 text-sm">تمت الإجابة عن ' + answered + ' من ' + total + ' سؤالاً · السؤال التالي: ' + nextQuestion + '</div>' +
-      '<div class="mt-6 flex flex-wrap gap-2"><button type="button" data-resume-quiz class="accent-btn rounded-xl px-4 py-3 text-sm font-bold">' + stepLayout.button('resumeQuiz') + '</button><button type="button" data-restart-quiz class="elevated-box rounded-xl px-4 py-3 text-sm font-semibold">' + stepLayout.button('restartQuiz') + '</button><button type="button" data-resume-close class="subtle-box rounded-xl px-4 py-3 text-sm font-semibold">لاحقاً</button></div></section>';
+      (ways ? quizWays(ways, { on: true, door: 'data-resume-quiz' }) : '') +
+      '<div class="mt-6 flex flex-wrap gap-2">' + (ways ? '' : '<button type="button" data-resume-quiz class="accent-btn rounded-xl px-4 py-3 text-sm font-bold">' + stepLayout.button('resumeQuiz') + '</button>') + '<button type="button" data-restart-quiz class="elevated-box rounded-xl px-4 py-3 text-sm font-semibold">' + stepLayout.button('restartQuiz') + '</button><button type="button" data-resume-close class="subtle-box rounded-xl px-4 py-3 text-sm font-semibold">لاحقاً</button></div></section>';
   document.body.appendChild(overlay);
-  const begin = (resumeSession) => { overlay.remove(); startRunner({ ...config, resumeSession: resumeSession || null }); };
+  const begin = (resumeSession, way) => { overlay.remove(); startRunner({ ...config, resumeSession: resumeSession || null, way }); };
   overlay.addEventListener('click', (event) => {
     const target = event.target instanceof Element ? event.target : null;
     if (!target) return;
     if (target === overlay || target.closest('[data-resume-close]')) return overlay.remove();
-    if (target.closest('[data-resume-quiz]')) return begin(savedProgress);
+    if (target.closest('[data-resume-quiz]')) return begin(savedProgress, target.closest('[data-way]')?.dataset.way || 'quiz');
     if (target.closest('[data-restart-quiz]')) {
-      clearRunnerProgress(getRunnerProgressKey(config));
-      if (config.fresh) config = { ...config, ...config.fresh() };
-      return begin(null);
+      // What was saved is let go only when the new attempt really begins.
+      const fresh = { ...config, ...(config.fresh ? config.fresh() : {}) }, again = way => { clearRunnerProgress(getRunnerProgressKey(config)); config = fresh; begin(null, way); };
+      if (!gameOffer(fresh)) return again('quiz');
+      overlay.remove(); askQuizWay(fresh, again);
     }
   });
 }
@@ -6534,6 +6533,7 @@ function ensureQuizRunnerView(forMock = false) {
 }
 
 function startRunner(config) {
+  if (gameOffer(config)) { askQuizWay(config); return; }
   closeLessonVideo();
   // Keep the exact state from before this attempt so "exit without saving" can
   // undo answer effects that are otherwise autosaved as the quiz is answered.
@@ -6645,7 +6645,8 @@ function startRunner(config) {
   document.body.classList.add('quiz-running');
   startRunnerTimer(config.resumeSession && config.resumeSession.elapsedSeconds || 0);
   addRunnerSaveExitButton();
-  renderRunnerQuestion();
+  if (config.way === 'game') { quizView?.classList.add('hidden'); quizGame.open(); }
+  else renderRunnerQuestion();
   persistRunnerProgress();
   saveState();
   if (runnerSession.mode === 'mock_quiz') showMockListeningInstructions();
@@ -6704,6 +6705,7 @@ async function saveAndExitReadingQuiz({ fromHistory = false } = {}) {
   }
   runnerSession = null;
   runnerExitCheckpoint = null;
+  quizGame.close();
   document.body.classList.remove('quiz-running');
   document.getElementById('quizRunnerView')?.classList.add('hidden');
   document.getElementById('mainApp')?.classList.remove('hidden');
@@ -6738,6 +6740,7 @@ async function exitRunnerWithoutSaving() {
   const cloudRestored = activeUserId ? await saveProgressToCloud(state, activeUserId) : true;
   runnerSession = null;
   runnerExitCheckpoint = null;
+  quizGame.close();
   document.body.classList.remove('quiz-running');
   document.getElementById('quizRunnerView')?.classList.add('hidden');
   document.getElementById('mainApp')?.classList.remove('hidden');
@@ -7484,11 +7487,21 @@ function selectRunnerOption(optionIdx) {
   }
   if (runnerSession.answers[q.id] !== undefined) return;
 
+  keepPracticeAnswer(q, optionIdx);
+  renderRunnerQuestion();
+}
+function keepPracticeAnswer(q, optionIdx) {
   runnerSession.answers[q.id] = optionIdx;
   persistReadingQuizProgress(true);
   if (!keepPracticeMistake(q, optionIdx) && runnerSession.mode === 'mistakes_review' && isGradableQuizQuestion(q)) noteMistakeSuccess(q.mistakeBucket || runnerSession.section, q.id);
   saveState();
-  renderRunnerQuestion();
+}
+// An answer given in the game: the quiz stands at its first open question afterwards, so either way goes on from there.
+function recordPracticeAnswer(q, optionIdx) {
+  noteAsked(q);
+  const { questions, answers } = runnerSession, open = questions.findIndex(other => other.id !== q.id && answers[other.id] === undefined);
+  runnerSession.currentIndex = open < 0 ? questions.length - 1 : open;
+  keepPracticeAnswer(q, optionIdx);
 }
 // A wrong answer goes to the bank of mistakes with the question as it was asked.
 function keepPracticeMistake(q, optionIdx) {
@@ -7655,6 +7668,7 @@ function exitRunnerToPlatform(shouldRerender = true) {
   }
   runnerSession = null;
   runnerExitCheckpoint = null;
+  quizGame.close();
 
   const quizView = document.getElementById('quizRunnerView');
   const mainApp = document.getElementById('mainApp');
