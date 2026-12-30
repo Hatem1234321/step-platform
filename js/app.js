@@ -11,12 +11,12 @@ const DEFAULT_ACCENT_COLOR = '#34395f';
 const MOCK_EXAMS_ENABLED = true;
 
 /* sets:start */
-// The most repeated questions come in sets of 30, and the last set takes what is left. A passage is never cut in two and a set never asks the same thing twice.
-// One character for each question, in the order of the file: the number of its set. The membership is fixed, so saved progress always finds its questions.
+// The most repeated questions come in sets of about 30, one after another as the file has them, and the last set takes what is left. A passage is never cut in two.
+// One character for each question, in the order of the file: the number of its set. Made by order-tools/sets.mjs; when it changes, settleFrequentProgress moves what was saved.
 const FREQUENT_SETS = {
-  grammar: '000000000000000000000000000000111111111111111111111111111111222222222222222222223222222222233333333333333333333333333333444444444444444444444444444444555555555555555555555555555555666766666666666666666766666666667777777877777777777777777777788888888888888888888888888888999999999999999999999999999aa999aaaaaaaaaaaaaaaaaaaaaaaaaaaabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbccccccccccccccccccccccccccccccdddddddddddddddddddddddddddddedeeeeeeeeeeeeeeeeeeeeeeeeeeeeeffffffffffffffffffffffffffffffgggggggggggggggggggggggggggggghhhhhhhhhhhhhhhhhhhhhhhhhhhhhhiiiiiiiiiiiiiiiiiiijjjjjjjjjjjjjjjjjjjjjjjjjjjjjj',
-  reading: '00000000000000000000000000001111111111111111111111111111122220022222222222222222222212333333333333322223333333333333333444444444444444444444444444455555555555555555555555555556666666666346666556666666666777777777777777777777777777766668888888888888888999999999999999999998888aaaaaaaaaaaa888888999999994668888aaaaaaaaaaaaaaaaaabbbbb77bbbbbbbbbb99bbbbbbbbbbbbcccccbbbccccccccccccccccccccccdddddddddddddddddddddcccddddddddeeeeeeeeeeeedeeeeeeeeeeeeeeeeefffffffffffffffefffffffffffffgggggggfggggggggggfgggggggggggghhhhhhhhhhhhhhhhhhhhhhhhhhhhhghhhhhiiiijjjjjjjjjjjjjjjjj',
-  listening: '00000000000000000000000000011110111111100111111111111111112221122222222222222222222222222233333333333333333333333333333444444434'
+  grammar: '000000000000000000000000000000111111111111111111111111111111222222222222222222222222222222333333333333333333333333333333444444444444444444444444444444555555555555555555555555555555666666666666666666666666666666777777777777777777777777777777888888888888888888888888888888999999999999999999999999999999aaaaaaaaaaaaaaaaaaaaaaaaaaaaaabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbccccccccccccccccccccccccccccccddddddddddddddddddddddddddddddeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeffffffffffffffffffffffffffffffgggggggggggggggggggggggggggggghhhhhhhhhhhhhhhhhhhhhhhhhhhhhhiiiiiiiiiiiiiiiiiiijjjjjjjjjjjjjjjjjjjjjjjjjjjjjj',
+  reading: '0000000000000000000000000000000011111111111111111111111111111112222222222222222222222222222222233333333333333333333333333333333344444444444444444444444444444555555555555555555555555555555556666666666666666666666666666666777777777777777777777777777788888888888888888888888888888899999999999999999999999999999aaaaaaaaaaaaaaaaaaaaaaaaaaaaabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbccccccccccccccccccccccccccccccdddddddddddddddddddddddddddddeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeffffffffffffffffffffffffffffffggggggggggggggggggggggggggggggghhhhhhhhhhhhhhhhhhhhhhhhhhhhhhiiiiiiiiiiiiiiiiijjjjjjjjjjjjjjjjjjjjj',
+  listening: '000000000000000000000000000000011111111111111111111111111111122222222222222222222222222222333333333333333333333333333333444444444444'
 };
 const arabicCount = (n, one, two, few, many) => n === 1 ? one : n === 2 ? two : `${n} ${n % 100 > 2 && n % 100 < 11 ? few : many}`;
 const FREQUENT_NAMES = { grammar: 'القرامر الأكثر تكرارًا', reading: 'القطع المكررة', listening: 'الاستماع الأكثر تكرارًا' };
@@ -73,9 +73,58 @@ function growFrequentProgress(data) {
   return moved;
 }
 
+// On 2026-12-30 the sets took the order of the file, so some questions moved to the set beside theirs. What was saved for them moves along.
+function settleFrequentProgress(data) {
+  const models = window.HASSANI_MODELS_DATA?.frequent || [], map = data.runnerProgress || {}, prefix = 'hassani-pdf-v1:', idOf = key => String(key).split('::').pop();
+  if (!models.length) return false;
+  const home = new Map(models.flatMap(m => m.questions.map(q => [q.id, m]))), loose = new Map(), kept = ['answers', 'selectedOptionText', 'editRevisions'];
+  let moved = false;
+  const settle = (model, attempt, focused) => {
+    const own = model.questions.map(q => q.id), saved = (attempt.questionOrder || []).map(idOf).filter(id => own.includes(id));
+    const ids = attempt.manualShuffle ? [...new Set([...saved, ...own])] : own, open = ids.findIndex(id => attempt.answers[id] === undefined);
+    Object.assign(attempt, { questionOrder: ids.map(id => model.id + '::' + id), total: ids.length, answeredCount: Object.keys(attempt.answers).length,
+      correctCount: model.questions.filter(q => attempt.answers[q.id] !== undefined && attempt.selectedOptionText?.[q.id] === q.options[q.correctIndex]).length,
+      currentIndex: ids.includes(focused) ? ids.indexOf(focused) : Math.max(0, open) });
+  };
+  for (const model of models) {
+    const attempt = map[prefix + model.id], strange = id => home.has(id) && home.get(id) !== model;
+    if (!attempt || typeof attempt !== 'object') continue;
+    const order = (attempt.questionOrder || []).map(idOf);
+    if (!order.some(strange) && !Object.keys(attempt.answers || {}).some(strange)) continue;
+    const next = { ...attempt };
+    for (const name of kept) {
+      next[name] = {};
+      for (const [id, value] of Object.entries(attempt[name] || {})) {
+        if (!strange(id)) { next[name][id] = value; continue; }
+        const target = home.get(id);
+        if (!loose.has(target)) loose.set(target, { from: attempt });
+        (loose.get(target)[name] ||= {})[id] = value;
+      }
+    }
+    settle(model, next, order[attempt.currentIndex]);
+    map[prefix + model.id] = next; moved = true;
+  }
+  for (const [model, { from, ...parts }] of loose) {
+    if (!parts.answers) continue;
+    const key = prefix + model.id, was = map[key];
+    const next = was ? { ...was } : { ...from, progressKey: key, modelId: model.id, title: model.title, manualShuffle: false, choiceOrders: undefined, flaggedIds: [], elapsedSeconds: 0, completed: false };
+    for (const name of kept) next[name] = { ...parts[name], ...(was?.[name] || {}) };
+    settle(model, next, was && idOf(was.questionOrder?.[was.currentIndex]));
+    map[key] = next;
+  }
+  for (const item of data.mistakes?.hassani || []) {
+    const model = /^hassani-frequent-\w+-set-/.test(item?.modelId) && home.get(item.originalQuestionId);
+    if (!model || model.id === item.modelId) continue;
+    if (item.id === item.modelId + ':' + item.originalQuestionId) item.id = model.id + ':' + item.originalQuestionId;
+    if (item.source === item.modelTitle) item.source = model.title;
+    item.modelId = model.id; item.modelTitle = model.title; moved = true;
+  }
+  return moved;
+}
+
 // Moves saved plans, completions, attempts and mistakes from the old parts to the sets by question ID. Never infer answers from a position.
 function migrateFrequentProgress(data) {
-  const grown = growFrequentProgress(data);
+  const grown = [growFrequentProgress(data), settleFrequentProgress(data)].some(Boolean);
   if (!/hassani-frequent-(?:grammar-(?:mixed|part)|listening-(?:pdf|part)|reading-pdf)|hassani-pdf-v1:frequent:\w+:(?:source|shuffle):(?:1|1-2|1-2-3)"/.test(JSON.stringify(data))) return grown;
   const models = (window.HASSANI_MODELS_DATA?.frequent || []), old = oldFrequentParts(), prefix = 'hassani-pdf-v1:';
   if (!models.length) return grown;
@@ -4990,6 +5039,7 @@ function toggleLessonComplete(lessonId) {
     // Resolve links after developer updates, keeping independent practice progress.
     const originals = new Map(HASSANI_MAIN_SECTIONS.flatMap(({key}) =>
       data[key].flatMap(m => m.questions.map(q => [q.id, q]))));
+    const laterTexts = new Map((window.STEP_FREQUENT || []).flatMap(g => g.questions).filter(q => q.passageId && originals.get(q.ref)?.passage?.trim()).map(q => [q.passageId, originals.get(q.ref).passage]));
     for (const group of frequentParts()) {
       const {key, number, title, credit, pdf, page, topics} = group;
       const label = FREQUENT_SUB_SECTIONS.find(s => s.key === key).label;
@@ -5006,12 +5056,12 @@ function toggleLessonComplete(lessonId) {
           originalSourceUrl:original?.sourceUrl, sourceQuestionNumber:item.sourceQuestionNumber ?? null
         };
         if (!original) {
-          question.answer = item.options[item.correctIndex];
-          question.markedIndexes = [item.correctIndex];
-          question.gradable = true;
+          question.gradable = item.gradable !== false;
+          question.answer = question.gradable ? item.options[item.correctIndex] : '';
+          question.markedIndexes = question.gradable ? [item.correctIndex] : [];
           question.optionsSource = 'from_pdf';
           question.answerSource = 'frequent_pdf';
-          question.explanation ||= 'الإجابة واردة في ملف الأكثر تكرارًا.';
+          if (question.gradable) question.explanation ||= 'الإجابة واردة في ملف الأكثر تكرارًا.';
         }
         if (original && item.optionOrder && !original.devEdited) {
           question.options = item.optionOrder.map(i => original.options[i]);
@@ -5042,7 +5092,7 @@ function toggleLessonComplete(lessonId) {
         if (q.passageId && q.passage) passageTexts.set(q.passageId, q.passage);
       }
       for (const q of questions) {
-        if (q.passageId && !q.passageImage && !q.passage) q.passage = passageTexts.get(q.passageId);
+        if (q.passageId && !q.passageImage && !q.passage) q.passage = passageTexts.get(q.passageId) || laterTexts.get(q.passageId);
       }
       const model = {id, number, section:'frequent', targetSection:key, targetSectionLabel:label,
         sectionLabel:source, source, title, credit, isFrequent:true, questions, pdfUrl:`${pdf}#page=${page}`,
@@ -5162,7 +5212,7 @@ function toggleLessonComplete(lessonId) {
         '<p class="mt-4 text-sm leading-7" style="color:var(--text-secondary)">ابدأ التدريب أو استكمل محاولتك المحفوظة. يمكنك حفظ تقدمك والعودة إليه لاحقاً.' + (quizSec === 'reading' ? ' يظهر اسم القطعة قبل أسئلتها.' : '') + '</p>' +
         pieceNamesSummaryHtml +
         modelCreditHtml +
-        '<div class="subtle-box rounded-xl mt-4 p-3 text-sm">' + questions.length + ' سؤالاً · يفضّل حفظ النموذج قبل الاختبار.' + (generatedChoiceCount ? '<br><span class="text-amber-300">' + arabicCount(generatedChoiceCount, 'سؤال واحد', 'سؤالان', 'أسئلة', 'سؤالًا') + ' لها إجابة واحدة في الملف، فأضفنا لها خيارات للتدريب.</span>' : '') + (unscoredQuestionCount ? '<br><span class="text-amber-200">' + unscoredQuestionCount + ' سؤالاً لا يحدد المصدر إجابته؛ يظهر للتدريب خارج الدرجة وبنك الأخطاء.</span>' : '') + '</div>' +
+        '<div class="subtle-box rounded-xl mt-4 p-3 text-sm">' + questions.length + ' سؤالاً · يفضّل حفظ النموذج قبل الاختبار.<br>الأسئلة بنفس ترتيب الملف.' + (generatedChoiceCount ? '<br><span class="text-amber-300">' + arabicCount(generatedChoiceCount, 'سؤال واحد', 'سؤالان', 'أسئلة', 'سؤالًا') + ' لها إجابة واحدة في الملف، فأضفنا لها خيارات للتدريب.</span>' : '') + (unscoredQuestionCount ? '<br><span class="text-amber-200">' + unscoredQuestionCount + ' سؤالاً لا يحدد المصدر إجابته؛ يظهر للتدريب خارج الدرجة وبنك الأخطاء.</span>' : '') + '</div>' +
         (resume && !resume.completed ? '<div class="mt-4 rounded-xl p-3 text-sm border border-emerald-500/30 bg-emerald-500/10">تقدم محفوظ عند السؤال ' + (Number(resume.currentIndex || 0) + 1) + '، وأجبت عن ' + getQuizProgressAnsweredCount(resume, questions) + ' من ' + questions.length + '.</div>' : '') +
         '<div class="start-model-actions mt-6 flex flex-wrap gap-2">' +
           (resume && !resume.completed
@@ -5171,12 +5221,10 @@ function toggleLessonComplete(lessonId) {
           '<button type="button" data-quiz-close class="subtle-box rounded-xl px-4 py-3 text-sm font-semibold">إغلاق</button></div></section>';
     document.body.appendChild(overlay);
     const begin = (resumeSession) => {
-      const mixed = model.isFrequent && model.targetSection === 'grammar';
-      const ordered = mixed && !resumeSession ? pickRandomSample(questions, questions.length) : questions;
       overlay.remove();
       startRunner({
         mode: 'hassani_quiz', section: quizSec, sectionLabel: model.sectionLabel,
-        title: 'كويز: ' + model.title, lessonId: null, questions: ordered, modelId: model.id, resumeSession
+        title: 'كويز: ' + model.title, lessonId: null, questions, modelId: model.id, resumeSession
       });
     };
     overlay.addEventListener('click', (event) => {
@@ -5520,55 +5568,27 @@ function toggleLessonComplete(lessonId) {
       sectionLabel = secMeta.label;
       runnerSection = activeFullSectionTab;
     }
-    const isReadingSectionQuiz = !hassaniSearchAllSections && runnerSection === 'reading';
-    const isPassageBasedSectionQuiz = !hassaniSearchAllSections && ['reading', 'listening'].includes(runnerSection);
-    const openQuiz = (shufflePieces = false) => {
-      let orderedQuestions = questions;
-      let title = quizTitle;
-      let label = sectionLabel;
-      if (!hassaniSearchAllSections && runnerSection === 'grammar') {
-        orderedQuestions = pickRandomSample(questions, questions.length);
-      }
-      if (isPassageBasedSectionQuiz) {
-        if (shufflePieces) {
-          const grouped = hassaniPassageBlocks(questions);
-          for (let i = grouped.length - 1; i > 0; i--) {
-            const j = Math.floor(Math.random() * (i + 1));
-            [grouped[i], grouped[j]] = [grouped[j], grouped[i]];
-          }
-          orderedQuestions = grouped.flat();
-        }
-        if (activeHassaniGroup === 'frequent') {
-          title = quizTitle + (shufflePieces ? ' · ترتيب عشوائي' : ' · ترتيب الملف');
-        } else if (shufflePieces && isReadingSectionQuiz) {
-          title = 'كويز الريدنق — خلط القطع';
-          label = 'الريدنق · خلط القطع';
-        } else if (shufflePieces) title = 'كويز الاستماع — خلط المقاطع';
-        else if (isReadingSectionQuiz) title = 'كويز الريدنق — الترتيب الأصلي';
-      }
-      const config = {
-        mode: 'hassani_quiz', section: runnerSection, sectionLabel: label, title,
-        lessonId: null, questions: orderedQuestions,
-        progressKey: !hassaniSearchAllSections && activeHassaniGroup === 'frequent'
-          ? 'hassani-pdf-v1:frequent:' + runnerSection + ':' + (shufflePieces ? 'shuffle' : 'source') + ':' + models.map(m => m.number).join('-')
-          : undefined,
-        quizOrder: shufflePieces ? 'shuffled-passages' : 'original'
-      };
-      const saved = getSavedRunnerProgress(getRunnerProgressKey(config));
-      if (saved && !saved.completed) showRunnerResumeDialog(config, saved);
-      else startRunner(config);
+    const passages = !hassaniSearchAllSections && ['reading', 'listening'].includes(runnerSection), repeated = !hassaniSearchAllSections && activeHassaniGroup === 'frequent';
+    const numbers = models.map(m => m.number).join('-');
+    if (passages && repeated) quizTitle += ' · ترتيب الملف';
+    else if (passages && runnerSection === 'reading') quizTitle = 'كويز الريدنق — الترتيب الأصلي';
+    const config = {
+      mode: 'hassani_quiz', section: runnerSection, sectionLabel, title: quizTitle, lessonId: null, questions,
+      progressKey: repeated ? `hassani-pdf-v1:frequent:${runnerSection}:source:${numbers}` : undefined, quizOrder: 'original'
     };
-
-    if (isPassageBasedSectionQuiz) {
-      // Older attempts used a second key for shuffled sets.
-      const oldTitle = activeHassaniGroup === 'frequent' ? quizTitle + ' · ترتيب عشوائي'
-        : isReadingSectionQuiz ? 'كويز الريدنق — خلط القطع' : 'كويز الاستماع — خلط المقاطع';
-      const oldKey = activeHassaniGroup === 'frequent'
-        ? 'hassani-pdf-v1:frequent:' + runnerSection + ':shuffle:' + models.map(m => m.number).join('-')
-        : getRunnerProgressKey({mode:'hassani_quiz',section:runnerSection,quizOrder:'shuffled-passages',title:oldTitle});
-      if (getSavedRunnerProgress(oldKey)) return openQuiz(true);
+    const key = getRunnerProgressKey(config);
+    if (passages) {   // an attempt from when the passages could be mixed goes on in the order of the file
+      const mixed = repeated ? `hassani-pdf-v1:frequent:${runnerSection}:shuffle:${numbers}` : getRunnerProgressKey({ mode: 'hassani_quiz', section: runnerSection, quizOrder: 'shuffled-passages',
+        title: runnerSection === 'reading' ? 'كويز الريدنق — خلط القطع' : 'كويز الاستماع — خلط المقاطع' });
+      const old = getSavedRunnerProgress(mixed), now = getSavedRunnerProgress(key);
+      if (old) {
+        if (!now || Date.parse(old.savedAt || 0) > Date.parse(now.savedAt || 0)) state.runnerProgress[key] = { ...old, progressKey: key, title: config.title, sectionLabel };
+        clearRunnerProgress(mixed);
+      }
     }
-    openQuiz(false);
+    const saved = getSavedRunnerProgress(key);
+    if (saved && !saved.completed) showRunnerResumeDialog(config, saved);
+    else startRunner(config);
   }
 
   function toggleHassaniModelComplete(modelId) {
@@ -6323,21 +6343,6 @@ function shuffleRemainingPractice() {
   renderRunnerQuestion();
 }
 
-function hassaniPassageBlocks(questions) {
-  const keys = questions.map(q => `${q.modelId}::${q.passageId || q.pieceName || q.passage || q.sourcePage || q.page || q.id}`);
-  const last = new Map(keys.map((key, i) => [key, i]));
-  const blocks = [];
-  let start = 0, end = 0;
-  keys.forEach((key, i) => {
-    end = Math.max(end, last.get(key));
-    if (i !== end) return;
-    const passageBlock = keys[start];
-    blocks.push(questions.slice(start, i + 1).map(q => ({ ...q, passageBlock })));
-    start = i + 1;
-  });
-  return blocks;
-}
-
 function getRunnerProgressMap(){return {...state.runnerProgress}}
 function getRunnerProgressKey(config) {
   if (config && config.progressKey) return config.progressKey;
@@ -6590,25 +6595,28 @@ function startRunner(config) {
     const byKey = new Map(runnerQuestions.map(q => [questionKey(q), q]));
     const restored = savedOrder.map(key => byKey.get(key)).filter(Boolean);
     const restoredKeys = new Set(restored.map(questionKey));
-    if (config.mode === 'hassani_quiz' && config.quizOrder === 'shuffled-passages' && !config.resumeSession.manualShuffle) {
-      const groupKey = q => q.passageBlock || `${q.modelId}::${q.passageId || q.pieceName || q.passage || q.sourcePage || q.page || q.id}`;
-      const groups = new Map();
-      for (const q of [...restored, ...runnerQuestions]) groups.set(groupKey(q), []);
-      for (const q of runnerQuestions) groups.get(groupKey(q)).push(q);
-      runnerQuestions = Array.from(groups.values()).flat();
+    // A quiz of the models goes on in the order of the file, unless the student mixed it with the button.
+    if (config.mode === 'hassani_quiz' && !config.resumeSession.manualShuffle) {
+      const place = new Map(runnerQuestions.map((q, i) => [questionKey(q), i])), answers = config.resumeSession.answers || {};
+      if (restored.some((q, i) => i && place.get(questionKey(q)) < place.get(questionKey(restored[i - 1])))) {
+        const open = runnerQuestions.find(q => answers[q.id] === undefined) || runnerQuestions[0];
+        config = { ...config, resumeSession: { ...config.resumeSession, questionOrder: runnerQuestions.map(questionKey), currentIndex: runnerQuestions.indexOf(open) } };
+      }
     } else {
       runnerQuestions = [...restored, ...runnerQuestions.filter(q => !restoredKeys.has(questionKey(q)))];
     }
   }
   if (config.mode !== 'mock_quiz') {
-    const current = runnerQuestions.find(q => `${q.modelId || ''}::${q.id}` === savedOrder?.[config.resumeSession.currentIndex]);
+    const current = runnerQuestions.find(q => `${q.modelId || ''}::${q.id}` === config.resumeSession?.questionOrder?.[config.resumeSession.currentIndex]);
     const savedAnswers = config.resumeSession?.answers || {};
     const answered = runnerQuestions.filter(q => Object.hasOwn(savedAnswers, q.id) &&
       q.editRevision === config.resumeSession.editRevisions?.[q.id]);
-    const keep = new Set(uniqueQuizQuestions([...answered, ...runnerQuestions]));
+    // The files repeat some questions, and a quiz of the models asks each of them in its place.
+    const keep = new Set(config.mode === 'hassani_quiz' ? runnerQuestions : uniqueQuizQuestions([...answered, ...runnerQuestions]));
     runnerQuestions = [...new Set(runnerQuestions.filter(q => keep.has(q)))];
     if (current) {
-      const position = runnerQuestions.findIndex(q => quizQuestionKey(q) === quizQuestionKey(current));
+      const same = runnerQuestions.findIndex(q => q.id === current.id && q.modelId === current.modelId);
+      const position = same >= 0 ? same : runnerQuestions.findIndex(q => quizQuestionKey(q) === quizQuestionKey(current));
       config = { ...config, resumeSession: { ...config.resumeSession, currentIndex: Math.max(0, position) } };
     }
   }
