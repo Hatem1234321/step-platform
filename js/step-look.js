@@ -55,7 +55,8 @@
     plan: line(0, 4, 9, 7) + line(1, 16, 9, 28) + line(2, 4, 21, 7) + line(3, 16, 21, 20) + line(4, 4, 33, 7) + line(5, 16, 33, 25),
     mock: line(0, 4, 9, 40) + line(1, 4, 21, 24) + '<path class="tick" d="M25 35l6 6 13-14"/>',
     quick: line(0, 17, 7, 14) + line(1, 10.5, 20, 27) + line(2, 4, 33, 40),
-    hassani: line(0, 14, 7, 20) + line(1, 8, 20, 32) + line(2, 4, 33, 40)
+    hassani: line(0, 14, 7, 20) + line(1, 8, 20, 32) + line(2, 4, 33, 40),
+    words: line(0, 4, 8, 18) + line(1, 28, 8, 16) + line(2, 4, 21, 12) + line(3, 22, 21, 22) + line(4, 4, 34, 18) + line(5, 28, 34, 11)
   };
   const icon = k => `<svg class="glyph" viewBox="0 0 48 48" aria-hidden="true" focusable="false">${glyph[k]}</svg>`;
   const speech = n => Array.from({ length: n }, (_, i) => `<b style="--n:${i};--v:${(.3 + .7 * Math.abs(Math.sin(i * .92 + .5) * Math.cos(i * .37))).toFixed(2)}"></b>`).join('');
@@ -145,9 +146,9 @@
   }
 
   /* ---------- the subjects: each choice carries its glyph ---------- */
-  const SUBJECTS = '.plan-tab-btn,.mistake-tab-btn,.full-sec-btn,.freq-sub-btn';
+  const SUBJECTS = '.plan-tab-btn,.training-tab-btn,.mistake-tab-btn,.full-sec-btn,.freq-sub-btn';
   const dressTabs = () => $$(SUBJECTS).forEach(b => {
-    const k = b.dataset.sectionTab || b.dataset.mistakeTab || b.dataset.fullSec || b.dataset.freqSub;
+    const k = b.dataset.sectionTab || b.dataset.trainingTab || b.dataset.mistakeTab || b.dataset.fullSec || b.dataset.freqSub;
     if (glyph[k] && !$('.glyph', b)) b.insertAdjacentHTML('afterbegin', icon(k));
   });
   const relabel = new MutationObserver(dressTabs);   // the page rewrites some of these labels with fresh counts
@@ -293,8 +294,7 @@
     if (!v.ready || !v.player?.addEventListener) { if (tries < 80) setTimeout(onPlay, 250, frame, tries + 1); return; }
     v.player.addEventListener('onStateChange', e => { if (e.data === 3 && v === playing() && v.restoreAt && !v.loadingPanel) showVideoPreparation(v); });
   };
-  const lessons = $('#planSectionList');
-  if (lessons) {
+  for (const lessons of $$('#planSectionList,#trainingList')) {
     new MutationObserver(all => {
       for (const m of all) for (const n of m.addedNodes) { if (n.nodeType !== 1) continue; if (n.matches('[role=status][aria-label="جار تحضير تقدمك"]')) resume(n); else if (n.matches('iframe[src*="youtube.com/embed"]')) onPlay(n); }
       dressLessons();
@@ -303,9 +303,9 @@
   }
 
   /* ---------- outside the quiz: what you press takes its colour in place, and what it opens steps in at once ---------- */
-  const TABS = '[data-units-view],.plan-tab-btn,.mistake-tab-btn,.full-sec-btn,.freq-sub-btn,[data-grammar-tab],[data-reading-way],[data-listening-units-tab],[data-hassani-mistake-section],[data-plan-day],[data-day-picker-cat],[data-day-lesson-sec],[data-day-model-group],[data-day-model-sub],#emailTabLogin,#emailTabSignup';
+  const TABS = '[data-units-view],.plan-tab-btn,.training-tab-btn,.mistake-tab-btn,.full-sec-btn,.freq-sub-btn,[data-grammar-tab],[data-reading-way],[data-listening-units-tab],[data-hassani-mistake-section],[data-plan-day],[data-day-picker-cat],[data-day-lesson-sec],[data-day-model-group],[data-day-model-sub],#emailTabLogin,#emailTabSignup';
   const GROUPS = '#fullModelsSelectorCard,#frequentMainSelectorCard';
-  const LISTS = '#hassaniModelsList,#planSectionList,#mistakeSectionItems';
+  const LISTS = '#hassaniModelsList,#planSectionList,#trainingList,#mistakeSectionItems';
   $$('#modeDarkBtn,#emailTabLogin').forEach(b => { b.parentElement.dataset.look = 'tabs'; });
   const INK = '#modeDarkBtn,#modeLightBtn,.accent-swatch-btn,[onclick^="resetAccentColorToDefault"]';
   const DONE = `[data-hassani-complete-btn],[data-read-done],[data-listen-done],[data-day-lesson-done],[data-day-model-done],[data-toggle-task],${['toggleLessonComplete', 'confirmMarkLessonComplete', 'toggleDaySelectedLessonDone', 'toggleDaySelectedModelDone', 'toggleCustomTaskDone'].map(f => `[onclick*="${f}("]`).join(',')}`;
@@ -339,7 +339,7 @@
   if ($('#view-hassani')) new MutationObserver(() => { heed(); unpin(); }).observe($('#view-hassani'), { childList: true });
 
   const view = () => $('#mainApp section[id^=view-]:not(.hidden)');
-  const PANE = '#view-dashboard>.surface-card,#view-plan>.surface-card,#hassaniActiveGroupContent>.surface-card,#view-mocks>.surface-card,#view-mistakes>.surface-card,#view-feedback>.surface-card:not(:first-child),#view-plans>div>.surface-card:not(:first-child),#view-profile>.surface-card:not(:first-child)';
+  const PANE = '#view-dashboard>.surface-card,#view-plan>.surface-card,#view-training>.surface-card,#hassaniActiveGroupContent>.surface-card,#view-mocks>.surface-card,#view-mistakes>.surface-card,#view-feedback>.surface-card:not(:first-child),#view-plans>div>.surface-card:not(:first-child),#view-profile>.surface-card:not(:first-child)';
   // What was opened steps in, nearest first, a few milliseconds apart. A pane itself stays put, since its shade and its frost would flicker; what is written on it steps in.
   const arrive = blocks => {
     if (still.matches || !html.classList.contains('look')) return;

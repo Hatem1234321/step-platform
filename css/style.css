@@ -714,7 +714,7 @@ html.look #mainApp main .reading-ways button.accent-btn{background:color-mix(in 
 @media(min-width:1024px){html.look:not(.lite) #mainApp main .reading-ways button.surface-card{-webkit-backdrop-filter:var(--lens)!important;backdrop-filter:var(--lens)!important}html.look:not(.lite) #mainApp main .reading-ways button.accent-btn{-webkit-backdrop-filter:blur(16px) saturate(1.25);backdrop-filter:blur(16px) saturate(1.25)}}
 html.look #mainApp main .passage-list article button.accent-btn{background:var(--film),var(--sel)!important}
 html.look:not(.dark) #mainApp main :is(.reading-ways,.passage-list article) button.accent-btn{color:var(--ink)!important}
-html.look #mainApp main #planSectionList details[data-reading-list]{padding:0!important}
+html.look #mainApp main :is(#planSectionList,#trainingList) details[data-reading-list]{padding:0!important}
 .passage-list article h3 bdi{display:block;margin-top:2px;color:var(--text-secondary);font-size:.88em;font-weight:500;text-align:right}
 .passage-list article p{margin:0;color:var(--text-muted);font-size:.84rem;line-height:1.7}
 .reading-more{padding:14px 4px 0}

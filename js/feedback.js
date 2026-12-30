@@ -127,10 +127,11 @@ function stepReportButton(q,index,session={}){
      route.section=q?.examSection||runnerSession.section;
    }else if(view==='plan'){
      route.section=activePlanSection;
-     route.training=activePlanSection==='reading'?activeReadingTraining:activePlanSection==='grammar'?activeGrammarTraining:activePlanSection==='listening'&&activeListeningUnitsTab==='training';
      route.all=state.activeUnitsView==='all';
-     if(!route.training)route.lesson=document.querySelector('[data-lesson-trigger][aria-expanded="true"]')?.closest('[data-lesson-card]')?.dataset.lessonCard;
-     if(route.training&&activePlanSection==='listening')route.category=document.querySelector('[data-training-category][open]')?.dataset.trainingCategory;
+     route.lesson=document.querySelector('[data-lesson-trigger][aria-expanded="true"]')?.closest('[data-lesson-card]')?.dataset.lessonCard;
+   }else if(view==='training'){
+     route.section=activeTrainingTab;
+     if(route.section==='listening')route.category=document.querySelector('[data-training-category][open]')?.dataset.trainingCategory;
    }else if(view==='hassani'){
      const tab=document.querySelector('[data-freq-sub].accent-btn,[data-full-sec].accent-btn');
      route.frequent=!!tab?.dataset.freqSub;

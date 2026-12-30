@@ -4,7 +4,10 @@
  const text=(g,k)=>cfg.text?.[g]?.[k]||defaults[g][k];
  function order(g){
   const keys=Object.keys(defaults[g]);
-  return [...new Set([...(cfg.order?.[g]||[]),...keys])].filter(k=>keys.includes(k))
+  const kept=[...new Set(cfg.order?.[g]||[])].filter(k=>keys.includes(k));
+  // A part that is newer than the saved order stands after the one it follows by default.
+  keys.forEach((k,i)=>{if(!kept.includes(k))kept.splice(i?kept.indexOf(keys[i-1])+1:0,0,k)});
+  return kept
  }
  const $=s=>document.querySelector(s);
  function label(el,value){if(el&&el.textContent!==value)el.textContent=value}

@@ -101,7 +101,7 @@
 
   const ATTRIBUTES = ['placeholder', 'title', 'aria-label', 'alt', 'data-label', 'label'];
   // The PDF reader's text layer is the document itself; students' typing is theirs.
-  const SKIP = 'script,style,textarea,[contenteditable],.textLayer';
+  const SKIP = 'script,style,textarea,[contenteditable],.textLayer,[data-as-is]';
 
   function textNode(node) {
     const raw = node.data, parent = node.parentElement;

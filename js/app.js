@@ -420,9 +420,11 @@ function sanitizeStateObject(rawState) {
     completedQuizzes: Array.isArray(parsed.completedQuizzes) ? parsed.completedQuizzes : [],
     listenedLessons: Array.isArray(parsed.listenedLessons) ? parsed.listenedLessons : [],
     completedHassaniModels: Array.isArray(parsed.completedHassaniModels) ? parsed.completedHassaniModels : [],
+    synonyms: cleanSynonyms(parsed.synonyms),
     mistakes: {
       ...curriculumMistakes,
-      hassani: hassaniMistakes
+      hassani: hassaniMistakes,
+      words: (Array.isArray(rawMistakes.words) ? rawMistakes.words : []).filter(item => item && /^[a-z-]{1,60}$/.test(item.id))
     }
   };
 }
@@ -828,7 +830,7 @@ function forgetSession(id){
   if(id)localStorage.removeItem(ACCOUNT_DRAFT_PREFIX+id);
   ++accountLoadSequence;++cloudVersion;
   clearTimeout(cloudSyncTimer);stopRunnerTimer();
-  currentUser=null;loadedAccountId=null;runnerSession=runnerExitCheckpoint=null;
+  currentUser=null;loadedAccountId=null;runnerSession=runnerExitCheckpoint=wordCards=null;
   hasPendingCloudWrite=cloudError=isSyncingFromCloud=guestEnteredSetup=false;
   forceAuthGateScreen=true;
   removeOldData(id,true);window.resetReportReceipts?.();
@@ -1510,7 +1512,8 @@ function getDefaultState() {
       grammar: [],
       reading: [],
       listening: [],
-      hassani: []
+      hassani: [],
+      words: []
     }
   };
 }
@@ -1519,9 +1522,6 @@ let state = getDefaultState();
 let activeNav = 'dashboard';
 let activePlanSection = 'grammar';
 state.activePlanSection = 'grammar';
-let activeReadingTraining = false;
-let activeGrammarTraining = false;
-let activeListeningUnitsTab = 'strategies';
 let expandedLessonId = null;
 let activeLessonVideo = null;
 let youtubeApiScript = null;
@@ -2692,6 +2692,7 @@ function getNavIconHtmlForKey(key) {
   if (key === 'faq') return '<svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4h10a3 3 0 0 1 3 3v6a3 3 0 0 1-3 3h-2l-3 3v-3"/><path d="M6 9h8a3 3 0 0 1 3 3v5a3 3 0 0 1-3 3H7l-4 3v-4.5A3 3 0 0 1 2 16V12a3 3 0 0 1 3-3h1Z"/><path d="M7 13h5m-5 3h3"/></svg>';
   if (key === 'feedback') return '<svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 4h16v13H9l-5 4V4Z"/><path d="M8 9h8m-8 4h5"/></svg>';
   if (key === 'plans') return CALENDAR_PLAN_ICON_SVG;
+  if (key === 'training') return TRAINING_ICON;
   if (key === 'hassani') return HASSANI_STACK_ICON_SVG;
   if (key === 'mocks') return MOCK_SECTION_ICON_SVG;
   if (key === 'links') return LINK_SECTION_ICON_SVG;
@@ -2783,13 +2784,12 @@ function ensureExtraViewsExist() {
 
 function openFAQDestination(destination) {
   const [view, section, lesson] = destination.split(':');
-  if (view === 'plan' && section) {
-    activePlanSection = state.activePlanSection = section.replace(/-training$/, '');
+  if (view === 'plan' && /-training$/.test(section || '')) {   // the practice stood among the lessons once, and the answers and old plans still say so
+    openTrainingTab(section.replace(/-training$/, ''));
+  } else if (view === 'plan' && section) {
+    activePlanSection = state.activePlanSection = section;
     state.activeUnitsView = 'all';
     expandedLessonId = lesson || null;
-    activeReadingTraining = false;
-    activeGrammarTraining = section === 'grammar-training';
-    activeListeningUnitsTab = section === 'listening-training' ? 'training' : 'strategies';
     saveState();
     navigateTo('plan');
     if (lesson) document.querySelector('[data-lesson-card="' + CSS.escape(lesson) + '"]')?.scrollIntoView({block:'start'});
@@ -2837,6 +2837,7 @@ const PDF_FILES = {
     heights: 'cbabbaaaababbbbabbbbababaabaaaababbabbaaabaabaabbbbaaabbbbabbbbbaabaaaaabaabaaabbababbabbaaabbbbababaaaabbabbababbbbbbbaabbbaabbbbbbaabbabbbabaabaaaabbabababbababababbabbbabaaabbbaabaaababadaaaaaaaaaaaaaaaaaaaaaaef' },
   'استماع مكرر_ 04 _.pdf': { key: 'frequent-listening', bytes: 744714, title: 'الاستماع الأكثر تكرارًا', badge: 'محلول', pages: 19, mega: 1, text: 'frequent-listening' },
   'نموذج_52__angel_.pdf': { key: 'model-52', bytes: 716181, title: 'نموذج 52 · angel', badge: 'محلول', pages: 39, mega: 1, text: 'model-52' },
+  'مترادفات ستيب 1448.pdf': { key: 'synonyms', bytes: 529109, title: 'مترادفات ستيب 1448', badge: 'محلول', pages: 5, mega: 1, text: 'synonyms' },
   'نموذج_52__angel__غير_محلول.pdf': { key: 'model-52-blank', bytes: 437664, title: 'نموذج 52 · angel', badge: 'غير محلول', pages: 39, mega: 1, text: 'model-52-blank' },
   'reading-practice.pdf': { key: 'practice', bytes: 420490, title: 'قطع محاكية من إعداد المنصة', badge: 'محلول', pages: 20, mega: 1, text: 'practice' },
   'reading-practice-blank.pdf': { key: 'practice-blank', bytes: 392781, title: 'قطع محاكية من إعداد المنصة', badge: 'غير محلول', pages: 20, mega: 1, text: 'practice' }
@@ -3125,6 +3126,7 @@ function repairSidebarOnce() {
       { key: 'dashboard', label: 'الرئيسية' },
       { key: 'plan', label: 'الخطة والوحدات' },
       { key: 'hassani', label: 'نماذج الحساني' },
+      { key: 'training', label: 'التدريب' },
       { key: 'mocks', label: 'اختبارات محاكية' },
       { key: 'links', label: 'روابط تهمك' },
       { key: 'faq', label: 'الأسئلة الشائعة' },
@@ -3147,6 +3149,7 @@ function repairSidebarOnce() {
         else if (rawText.includes('الخطة والوحدات')) key = 'plan';
         else if (rawText === 'الخطط') key = 'plans';
         else if (rawText.includes('الحساني')) key = 'hassani';
+        else if (rawText === 'التدريب') key = 'training';
         else if (rawText.includes('محاكية')) key = 'mocks';
         else if (rawText.includes('روابط')) key = 'links';
         else if (rawText.includes('الأخطاء')) key = 'mistakes';
@@ -3176,7 +3179,7 @@ function repairSidebarOnce() {
       let btn = keptByKey.get(item.key);
       const iconHtml = getNavIconHtmlForKey(item.key);
 
-      if (!btn || item.key === 'hassani' || item.key === 'plans' || item.key === 'faq' || item.key === 'feedback') {
+      if (!btn || item.key === 'hassani' || item.key === 'training' || item.key === 'plans' || item.key === 'faq' || item.key === 'feedback') {
         if (!btn) {
           btn = document.createElement('button');
           btn.type = 'button';
@@ -3243,8 +3246,8 @@ function positionLinksAboveSettings() {
 const tabCallText = /^(\w+)\(\s*((?:'[^'\\]*'|\d+)?(?:\s*,\s*(?:'[^'\\]*'|\d+))*)\s*\)$/;
 const TAB_STEPS = {
   navigateTo: view => navigateTo(view), openPlanModel: id => window.openPlanModel(id), openPlanTask: go => openPlanTask(go),
-  openListeningTraining: id => { openFAQDestination('plan:listening-training'); openListeningTraining(id); }, jumpToLesson: (section, id) => jumpToLesson(section, id), openLessonQuiz: (section, id) => openLessonQuiz(section, id),
-  switchPlanSection: section => switchPlanSection(section), setUnitsView: view => setUnitsView(view), setListeningUnitsTab: tab => setListeningUnitsTab(tab),
+  openListeningTraining: id => { openTrainingTab('listening'); openListeningTraining(id); }, openTrainingTab: tab => openTrainingTab(tab), openWordGroup: group => { openTrainingTab('words'); openWordGroup(group); }, openWordMistakes: () => openWordMistakes(), continueWordQuiz: (group, ask) => continueWordQuiz(group, ask), jumpToLesson: (section, id) => jumpToLesson(section, id), openLessonQuiz: (section, id) => openLessonQuiz(section, id),
+  switchPlanSection: section => switchPlanSection(section), setUnitsView: view => setUnitsView(view), setListeningUnitsTab: tab => tab === 'training' ? openTrainingTab('listening') : TAB_STEPS.openTraining('listening', 'lessons'),
   switchMistakeTab: tab => switchMistakeTab(tab), switchHassaniMistakeSection: section => switchHassaniMistakeSection(section), launchMistakeSectionQuiz: () => launchMistakeSectionQuiz(),
   openSectionMock: part => { if (Object.hasOwn(EXAM_PARTS, part)) openSectionMock(part); }, openCustomMock: () => openCustomMock(), continueCustomMock: () => continueCustomMock(),
   launchMockExam: count => launchMockExam(count), startNewMockExam: count => startNewMockExam(count), openFAQDestination: place => openFAQDestination(place),
@@ -3266,7 +3269,7 @@ const TAB_STEPS = {
   },
   // The windows that stand before a quiz: the new tab opens the same window, then presses the same button in it.
   pressStart: key => { if (START_KEYS.includes(key)) document.querySelector(`[data-${key}]`)?.click(); },
-  openTraining: (section, tab) => { navigateTo('plan'); switchPlanSection(section); tabPress('[data-grammar-tab]', 'grammarTab', tab); },
+  openTraining: (section, tab) => { if (tab === 'training') openTrainingTab(section); else { navigateTo('plan'); switchPlanSection(section); } },
   openRule: rule => { TAB_STEPS.openTraining('grammar', 'training'); tabPress('[data-rule]', 'rule', rule); },
   openSkill: skill => { TAB_STEPS.openReadingWay('skills'); tabPress('[data-skill]', 'skill', skill); },
   openReadingWay: way => { TAB_STEPS.openTraining('reading', 'training'); tabPress('[data-reading-way]', 'readingWay', way); },
@@ -3295,7 +3298,6 @@ function tabStepsOf(target) {
     const group = document.querySelector('[data-freq-sub].accent-btn') ? 'frequent' : 'full', on = document.querySelector(group === 'frequent' ? '[data-freq-sub].accent-btn' : '[data-full-sec].accent-btn');
     return [['openModels', group, on?.dataset.freqSub || on?.dataset.fullSec || '', '', 'section']];
   }
-  if (data.grammarTab) return [['openTraining', activePlanSection, data.grammarTab]];
   if (data.rule) return [['openRule', data.rule]];
   if (data.listenTrain) return [['openListeningTraining', data.listenTrain]];
   if (data.skill) return [['openSkill', data.skill]];
@@ -3323,7 +3325,7 @@ function tabStepsOf(target) {
     const [, name, list] = said, args = [...list.matchAll(/'([^']*)'|(\d+)/g)].map(m => m[2] === undefined ? m[1] : Number(m[2]));
     if (name === 'toggleLessonAccordion') return [['jumpToLesson', activePlanSection, args[0]]];
     if (!Object.hasOwn(TAB_STEPS, name)) return null;
-    const before = { switchPlanSection: [['navigateTo', 'plan']], setUnitsView: [['navigateTo', 'plan'], ['switchPlanSection', activePlanSection]], setListeningUnitsTab: [['navigateTo', 'plan'], ['switchPlanSection', 'listening']],
+    const before = { switchPlanSection: [['navigateTo', 'plan']], setUnitsView: [['navigateTo', 'plan'], ['switchPlanSection', activePlanSection]],
       switchMistakeTab: [['navigateTo', 'mistakes']], switchHassaniMistakeSection: [['navigateTo', 'mistakes'], ['switchMistakeTab', 'hassani']],
       openSectionMock: [['navigateTo', 'mocks']], openCustomMock: [['navigateTo', 'mocks']], continueCustomMock: [['navigateTo', 'mocks']],
       launchMockExam: [['navigateTo', 'mocks']], startNewMockExam: [['navigateTo', 'mocks']] }[name] || [];
@@ -3395,7 +3397,7 @@ function tellTabs() {
   tabsTimer = setTimeout(() => { tabsTimer = 0; const owner = tabOwner(); if (owner) try { otherTabs.postMessage({ owner, state: JSON.stringify(state) }); } catch { /* the other tabs keep what they have */ } }, 60);
 }
 function showTabsChange() {
-  if (!tabsStale || document.hidden || runnerSession || activeLessonVideo || pdfReader?.isOpen()) return;
+  if (!tabsStale || document.hidden || runnerSession || wordCards || activeLessonVideo || pdfReader?.isOpen()) return;
   tabsStale = false; applyAppearance(); renderAll();
 }
 if (otherTabs) {
@@ -3416,7 +3418,7 @@ if (otherTabs) {
 }
 /* tabs:end */
 function navigateTo(view, { recordHistory = true, keepModels = false } = {}) {
-  const allViews = ['dashboard', 'plan', 'plans', 'mistakes', 'mocks', 'links', 'faq', 'feedback', 'profile', 'settings', 'hassani'];
+  const allViews = ['dashboard', 'plan', 'training', 'plans', 'mistakes', 'mocks', 'links', 'faq', 'feedback', 'profile', 'settings', 'hassani'];
   if (!allViews.includes(view)) return;
   const previousView = activeNav;
   if (view === 'hassani' && view !== previousView && recordHistory && !keepModels) window.startHassaniAtGrammar?.();
@@ -3457,6 +3459,7 @@ function navigateTo(view, { recordHistory = true, keepModels = false } = {}) {
 
   if (view === 'dashboard') renderDashboard();
   else if (view === 'plan') renderPlanSection();
+  else if (view === 'training') renderTrainingSection();
   else if (view === 'plans') renderPlansSection();
   else if (view === 'mistakes') renderMistakesSection();
   else if (view === 'mocks') renderMocksSection();
@@ -3489,6 +3492,7 @@ function goBackInApp() {
 
 window.addEventListener('popstate', event => {
   if (closePdfFromHistory()) return;
+  if (closeWordCards({ fromHistory: true })) return;
   if (runnerSession) {
     void saveAndExitReadingQuiz({ fromHistory: true });
     return;
@@ -3607,7 +3611,7 @@ function siteFooterHtml() {
       </div>
 
       <div class="subtle-box rounded-xl px-4 py-3 text-xs leading-relaxed" style="color: var(--text-secondary);">
-        نماذج القراءة والقرامر والاستماع من ملفات الحساني: إعداد وترجمة عبدالله الحساني، بإشراف الأستاذة فاطم، وتأسيس الأكاديمية للمهندس أنور. النموذج 52 (قرامر 45 وريدنق 50): جمع وترتيب angel (@Real_MaL4Kx9)، قناة t.me/STEP_5117، وحقوقه لـ angel. حقوق المواد لأصحابها.
+        نماذج القراءة والقرامر والاستماع من ملفات الحساني: إعداد وترجمة عبدالله الحساني، بإشراف الأستاذة فاطم، وتأسيس الأكاديمية للمهندس أنور. النموذج 52 (قرامر 45 وريدنق 50): جمع وترتيب angel (@Real_MaL4Kx9)، قناة t.me/STEP_5117، وحقوقه لـ angel. مترادفات ستيب 1448: إعداد وتنسيق @Reenoo707، وكتابة وترجمة عبدالله الحساني. حقوق المواد لأصحابها.
       </div>
 
       <div class="subtle-box rounded-xl px-4 py-3 text-xs leading-relaxed" style="color: var(--text-secondary);">
@@ -3939,7 +3943,7 @@ function closeQuizReportModal() {
 function goToMistakesFromReport() {
   const modal = document.getElementById('quizReportModal');
   const section = modal?.querySelector('#reportGoMistakesBtn')?.dataset.mistakeSection;
-  if (['grammar', 'reading', 'listening', 'hassani'].includes(section)) activeMistakeTab = section;
+  if (MISTAKE_PARTS.includes(section)) activeMistakeTab = section;
   const part = modal?.querySelector('#reportGoMistakesBtn')?.dataset.mistakePart;
   if (section === 'hassani' && ['grammar', 'reading', 'listening'].includes(part)) activeHassaniMistakeSection = part;
   if (modal) modal.classList.add('hidden');
@@ -4452,7 +4456,6 @@ function renderDashboard() {
 }
 
 function jumpToLesson(section, lessonId) {
-  activeGrammarTraining = activeReadingTraining = false; activeListeningUnitsTab = 'strategies';   // the lessons, and not the practice that was open last
   activePlanSection = section;
   state.activePlanSection = section;
   saveState();
@@ -4644,13 +4647,6 @@ function markAudioListened(lessonId) {
   }
 }
 
-function setListeningUnitsTab(tab) {
-  if (!['strategies', 'training'].includes(tab)) return;
-  activeListeningUnitsTab = tab;
-  expandedLessonId = null;
-  renderPlanSection();
-}
-
 function renderListeningTrainingLinks(container) {
   const links = Array.isArray(window.LISTENING_TRAINING_LINKS) ? window.LISTENING_TRAINING_LINKS : [];
   if (!links.length) {
@@ -4706,16 +4702,6 @@ function renderPlanSection() {
   }
   state.activePlanSection = activePlanSection;
   const unitsView = state.activeUnitsView === 'all' ? 'all' : 'plan';
-  // Keep the plan/all-units selector visible while browsing listening training.
-  const listeningTrainingActive = activePlanSection === 'listening' && activeListeningUnitsTab === 'training';
-  document.getElementById('unitsViewToggle')?.classList.remove('hidden');
-  const listeningSubTabs = document.getElementById('listeningUnitsSubTabs');
-  listeningSubTabs?.classList.toggle('hidden', activePlanSection !== 'listening');
-  document.querySelectorAll('[data-listening-units-tab]').forEach(btn => {
-    const active = btn.dataset.listeningUnitsTab === activeListeningUnitsTab;
-    btn.className = `py-2.5 px-3 rounded-xl text-xs sm:text-sm font-semibold cursor-pointer transition ${active ? 'accent-btn' : 'subtle-box'}`;
-    btn.setAttribute('aria-pressed', String(active));
-  });
   document.querySelectorAll('[data-units-view]').forEach(btn => {
     const active = btn.dataset.unitsView === unitsView;
     btn.className = `py-2.5 px-4 rounded-xl text-xs sm:text-sm font-semibold cursor-pointer transition ${active ? 'accent-btn' : 'subtle-box'}`;
@@ -4733,34 +4719,6 @@ function renderPlanSection() {
   const items = unitsView === 'all' ? allItems : getPlannedLessonsForSection(activePlanSection);
   const container = document.getElementById('planSectionList');
   if (!container) return;
-
-  const practiceTabs = document.getElementById('grammarUnitsSubTabs');
-  const reading = activePlanSection === 'reading';
-  practiceTabs.hidden = !reading && activePlanSection !== 'grammar';
-  const practiceSelected = reading ? activeReadingTraining : activeGrammarTraining;
-  for (const button of practiceTabs.querySelectorAll('button')) {
-    const training = button.dataset.grammarTab === 'training';
-    const selected = training === practiceSelected;
-    const key = (reading ? 'reading' : 'grammar') + (training ? 'Practice' : 'Lessons');
-    button.innerHTML = stepLayout.button(key);
-    button.className = (selected ? 'accent-btn' : 'subtle-box') + ' rounded-xl p-3 text-sm font-bold';
-    button.setAttribute('aria-pressed', String(selected));
-    button.onclick = () => {
-      if (reading) activeReadingTraining = training;
-      else activeGrammarTraining = training;
-      renderPlanSection();
-    };
-  }
-  if (!practiceTabs.hidden && practiceSelected) {
-    if (reading) renderReadingPractice(container);
-    else renderGrammarTraining(container);
-    return;
-  }
-  if (listeningTrainingActive) {
-    renderListeningTrainingLinks(container);
-    applySectionFade();
-    return;
-  }
 
   if (!items.length) {
     const isPlanEmpty = unitsView === 'plan';
@@ -6622,7 +6580,7 @@ function startRunner(config) {
   }
   if (config.mode !== 'mock_quiz') runnerQuestions = runnerQuestions.map(withQuizChoices);
   // The questions of a custom exam are kept as they stood on the screen, with their choices in order already.
-  const keptOrders = !['mock_quiz', 'custom_quiz'].includes(config.mode) && config.resumeSession?.choiceOrders;
+  const keptOrders = !['mock_quiz', 'custom_quiz'].includes(config.mode) && (config.resumeSession || config).choiceOrders;   // a new quiz may come with its choices mixed already
   if (keptOrders) runnerQuestions = runnerQuestions.map(q => orderQuizChoices(q, keptOrders[`${q.modelId || ''}::${q.id}`]));
   const questionOrder = runnerQuestions.map(q => `${q.modelId || ''}::${q.id}`);
   if (config.resumeSession) {
@@ -6675,7 +6633,8 @@ function startRunner(config) {
       mode: config.mode, section: config.section, sectionLabel: config.sectionLabel, title: config.title,
       lessonId: config.lessonId, questions: runnerQuestions, questionOrder, currentIndex: 0, answers: {}, finished: false,
       modelId: config.modelId || null, progressKey, flaggedIds: [], partElapsedSeconds: 0,
-      partDurations: config.partDurations || null, kind: config.kind || null, limitSeconds: config.limitSeconds || 0, late: Boolean(config.late)
+      partDurations: config.partDurations || null, kind: config.kind || null, limitSeconds: config.limitSeconds || 0, late: Boolean(config.late),
+      ...(config.choiceOrders ? { choiceOrders: config.choiceOrders } : {})
     };
   }
   const quizView = ensureQuizRunnerView(config.mode === 'mock_quiz');
@@ -7438,7 +7397,7 @@ function renderRunnerQuestion() {
               <span class="font-en w-7 h-7 rounded-lg elevated-box text-xs font-bold flex items-center justify-center shrink-0">
                 ${letters[idx] || String.fromCharCode(65 + idx)}
               </span>
-              <span class="font-en text-sm sm:text-base break-words whitespace-pre-line" dir="auto">${escapeHtml(opt)}</span>
+              <span class="font-en text-sm sm:text-base break-words whitespace-pre-line" dir="auto"${q.synonym ? ' data-as-is' : ''}>${escapeHtml(opt)}</span>
             </div>
             <div class="shrink-0">${statusTag}</div>
           </button>
@@ -7450,9 +7409,9 @@ function renderRunnerQuestion() {
     ${hasAnswered ? `
       <div class="rounded-xl p-4 space-y-1.5 border ${!isGradable ? 'border-slate-400/30 bg-slate-400/5' : isCorrect ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-200' : 'border-rose-500/35 bg-rose-500/10 text-rose-200'}">
         <div class="text-xs font-bold">
-          ${!isGradable ? 'لا يحدد الملف إجابة صحيحة لهذا السؤال؛ لن يدخل في الدرجة أو بنك الأخطاء.' : isCorrect ? 'إجابة صحيحة — أحسنت!' : 'إجابة غير صحيحة — تم حفظ السؤال تلقائياً في بنك الأخطاء'}
+          ${!isGradable ? 'لا يحدد الملف إجابة صحيحة لهذا السؤال؛ لن يدخل في الدرجة أو بنك الأخطاء.' : isCorrect ? 'إجابة صحيحة — أحسنت!' : q.synonym ? 'غير صحيحة، وحُفظت الكلمة في بنك الأخطاء' : 'إجابة غير صحيحة — تم حفظ السؤال تلقائياً في بنك الأخطاء'}
         </div>
-        ${explanationOf(q) ? `${q.section === 'grammar' ? '<strong class="text-xs">شرح الإجابة</strong>' : ''}
+        ${q.synonym ? wordAnswer(q.synonym) : explanationOf(q) ? `${q.section === 'grammar' ? '<strong class="text-xs">شرح الإجابة</strong>' : ''}
         <p class="text-sm leading-relaxed" dir="rtl">${escapeHtml(explanationOf(q))}</p>` : ''}
       </div>
       ${answerHelp(q, chosenIndex)}
@@ -7531,6 +7490,7 @@ function selectRunnerOption(optionIdx) {
 }
 // A wrong answer goes to the bank of mistakes with the question as it was asked.
 function keepPracticeMistake(q, optionIdx) {
+  if (q.synonym) return noteWordAnswer(q, optionIdx);
   const isGradable = isGradableQuizQuestion(q);
   const isCorrect = isGradable && optionIdx === q.correctIndex;
 
@@ -7709,8 +7669,9 @@ function exitRunnerToPlatform(shouldRerender = true) {
 /* =====================================================================
    بنك الأخطاء
 ===================================================================== */
+const MISTAKE_PARTS = ['grammar', 'reading', 'listening', 'hassani', 'words'];
 function updateMistakeCounts() {
-  const total = ['grammar', 'reading', 'listening', 'hassani'].reduce((sum, section) =>
+  const total = MISTAKE_PARTS.reduce((sum, section) =>
     sum + (state.mistakes?.[section]?.length || 0), 0);
   for (const id of ['sidebarMistakesTotal', 'profileMistakesCount', 'statMistakesTotal']) {
     const counter = document.getElementById(id);
@@ -7733,7 +7694,7 @@ function noteMistakeSuccess(section, questionId) {
 }
 
 function addQuestionToMistakes(section, questionObj, userChoiceIdx) {
-  const sec = ['grammar', 'reading', 'listening', 'hassani'].includes(section) ? section : 'grammar';
+  const sec = MISTAKE_PARTS.includes(section) ? section : 'grammar';
   if (!state.mistakes[sec]) state.mistakes[sec] = [];
 
   const existingIdx = state.mistakes[sec].findIndex(m => m.id === questionObj.id);
@@ -7753,18 +7714,19 @@ function addQuestionToMistakes(section, questionObj, userChoiceIdx) {
 }
 
 function removeQuestionFromMistakes(section, questionId) {
-  const sec = ['grammar', 'reading', 'listening', 'hassani'].includes(section) ? section : 'grammar';
+  const sec = MISTAKE_PARTS.includes(section) ? section : 'grammar';
   if (!Array.isArray(state.mistakes[sec])) return;
   state.mistakes[sec] = state.mistakes[sec].filter(m => m.id !== questionId);
   updateMistakeCounts();
 }
 
 function switchMistakeTab(tab) {
-  activeMistakeTab = ['grammar', 'reading', 'listening', 'hassani'].includes(tab) ? tab : 'grammar';
+  activeMistakeTab = MISTAKE_PARTS.includes(tab) ? tab : 'grammar';
   renderMistakesSection();
 }
 
 function launchMistakeSectionQuiz() {
+  if (activeMistakeTab === 'words') { reviewWordMistakes(); return; }
   startMistakesReview(activeMistakeTab === 'hassani' ? activeHassaniMistakeSection : activeMistakeTab, activeMistakeTab === 'hassani');
 }
 
@@ -7777,7 +7739,7 @@ function clearMistakeItem(section, questionId) {
   removeQuestionFromMistakes(section, questionId);
   saveState();
   renderMistakesSection();
-  showToast('تمت إزالة السؤال من بنك الأخطاء.');
+  showToast(section === 'words' ? 'تمت إزالة الكلمة من بنك الأخطاء.' : 'تمت إزالة السؤال من بنك الأخطاء.');
 }
 
 const shownMistakes = () => activeMistakeTab === 'hassani'
@@ -7795,10 +7757,11 @@ function renderMistakesSection() {
     grammar: (state.mistakes.grammar || []).filter(q => q.sourceType !== 'hassani_model').length,
     reading: (state.mistakes.reading || []).filter(q => q.sourceType !== 'hassani_model').length,
     listening: (state.mistakes.listening || []).filter(q => q.sourceType !== 'hassani_model').length,
+    words: (state.mistakes.words || []).length,
     hassani: (state.mistakes.hassani || []).length + ['grammar', 'reading', 'listening'].reduce((sum, section) => sum + (state.mistakes[section] || []).filter(item => item.sourceType === 'hassani_model').length, 0)
   };
 
-  const labels = { grammar: 'القرامر', reading: 'الريدنق', listening: 'الاستماع', hassani: 'نماذج الحساني' };
+  const labels = { grammar: 'القرامر', reading: 'الريدنق', listening: 'الاستماع', hassani: 'نماذج الحساني', words: 'المترادفات' };
   document.querySelectorAll('[data-mistake-tab]').forEach(btn => {
     const section = btn.dataset.mistakeTab;
     if (labels[section]) btn.textContent = `${labels[section]} (${counts[section] || 0})`;
@@ -7818,6 +7781,8 @@ function renderMistakesSection() {
 
   const container = document.getElementById('mistakeSectionItems') || document.getElementById('mistakesList');
   if (!container) return;
+  document.getElementById('startSectionMistakeQuizBtn').textContent = activeMistakeTab === 'words' ? 'راجع الكلمات' : 'بدء كويز أخطاء القسم';
+  if (activeMistakeTab === 'words') { renderWordMistakes(container); return; }
 
   if (!list.length) {
     container.innerHTML = `
@@ -8300,7 +8265,7 @@ function renderAll() {
   bindTopTitleToDashboard();
 
   // Normalize static inline display styles from the HTML snapshot on first load.
-  const allViews = ['dashboard', 'plan', 'plans', 'mistakes', 'mocks', 'links', 'faq', 'feedback', 'profile', 'settings', 'hassani'];
+  const allViews = ['dashboard', 'plan', 'training', 'plans', 'mistakes', 'mocks', 'links', 'faq', 'feedback', 'profile', 'settings', 'hassani'];
   allViews.forEach(view => {
     const section = document.getElementById(`view-${view}`);
     if (!section) return;
@@ -8327,6 +8292,7 @@ function renderAll() {
 
   if (activeNav === 'dashboard') renderDashboard();
   else if (activeNav === 'plan') renderPlanSection();
+  else if (activeNav === 'training') renderTrainingSection();
   else if (activeNav === 'plans') renderPlansSection();
   else if (activeNav === 'mistakes') renderMistakesSection();
   else if (activeNav === 'mocks') renderMocksSection();

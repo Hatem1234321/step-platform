@@ -138,16 +138,15 @@
    document.body.append(note);
    return status('تعذّر تحديد المكان بدقة')
   }else if(state.onboarded){
+   if(view==='plan'&&route.training)view='training';   // a report from when the practice stood among the lessons
+   if(view==='training'&&Object.hasOwn(TRAINING_TABS,route.section))activeTrainingTab=route.section;
    if(view==='plan'&&sections.includes(route.section)){
     activePlanSection=state.activePlanSection=route.section;
     state.activeUnitsView=route.lesson||route.all?'all':'plan';
-    activeReadingTraining=route.section==='reading'&&!!route.training;
-    activeGrammarTraining=route.section==='grammar'&&!!route.training;
-    activeListeningUnitsTab=route.section==='listening'&&route.training?'training':'strategies';
     expandedLessonId=typeof route.lesson==='string'?route.lesson:null;
    }
    if(view==='mistakes'){
-    if(['grammar','reading','listening','hassani'].includes(route.section))activeMistakeTab=route.section;
+    if(MISTAKE_PARTS.includes(route.section))activeMistakeTab=route.section;
     if(sections.includes(route.subject))activeHassaniMistakeSection=route.subject
    }
    if(view==='plans'&&Number.isInteger(route.day)&&route.day>=1&&route.day<=90){
@@ -171,12 +170,15 @@
     if(route.model&&!button)notice='النموذج غير متاح الآن، فُتح قسمه'
    }else if(view==='plan'){
     if(route.lesson)target=pick('[data-lesson-card]','lessonCard',route.lesson);
+    if(route.lesson&&!target)notice='تعذّر العثور على العنصر، فُتح قسمه';
+    target=target||document.querySelector('#planSectionList')
+   }else if(view==='training'){
     if(route.category){
       target=pick('[data-training-category]','trainingCategory',route.category);
       if(target)target.open=true;
+      else notice='تعذّر العثور على العنصر، فُتح قسمه'
     }
-    if((route.lesson||route.category)&&!target)notice='تعذّر العثور على العنصر، فُتح قسمه';
-    target=target||document.querySelector('#planSectionList')
+    target=target||document.querySelector('#trainingList')
    }else if(view==='faq'&&/^step-faq-\d+(-\d+)?$/.test(route.faq)){
     const group=route.faq.split('-').slice(0,3).join('-');
     for(const id of new Set([group,route.faq])){

@@ -1,0 +1,75 @@
+/* The STEP synonyms: their page, the cards, and their part of the bank of mistakes. */
+.words-stand p{font-size:1.08rem;line-height:1.7}
+.words-stand small{display:block;margin-top:9px;font-size:.88rem;color:var(--text-secondary)}
+.words-acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+#mainApp main .words-acts>*{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:8px 16px;border-radius:12px;font-size:.92rem;font-weight:600;cursor:pointer}
+.word-track{position:relative;height:6px;margin-top:8px;border-radius:6px;overflow:hidden;background:color-mix(in srgb,var(--text-primary) 11%,transparent)}
+.word-track i{position:absolute;inset-block:0;inset-inline-start:0;border-radius:inherit;background:color-mix(in srgb,var(--accent-text) 46%,transparent);transition:width .2s ease-out}
+.word-track i+i,.word-cards .word-track i{background:var(--accent-text)}
+.word-group small{display:block;margin-top:2px;font-size:.88rem;line-height:1.7;color:var(--text-secondary)}
+html.look #mainApp main .rule-training-grid>.word-group>p{margin:12px 0 0}
+.word-group .word-track{align-self:stretch;margin:8px 0 16px}
+
+/* cards */
+.word-cards{display:grid;grid-template-rows:auto minmax(max-content,1fr) auto;gap:12px;width:100%;max-width:720px;margin:0 auto}
+#quizRunnerView[data-runner-layout=cards]:not(.hidden){display:grid;grid-template-rows:minmax(100%,auto);height:100dvh;min-height:0;overflow-y:auto;padding:16px}
+.word-cards>*{border:1px solid var(--rim,var(--border-color));border-radius:20px}
+.word-cards>header{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px 16px;padding:14px 18px 16px}
+.word-cards h1{font-size:1.12rem;font-weight:600;line-height:1.5}
+.word-cards>header p{font-size:.92rem;color:var(--text-secondary);font-variant-numeric:tabular-nums}
+.word-cards>header .word-track{grid-column:1/-1;margin-top:6px}
+.word-cards button{min-height:52px;padding:8px 20px;border-radius:14px;font-size:1.02rem;font-weight:600;cursor:pointer}
+.word-cards>header button{min-height:44px;font-size:.95rem}
+@media(max-height:700px){#wordCard{--room:20px}}
+#wordCard{display:flex;flex-direction:column;align-items:center;padding:var(--room,clamp(28px,9dvh,84px)) clamp(18px,5vw,48px) 20px;text-align:center;outline:0}
+#wordCard>h2{max-width:100%;font-size:clamp(2.1rem,9.4vw,3.5rem);font-weight:700;line-height:1.25;letter-spacing:-.015em;overflow-wrap:anywhere}
+.word-asks{margin-top:14px;font-size:1.05rem;color:var(--text-secondary)}
+.word-told{display:grid;gap:18px;width:100%;margin-top:10px;animation:word-told .18s cubic-bezier(.2,.7,.3,1)}
+@keyframes word-told{from{opacity:.15;transform:translateY(8px)}}
+.word-sense strong{display:block;font-weight:700;line-height:1.55;color:var(--accent-text)}
+#wordCard .word-sense strong{font-size:clamp(1.5rem,6.2vw,2.15rem)}
+.word-sense p{font-size:1.05rem;line-height:1.8;color:var(--text-secondary)}
+.word-sense bdi{font-weight:700;color:var(--text-primary)}
+.word-sense i{font-style:normal}
+.word-line{max-width:34rem;margin:4px auto 0;font-size:1.02rem;line-height:1.75;color:var(--text-secondary)}
+.word-line b{font-weight:700;color:var(--text-primary)}
+#wordCard .step-place{display:inline-flex;align-items:center;gap:7px;min-height:44px;margin-top:auto;padding:8px 14px;font-size:.88rem;font-weight:500}
+#wordCardActs{position:sticky;bottom:0;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:10px;padding:12px;background:var(--pan,var(--bg-surface))!important}
+#wordCardActs[hidden]{display:none}
+#wordCard[data-stage=end]{padding-top:30px}
+#wordCard[data-stage=end]>h2{font-size:clamp(1.6rem,6vw,2.2rem);letter-spacing:0}
+#wordCard .word-table{width:100%;margin-top:20px;text-align:start}
+@media(max-width:560px){#quizRunnerView[data-runner-layout=cards]:not(.hidden){padding:10px}.word-cards button{padding-inline:12px}}
+@media(prefers-reduced-motion:reduce){.word-told{animation:none}.word-track i{transition:none}}
+
+/* a list of words: the word, its meaning, its answer */
+.word-table{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr) minmax(0,1fr) auto;column-gap:16px}
+.word-table li{grid-column:1/-1;display:grid;grid-template-columns:subgrid;align-items:center;row-gap:2px;min-height:52px;padding:8px 2px;border-top:1px solid var(--rim2,var(--border-color));line-height:1.6}
+.word-table li:first-child{border-top:0}
+.word-table bdi:first-child{font-weight:700;font-size:1.05rem;overflow-wrap:anywhere;text-align:start}
+.word-table span{font-weight:600;color:var(--accent-text)}
+.word-table bdi+span+bdi{color:var(--text-secondary);overflow-wrap:anywhere;text-align:start}
+.word-table li>div{display:flex;align-items:center;gap:12px}
+.word-table small{font-size:.84rem;color:var(--text-secondary)}
+#mainApp main .word-table button{min-height:44px;padding:0 6px;background:none;border:0;font-size:.88rem;font-weight:500;color:var(--text-secondary);cursor:pointer}
+#mainApp main .word-table button:hover{text-decoration:underline;text-underline-offset:.3em}
+.word-bank{padding:8px 20px;border-radius:20px}
+html[dir=rtl] .word-table bdi{direction:ltr;text-align:right}
+@media(max-width:560px){.word-table{grid-template-columns:minmax(0,1fr) fit-content(46%)}.word-table bdi:first-child{grid-area:1/1}.word-table bdi+span+bdi{grid-area:1/2}.word-table span{grid-area:2/1}.word-table li>div{display:contents}.word-table li>div>button{grid-area:2/2;justify-self:end}.word-table small{grid-area:3/1/auto/-1}.word-bank{padding-inline:16px}}
+@media(max-width:1023px){.mistake-tab-btn[data-mistake-tab=words]{grid-column:1/-1}}
+@media(min-width:1024px){#view-mistakes>.grid:has(>[data-mistake-tab]){grid-template-columns:repeat(5,minmax(0,1fr))}html.look #mainApp .mistake-tab-btn{padding-inline:4px!important;gap:9px;font-size:.96rem!important;white-space:nowrap}}
+
+/* under an answered question */
+.word-answer h3{font-size:1.15rem;font-weight:700;text-align:right}
+.word-answer .word-sense strong{font-size:1.2rem;color:inherit}
+.word-answer .word-sense p,.word-answer .word-line{font-size:.95rem;color:inherit}
+.word-answer .word-sense bdi,.word-answer .word-line b{color:inherit}
+.word-answer .word-line{max-width:none;margin-top:6px;text-align:left}
+html[lang=en] .word-answer h3{text-align:left}
+
+@media print{
+  #printSheet .print-words{columns:1;margin:0;padding:0;list-style:none}
+  #printSheet .print-words li{display:grid;grid-template-columns:50mm 45mm minmax(0,1fr);gap:4mm;padding:2mm 0;border-bottom:.2mm solid #bbb;break-inside:avoid}
+  #printSheet .print-words li>i{grid-column:2/-1}
+  #printSheet .print-words [dir=rtl]{text-align:right}
+}

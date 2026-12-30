@@ -1,6 +1,7 @@
 /* The mistakes of one section on paper: the questions first, and the key on a page of its own. */
 let pageTitle = '';
 function printMistakes() {
+  if (activeMistakeTab === 'words') { printWordMistakes(); return; }
   const list = restoreReadingContext(shownMistakes()).map(withQuizChoices);   // a question whose source gives only the answer is asked with choices
   if (!list.length) { showToast('لا توجد أخطاء محفوظة في هذا القسم.'); return; }
   const part = activeMistakeTab === 'hassani' ? activeHassaniMistakeSection : activeMistakeTab;
@@ -20,11 +21,14 @@ function printMistakes() {
         <ol>${q.options.map((option, i) => `<li><b>${letters[i]}</b><span dir="auto">${escapeHtml(option)}</span></li>`).join('')}</ol></section>`;
     }).join('');
   }).join('');
+  putOnPaper(title, `<h1 dir="rtl">${title}</h1><div dir="ltr">${body}</div>
+    <section class="print-key"><h1 dir="rtl">مفتاح الإجابة</h1><ol dir="ltr">${asked.map((q, i) => `<li><span>${i + 1}</span><b>${isGradableQuizQuestion(q) ? letters[q.correctIndex] : '–'}</b></li>`).join('')}</ol></section>`);
+}
+function putOnPaper(title, html) {
   document.getElementById('printSheet')?.remove();
   const sheet = document.createElement('div');
   sheet.id = 'printSheet';
-  sheet.innerHTML = `<h1 dir="rtl">${title}</h1><div dir="ltr">${body}</div>
-    <section class="print-key"><h1 dir="rtl">مفتاح الإجابة</h1><ol dir="ltr">${asked.map((q, i) => `<li><span>${i + 1}</span><b>${isGradableQuizQuestion(q) ? letters[q.correctIndex] : '–'}</b></li>`).join('')}</ol></section>`;
+  sheet.innerHTML = html;
   document.body.append(sheet);
   document.body.classList.add('has-print-sheet');
   pageTitle ||= document.title;

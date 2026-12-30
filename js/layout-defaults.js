@@ -1,5 +1,5 @@
 window.STEP_LAYOUT_DEFAULTS = {
- nav:{dashboard:'الرئيسية',plan:'الخطة والوحدات',hassani:'نماذج الحساني',mocks:'اختبارات محاكية',mistakes:'بنك الأخطاء',faq:'الأسئلة الشائعة',links:'روابط تهمك',feedback:'شكوى أو اقتراح',plans:'الخطط',profile:'الصفحة الشخصية',settings:'الإعدادات'},
+ nav:{dashboard:'الرئيسية',plan:'الخطة والوحدات',hassani:'نماذج الحساني',training:'التدريب',mocks:'اختبارات محاكية',mistakes:'بنك الأخطاء',faq:'الأسئلة الشائعة',links:'روابط تهمك',feedback:'شكوى أو اقتراح',plans:'الخطط',profile:'الصفحة الشخصية',settings:'الإعدادات'},
  home:{welcome:'مرحباً {الاسم}',stats:'ملخص التقدم',tasks:'مهام اليوم حسب الخطة'},
  tiles:{days:'المتبقي على الاختبار',progress:'نسبة التقدم العام'},
  shortcuts:{learn:'دخول الخطة والوحدات',errors:'بنك الأخطاء'},

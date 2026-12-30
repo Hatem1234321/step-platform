@@ -57,10 +57,10 @@ function cleanPlanDraft(raw) {
 const lessonMinutes = lesson => String(lesson.duration || '15:00').split(':').map(Number).reduce((sum, part) => sum * 60 + part, 0) / 60;
 const PLAN_TASK_GO = {
   'mock-100': () => navigateTo('mocks'), 'mock-50': () => navigateTo('mocks'), mistakes: () => navigateTo('mistakes'), listening: () => openFAQDestination('plan:listening-training'),
-  rule: id => TAB_STEPS.openRule(id), listen: id => TAB_STEPS.openListeningTraining(id)
+  rule: id => TAB_STEPS.openRule(id), listen: id => TAB_STEPS.openListeningTraining(id), words: id => TAB_STEPS.openWordGroup(id)
 };
 // A plan may come from somebody else's code, so a task leads only to a place of this list.
-const planTaskLeads = go => /^(?:mock-100|mock-50|mistakes|listening|(?:rule|listen):[a-z0-9-]+)$/i.test(go || '');
+const planTaskLeads = go => /^(?:mock-100|mock-50|mistakes|listening|(?:rule|listen):[a-z0-9-]+|words:(?:[1-9]|10))$/i.test(go || '');
 function openPlanTask(go) { if (planTaskLeads(go)) { const [name, id] = go.split(':'); PLAN_TASK_GO[name](id); } }
 
 const modelsOf = section => (window.HASSANI_MODELS_DATA?.[section] || []).map(model => ({ ref: 'model:' + model.id, n: model.number, minutes: (model.questions?.length || 30) * .8 }));
@@ -77,6 +77,7 @@ const PLAN_ROWS = [
   { group: 'الدروس', key: 'l-grammar', label: 'دروس القرامر', items: () => lessonsOf('grammar') },
   { group: 'الدروس', key: 'l-reading', label: 'دروس القراءة', items: () => lessonsOf('reading') },
   { group: 'الدروس', key: 'l-listening', label: 'دروس الاستماع', items: () => lessonsOf('listening') },
+  { group: 'التدريب', key: 't-words', label: 'مترادفات ستيب', items: () => wordGroups().map(n => ({ ref: 'task:words:' + n, n, name: `المجموعة ${n}`, minutes: 20 })) },
   { group: 'التدريب', key: 't-rules', label: 'كويزات القواعد', items: () => (window.GRAMMAR_RULE_BANK || []).filter(rule => rule.questions.length).map((rule, i) => ({ ref: 'task:rule:' + rule.id, n: i + 1, name: rule.title, minutes: rule.questions.length * .6 })) },
   { group: 'التدريب', key: 't-listen', label: 'تدريب الاستماع', items: () => LISTENING_TRAINING.flatMap(kind => kind.ids).filter(id => listeningTrainingQuestions(id).length).map((id, i) => ({ ref: 'task:listen:' + id, n: i + 1, name: listeningTrainingQuestions(id)[0].pieceName.replace(/^Lecture: /, ''), minutes: 7 })) },
   { group: 'التدريب', key: 't-mistakes', label: 'مراجعة بنك الأخطاء', times: 30, items: () => [{ ref: 'task:mistakes', minutes: 10 }] },
@@ -477,6 +478,7 @@ function noteQuizInPlan(session) {
   if (session.mode === 'mock_quiz' && !session.kind) noteInPlan('task:mock-' + session.questions.length);
   else if (session.mode === 'grammar_training') noteInPlan('task:rule:' + id);
   else if (session.mode === 'listening_training') noteInPlan('task:listen:' + id);
+  else if (session.mode === 'synonyms_training') noteInPlan('task:words:' + id);
   else if (session.mode === 'mistakes_review') noteInPlan('task:mistakes');
 }
 
@@ -592,6 +594,7 @@ function resumeStepsOf(key, saved) {
   if (saved.mode === 'lesson_quiz' && named(saved.lessonId)) return `openLessonQuiz('${/^q-/.test(saved.lessonId) || !['grammar', 'reading', 'listening'].includes(saved.section) ? 'quick' : saved.section}','${saved.lessonId}')`;
   if (saved.mode === 'grammar_training') return `continueRuleQuiz('${id}','${ruleFromKey(key)}')`;
   if (saved.mode === 'listening_training') return `openListeningTraining('${id}')`;
+  if (saved.mode === 'synonyms_training' && wordGroups().includes(Number(id))) return `continueWordQuiz('${id}','${key.split(':')[1] === 'meaning' ? 'meaning' : 'both'}')`;
   return '';
 }
 function continueModelQuiz(id) {
@@ -606,7 +609,7 @@ function openQuizzesLeft() {
 function freeStudyCard() {
   const open = openQuizzesLeft();
   return open.length ? `<h2>أكمل من حيث توقفت</h2><div class="plan-left">${open.map(([key, saved]) => `<button type="button" class="subtle-box" onclick="${resumeStepsOf(key, saved)}"><b dir="auto">${escapeHtml(saved.title)}</b><small>أجبت عن ${Number(saved.answeredCount) || 0} من ${Number(saved.total) || 0}</small></button>`).join('')}</div>`
-    : `<h2>من أين تبدأ؟</h2><div class="plan-left"><button type="button" class="subtle-box" onclick="navigateTo('hassani')"><b>نماذج الحساني</b><small>حل النماذج أو الأكثر تكرارًا</small></button><button type="button" class="subtle-box" onclick="navigateTo('plan')"><b>الدروس والتدريب</b><small>القواعد والقراءة والاستماع</small></button><button type="button" class="subtle-box" onclick="navigateTo('mocks')"><b>الاختبارات المحاكية</b><small>كامل أو قسم واحد أو مخصص</small></button></div>`;
+    : `<h2>من أين تبدأ؟</h2><div class="plan-left"><button type="button" class="subtle-box" onclick="navigateTo('hassani')"><b>نماذج الحساني</b><small>حل النماذج أو الأكثر تكرارًا</small></button><button type="button" class="subtle-box" onclick="navigateTo('plan')"><b>الدروس</b><small>شرح القواعد والقراءة والاستماع</small></button><button type="button" class="subtle-box" onclick="navigateTo('training')"><b>التدريب</b><small>مترادفات ستيب والقواعد والقطع والمقاطع</small></button><button type="button" class="subtle-box" onclick="navigateTo('mocks')"><b>الاختبارات المحاكية</b><small>كامل أو قسم واحد أو مخصص</small></button></div>`;
 }
 function missedNote() {
   const missed = missedItems().length;
