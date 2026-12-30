@@ -594,7 +594,7 @@ function resumeStepsOf(key, saved) {
   if (saved.mode === 'lesson_quiz' && named(saved.lessonId)) return `openLessonQuiz('${/^q-/.test(saved.lessonId) || !['grammar', 'reading', 'listening'].includes(saved.section) ? 'quick' : saved.section}','${saved.lessonId}')`;
   if (saved.mode === 'grammar_training') return `continueRuleQuiz('${id}','${ruleFromKey(key)}')`;
   if (saved.mode === 'listening_training') return `openListeningTraining('${id}')`;
-  if (saved.mode === 'synonyms_training' && wordGroups().includes(Number(id))) return `continueWordQuiz('${id}','${key.split(':')[1] === 'meaning' ? 'meaning' : 'both'}')`;
+  if (saved.mode === 'synonyms_training' && wordGroups().some(group => wordQuizKey(group) === key)) return `continueWordQuiz('${id}')`;
   return '';
 }
 function continueModelQuiz(id) {

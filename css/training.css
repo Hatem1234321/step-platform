@@ -26,11 +26,9 @@ html.look #mainApp main .rule-training-grid>.word-group>p{margin:12px 0 0}
 .word-asks{margin-top:14px;font-size:1.05rem;color:var(--text-secondary)}
 .word-told{display:grid;gap:18px;width:100%;margin-top:10px;animation:word-told .18s cubic-bezier(.2,.7,.3,1)}
 @keyframes word-told{from{opacity:.15;transform:translateY(8px)}}
-.word-sense strong{display:block;font-weight:700;line-height:1.55;color:var(--accent-text)}
-#wordCard .word-sense strong{font-size:clamp(1.5rem,6.2vw,2.15rem)}
-.word-sense p{font-size:1.05rem;line-height:1.8;color:var(--text-secondary)}
-.word-sense bdi{font-weight:700;color:var(--text-primary)}
-.word-sense i{font-style:normal}
+.word-sense strong{display:block;font-weight:700;line-height:1.4;color:var(--accent-text);overflow-wrap:anywhere}
+#wordCard .word-sense strong{font-size:clamp(1.7rem,7.4vw,2.6rem)}
+.word-sense p{margin-top:2px;font-size:.98rem;line-height:1.7;color:var(--text-secondary)}
 .word-line{max-width:34rem;margin:4px auto 0;font-size:1.02rem;line-height:1.75;color:var(--text-secondary)}
 .word-line b{font-weight:700;color:var(--text-primary)}
 #wordCard .step-place{display:inline-flex;align-items:center;gap:7px;min-height:44px;margin-top:auto;padding:8px 14px;font-size:.88rem;font-weight:500}
@@ -42,30 +40,31 @@ html.look #mainApp main .rule-training-grid>.word-group>p{margin:12px 0 0}
 @media(max-width:560px){#quizRunnerView[data-runner-layout=cards]:not(.hidden){padding:10px}.word-cards button{padding-inline:12px}}
 @media(prefers-reduced-motion:reduce){.word-told{animation:none}.word-track i{transition:none}}
 
-/* a list of words: the word, its meaning, its answer */
-.word-table{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr) minmax(0,1fr) auto;column-gap:16px}
+/* a list of words: the word, its synonym, the translation small */
+.word-table{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr) minmax(0,1.2fr) auto;column-gap:16px}
 .word-table li{grid-column:1/-1;display:grid;grid-template-columns:subgrid;align-items:center;row-gap:2px;min-height:52px;padding:8px 2px;border-top:1px solid var(--rim2,var(--border-color));line-height:1.6}
 .word-table li:first-child{border-top:0}
-.word-table bdi:first-child{font-weight:700;font-size:1.05rem;overflow-wrap:anywhere;text-align:start}
-.word-table span{font-weight:600;color:var(--accent-text)}
-.word-table bdi+span+bdi{color:var(--text-secondary);overflow-wrap:anywhere;text-align:start}
+.word-table bdi{font-weight:700;font-size:1.05rem;overflow-wrap:anywhere;text-align:start}
+.word-table bdi+bdi{color:var(--accent-text)}
+.word-table span{font-size:.88rem;color:var(--text-secondary)}
 .word-table li>div{display:flex;align-items:center;gap:12px}
 .word-table small{font-size:.84rem;color:var(--text-secondary)}
 #mainApp main .word-table button{min-height:44px;padding:0 6px;background:none;border:0;font-size:.88rem;font-weight:500;color:var(--text-secondary);cursor:pointer}
 #mainApp main .word-table button:hover{text-decoration:underline;text-underline-offset:.3em}
 .word-bank{padding:8px 20px;border-radius:20px}
 html[dir=rtl] .word-table bdi{direction:ltr;text-align:right}
-@media(max-width:560px){.word-table{grid-template-columns:minmax(0,1fr) fit-content(46%)}.word-table bdi:first-child{grid-area:1/1}.word-table bdi+span+bdi{grid-area:1/2}.word-table span{grid-area:2/1}.word-table li>div{display:contents}.word-table li>div>button{grid-area:2/2;justify-self:end}.word-table small{grid-area:3/1/auto/-1}.word-bank{padding-inline:16px}}
+@media(max-width:560px){.word-table{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.word-table bdi:first-child{grid-area:1/1}.word-table bdi+bdi{grid-area:1/2}.word-table span{grid-area:2/1}.word-table li>div{display:contents}.word-table li>div>button{grid-area:2/2;justify-self:end}.word-table small{grid-area:3/1/auto/-1}.word-bank{padding-inline:16px}}
 @media(max-width:1023px){.mistake-tab-btn[data-mistake-tab=words]{grid-column:1/-1}}
 @media(min-width:1024px){#view-mistakes>.grid:has(>[data-mistake-tab]){grid-template-columns:repeat(5,minmax(0,1fr))}html.look #mainApp .mistake-tab-btn{padding-inline:4px!important;gap:9px;font-size:.96rem!important;white-space:nowrap}}
 
 /* under an answered question */
-.word-answer h3{font-size:1.15rem;font-weight:700;text-align:right}
-.word-answer .word-sense strong{font-size:1.2rem;color:inherit}
-.word-answer .word-sense p,.word-answer .word-line{font-size:.95rem;color:inherit}
-.word-answer .word-sense bdi,.word-answer .word-line b{color:inherit}
+.word-answer{display:grid;gap:8px}
+.word-answer .word-sense strong{font-size:1.25rem;color:inherit;text-align:right}
+.word-answer .word-sense p{font-size:.88rem;color:inherit}
+.word-answer .word-line{font-size:.95rem;color:inherit}
+.word-answer .word-line b{color:inherit}
 .word-answer .word-line{max-width:none;margin-top:6px;text-align:left}
-html[lang=en] .word-answer h3{text-align:left}
+html[lang=en] .word-answer .word-sense strong{text-align:left}
 
 @media print{
   #printSheet .print-words{columns:1;margin:0;padding:0;list-style:none}
