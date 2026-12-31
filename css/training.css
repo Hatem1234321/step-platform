@@ -27,33 +27,64 @@ html.look #mainApp main .rule-training-grid>.word-group>p{margin:12px 0 0}
 
 /* cards */
 .word-cards{display:grid;grid-template-rows:auto minmax(max-content,1fr) auto;gap:12px;width:100%;max-width:720px;margin:0 auto}
-#quizRunnerView[data-runner-layout=cards]:not(.hidden){display:grid;grid-template-rows:minmax(100%,auto);height:100dvh;min-height:0;overflow-y:auto;padding:16px}
-.word-cards>*{border:1px solid var(--rim,var(--border-color));border-radius:20px}
+#quizRunnerView[data-runner-layout=cards]:not(.hidden){display:grid;grid-template-rows:minmax(100%,auto);height:100dvh;min-height:0;overflow:hidden auto;padding:16px}
+.word-cards>:not(main){border:1px solid var(--rim,var(--border-color));border-radius:20px}
 .word-cards>header{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px 16px;padding:14px 18px 16px}
 .word-cards h1{font-size:1.12rem;font-weight:600;line-height:1.5}
 .word-cards>header p{font-size:.92rem;color:var(--text-secondary);font-variant-numeric:tabular-nums}
 .word-cards>header .word-track{grid-column:1/-1;margin-top:6px}
 .word-cards button{min-height:52px;padding:8px 20px;border-radius:14px;font-size:1.02rem;font-weight:600;cursor:pointer}
 .word-cards>header button{min-height:44px;font-size:.95rem}
-@media(max-height:700px){#wordCard{--room:20px}}
-#wordCard{display:flex;flex-direction:column;align-items:center;padding:var(--room,clamp(28px,9dvh,84px)) clamp(18px,5vw,48px) 20px;text-align:center;outline:0}
-#wordCard>h2{max-width:100%;font-size:clamp(2.1rem,9.4vw,3.5rem);font-weight:700;line-height:1.25;letter-spacing:-.015em;overflow-wrap:anywhere}
+#wordCard{isolation:isolate;display:grid;align-content:center;justify-items:center;padding-bottom:18px;text-align:center;outline:0}
+/* the pile: the edges of the next two cards show under the top one */
+.word-pile{--front:var(--deep,var(--accent));--lit:#f3f4ff;position:relative;display:grid;width:100%;max-width:560px;min-height:clamp(320px,56dvh,520px)}
+.word-pile::before,.word-pile::after{content:"";position:absolute;border:1px solid var(--rim,var(--border-color));border-radius:26px;background:var(--front)}
+.word-pile::before{inset:14px 28px -20px;opacity:.34}
+.word-pile::after{inset:7px 14px -10px;opacity:.6}
+.word-pile[data-under="0"]::before,.word-pile[data-under="0"]::after,.word-pile[data-under="1"]::before{display:none}
+.word-one{z-index:1;display:grid;grid-area:1/1;min-width:0;perspective:1600px;cursor:pointer;-webkit-tap-highlight-color:transparent;animation:word-rise .28s cubic-bezier(.2,.7,.3,1)}
+.word-flip{display:grid;min-width:0;transform-style:preserve-3d;transition:transform .52s cubic-bezier(.45,.05,.2,1)}
+.word-one[data-side=back] .word-flip{transform:rotateY(180deg)}
+.word-face{grid-area:1/1;min-width:0;position:relative;padding:58px clamp(20px,5vw,46px);border:1px solid var(--rim2,var(--border-color));border-radius:26px;outline:0;-webkit-backface-visibility:hidden;backface-visibility:hidden}
+/* the front: the platform's own lines around the word, its mark in two corners as on a playing card */
+.word-front::before{content:"";position:absolute;inset:0;border-radius:inherit;background:var(--lit);opacity:.3;-webkit-mask:url("../assets/word-card.svg") center/cover no-repeat;mask:url("../assets/word-card.svg") center/cover no-repeat}
+.word-mark{position:absolute;inset-block-start:20px;inset-inline-start:20px;width:26px;height:26px;background:var(--lit);opacity:.85;-webkit-mask:url("../assets/step-mark.svg") center/contain no-repeat;mask:url("../assets/step-mark.svg") center/contain no-repeat}
+.word-mark+.word-mark{inset:auto;inset-block-end:20px;inset-inline-end:20px;rotate:180deg}
+.word-report{position:absolute;inset-block-start:11px;inset-inline-end:10px;z-index:1;display:inline-flex;align-items:center;gap:7px;color:inherit;opacity:.82}
+.word-cards .word-report{min-height:44px;padding:0 12px;border-radius:12px;font-size:.88rem;font-weight:500}
+.word-report:is(:hover,:focus-visible){opacity:1;background:color-mix(in srgb,currentColor 12%,transparent)}
+.word-back .word-report{color:var(--text-secondary);opacity:1}
+.word-back .word-mark{background:var(--tin,var(--accent-text));opacity:.7}
+.word-front{background:var(--front);color:var(--lit);display:grid;grid-template-rows:minmax(0,1fr) auto minmax(0,1fr);justify-items:center}
+.word-front>:is(h2,p){position:relative}
+.word-front h2{grid-row:2;color:var(--lit);max-width:100%;font-size:clamp(2.1rem,9.4vw,3.5rem);font-weight:700;line-height:1.25;letter-spacing:-.015em;overflow-wrap:anywhere}
+.word-front .word-asks{grid-row:3;color:color-mix(in srgb,var(--lit) 84%,transparent)}
+.word-back{display:flex;flex-direction:column;align-items:center;transform:rotateY(180deg);padding-bottom:20px;background:linear-gradient(160deg,var(--pan2,var(--bg-solid)),var(--pan,var(--bg-solid)))}
 .word-asks{margin-top:14px;font-size:1.05rem;color:var(--text-secondary)}
-.word-told{display:grid;gap:18px;width:100%;margin-top:10px;animation:word-told .18s cubic-bezier(.2,.7,.3,1)}
-@keyframes word-told{from{opacity:.15;transform:translateY(8px)}}
+.word-told{display:grid;gap:18px;width:100%;margin-block:auto}
+.word-again{justify-self:center;max-width:100%;padding-bottom:14px;border-bottom:1px solid var(--rim2,var(--border-color));font-size:1.15rem;font-weight:600;color:var(--text-secondary);overflow-wrap:anywhere}
+.word-one.is-leaving{z-index:2;position:absolute;inset:0;pointer-events:none;animation:word-leave .34s cubic-bezier(.35,0,.6,1) forwards}
+.word-one.is-leaving[data-told=known]{--way:1}
+.word-one.is-leaving[data-told=missed]{--way:-1}
+@keyframes word-rise{from{transform:translateY(9px) scale(.95)}}
+@keyframes word-leave{45%{opacity:1}to{opacity:0;transform:translate(calc(var(--way,1)*72%),-6px) rotate(calc(var(--way,1)*7deg))}}
+.word-end{width:100%;padding:30px clamp(18px,5vw,48px) 20px;border:1px solid var(--rim,var(--border-color));border-radius:20px;animation:word-end .2s cubic-bezier(.2,.7,.3,1)}
+@keyframes word-end{from{opacity:.15;transform:translateY(8px)}}
 .word-sense strong{display:block;font-weight:700;line-height:1.4;color:var(--accent-text);overflow-wrap:anywhere}
 #wordCard .word-sense strong{font-size:clamp(1.7rem,7.4vw,2.6rem)}
 .word-sense p{margin-top:2px;font-size:.98rem;line-height:1.7;color:var(--text-secondary)}
 .word-line{max-width:34rem;margin:4px auto 0;font-size:1.02rem;line-height:1.75;color:var(--text-secondary)}
 .word-line b{font-weight:700;color:var(--text-primary)}
-#wordCard .step-place{display:inline-flex;align-items:center;gap:7px;min-height:44px;margin-top:auto;padding:8px 14px;font-size:.88rem;font-weight:500}
+#wordCard .step-place{display:inline-flex;align-items:center;gap:7px;min-height:44px;margin-top:14px;padding:8px 14px;font-size:.88rem;font-weight:500}
 #wordCardActs{position:sticky;bottom:0;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:10px;padding:12px;background:var(--pan,var(--bg-surface))!important}
 #wordCardActs[hidden]{display:none}
-#wordCard[data-stage=end]{padding-top:30px}
-#wordCard[data-stage=end]>h2{font-size:clamp(1.6rem,6vw,2.2rem);letter-spacing:0}
+#wordCard[data-stage=end]{padding-bottom:0}
+.word-end>h2{font-weight:700;line-height:1.4;font-size:clamp(1.6rem,6vw,2.2rem);letter-spacing:0}
 #wordCard .word-table{width:100%;margin-top:20px;text-align:start}
 @media(max-width:560px){#quizRunnerView[data-runner-layout=cards]:not(.hidden){padding:10px}.word-cards button{padding-inline:12px}}
-@media(prefers-reduced-motion:reduce){.word-told{animation:none}.word-track i{transition:none}}
+@media(max-height:700px){.word-told{gap:12px}.word-again{padding-bottom:8px}}
+@media(max-height:560px){.word-pile{min-height:220px}}
+@media(prefers-reduced-motion:reduce){.word-one,.word-end{animation:none}.word-one.is-leaving{display:none}.word-flip{transition:none}.word-track i{transition:none}}
 
 /* a list of words: the word, its synonym, the translation small */
 .word-table{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr) minmax(0,1.2fr) auto;column-gap:16px}

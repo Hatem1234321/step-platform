@@ -143,7 +143,7 @@ let wordCards = null;
 const WORD_CALLS = ['ما مرادفها؟', 'لها مرادفان، ما هما؟', 'لها ثلاثة مرادفات، ما هي؟'];
 function openWordCards({ title, keys, group = 0, bank = false }) {
   const left = group && wordsKept().left[group], own = new Set(keys);
-  wordCards = { title, group, bank, total: keys.length, queue: left ? left.queue.filter(key => own.has(key)) : [...keys], missed: left ? [...left.missed] : [], shown: false, known: false };
+  wordCards = { title, group, bank, total: keys.length, queue: left ? left.queue.filter(key => own.has(key)) : [...keys], missed: left ? [...left.missed] : [], shown: false };
   closeLessonVideo();
   if (!window.stepPreview) {
     const now = history.state && typeof history.state === 'object' ? history.state : {}, index = Number.isInteger(now.stepIndex) ? now.stepIndex : 0;
@@ -153,44 +153,68 @@ function openWordCards({ title, keys, group = 0, bank = false }) {
   const view = ensureQuizRunnerView();
   view.dataset.runnerLayout = 'cards';
   view.innerHTML = `<div class="word-cards"><header class="surface-card"><div><h1>${escapeHtml(title)}</h1><p id="wordCardsTold" role="status"></p></div><button type="button" id="wordCardsExit" class="elevated-box" onclick="leaveWordCards()">خروج</button>
-      <div class="word-track" aria-hidden="true"><i></i></div></header><main class="surface-card" id="wordCard" tabindex="-1"></main><footer class="surface-card" id="wordCardActs"></footer></div>`;
+      <div class="word-track" aria-hidden="true"><i></i></div></header><main id="wordCard" tabindex="-1"></main><footer class="surface-card" id="wordCardActs"></footer></div>`;
   view.classList.remove('hidden');
   document.getElementById('mainApp').classList.add('hidden');
   document.body.classList.add('quiz-running');
   drawWordCard();
   resetScrollToTop();
 }
-function drawWordCard() {
-  const { queue, total, missed, shown, known } = wordCards, card = document.getElementById('wordCard'), acts = document.getElementById('wordCardActs'), done = total - new Set(queue).size;
+// The report of a card, at its top left on both sides; from the front it does not tell the synonym.
+function wordReport(word, told) {
+  const context = { kind: 'question', card: true, question_id: 'synonym:' + word.key, model_id: 'synonyms', model: TRAINING_TABS.words, section: 'words', number: String(WORDS.indexOf(word) + 1), prompt: word.word + (told ? ' = ' + word.senses.map(sense => sense.answer).join(' / ') : '') };
+  return `<button type="button" class="word-report" aria-label="الإبلاغ عن البطاقة" data-report="${escapeHtml(JSON.stringify(context))}"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 22V3Q9 1 13 3T21 3V14Q17 16 13 14T5 14"/></svg><span>إبلاغ</span></button>`;
+}
+/* A pile of cards: the word stands in the middle of the front, its synonym on the back. What was the top card is handed over in "old" and leaves while the next one rises from the pile. */
+function drawWordCard(old = null) {
+  const { queue, total } = wordCards, card = document.getElementById('wordCard'), acts = document.getElementById('wordCardActs'), done = total - new Set(queue).size;
   document.getElementById('wordCardsTold').textContent = `${done} من ${total}`;
   document.querySelector('.word-cards .word-track i').style.width = 100 * done / total + '%';
   if (!queue.length) { drawWordsEnd(card, acts); return; }
-  const word = WORD_BY_KEY.get(queue[0]), place = word.asked.find(asked => asked[2]);
-  card.dataset.stage = shown ? 'told' : 'asked';
-  card.innerHTML = `<h2 dir="ltr" lang="en">${escapeHtml(word.word)}</h2>${shown ? `<div class="word-told">${wordSenses(word)}${wordLine(word)}</div>${place ? questionPlaceButton({ ref: place[2] }) : ''}` : `<p class="word-asks">${WORD_CALLS[word.senses.length - 1]}</p>`}`;
-  acts.innerHTML = !shown ? '<button type="button" class="accent-btn" onclick="tellWord(true)">أعرفه</button><button type="button" class="elevated-box" onclick="tellWord(false)">ما أعرفه</button>'
-    : `<button type="button" class="accent-btn" onclick="nextWord()">التالي</button>${known ? '<button type="button" class="elevated-box" onclick="nextWord(true)">طلع غيره</button>' : ''}`;
-  (shown ? acts.firstElementChild : card).focus({ preventScroll: true });
+  const word = WORD_BY_KEY.get(queue[0]), place = word.asked.find(asked => asked[2]), name = escapeHtml(word.word);
+  card.dataset.stage = 'asked';
+  card.innerHTML = `<div class="word-pile" data-under="${Math.min(new Set(queue).size - 1, 2)}"><article class="word-one" data-side="front"><div class="word-flip">
+      <section class="word-face word-front"><i class="word-mark" aria-hidden="true"></i><i class="word-mark" aria-hidden="true"></i>${wordReport(word)}<h2 dir="ltr" lang="en">${name}</h2><p class="word-asks">${WORD_CALLS[word.senses.length - 1]}</p></section>
+      <section class="word-face word-back" tabindex="-1" inert><i class="word-mark" aria-hidden="true"></i>${wordReport(word, true)}<div class="word-told"><p class="word-again" dir="ltr" lang="en">${name}</p>${wordSenses(word)}${wordLine(word)}</div>${place ? questionPlaceButton({ ref: place[2] }) : ''}</section></div></article></div>`;
+  if (old) {
+    old.classList.add('is-leaving');
+    old.inert = true;
+    old.addEventListener('animationend', event => { if (event.target === old) old.remove(); });
+    setTimeout(() => old.remove(), 600);
+    card.firstElementChild.append(old);
+  }
+  acts.innerHTML = '<button type="button" class="accent-btn" onclick="flipWord()">اقلب البطاقة</button>';
+  card.focus({ preventScroll: true });
+}
+// The card turns both ways; once its back was seen, the student says whether the synonym was known.
+function flipWord() {
+  const one = document.querySelector('#wordCard .word-one:not(.is-leaving)');
+  if (!wordCards || !one) return;
+  const back = one.dataset.side === 'front', [front, behind] = one.querySelectorAll('.word-face');
+  one.dataset.side = back ? 'back' : 'front';
+  front.inert = back;
+  behind.inert = !back;
+  document.getElementById('wordCard').dataset.stage = back ? 'told' : 'asked';
+  if (!wordCards.shown) {
+    wordCards.shown = true;
+    document.getElementById('wordCardActs').innerHTML = '<button type="button" class="accent-btn" onclick="tellWord(true)">عرفته</button><button type="button" class="elevated-box" onclick="tellWord(false)">ما عرفته</button>';
+  }
+  (back ? behind : document.getElementById('wordCard')).focus({ preventScroll: true });
 }
 function drawWordsEnd(card, acts) {
   const { title, total, missed, group } = wordCards, words = missed.map(key => WORD_BY_KEY.get(key));
   card.dataset.stage = 'end';
-  card.innerHTML = `<h2>${words.length ? `عرفت ${total - words.length} من ${total}` : 'عرفتها كلها'}</h2><p class="word-asks">${words.length ? 'هذه الكلمات محفوظة لك في بنك الأخطاء.' : 'ارجع لها في يوم ثانٍ حتى تثبت.'}</p>${words.length ? wordTable(words) : ''}`;
+  card.innerHTML = `<section class="surface-card word-end"><h2>${words.length ? `عرفت ${total - words.length} من ${total}` : 'عرفتها كلها'}</h2><p class="word-asks">${words.length ? 'هذه الكلمات محفوظة لك في بنك الأخطاء.' : 'ارجع لها في يوم ثانٍ حتى تثبت.'}</p>${words.length ? wordTable(words) : ''}</section>`;
   acts.innerHTML = `${words.length ? '<button type="button" class="accent-btn" onclick="repeatMissedWords()">راجعها الآن</button>' : ''}${group ? `<button type="button" class="${words.length ? 'elevated-box' : 'accent-btn'}" onclick="quizWordGroup(${group})">اختبرني بالخيارات</button>` : ''}`;
   acts.hidden = !acts.childElementCount;
   card.focus({ preventScroll: true });
 }
+/* A word that was not known comes back after five others, and only the first answer of a round is remembered. A card left before its answer was told stays as it was. */
 function tellWord(known) {
-  if (!wordCards || wordCards.shown) return;
-  Object.assign(wordCards, { shown: true, known });
-  drawWordCard();
-}
-/* What was said counts when the card is left. A word that was not known comes back after five others, and only the first answer of a round is remembered. */
-function settleWord() {
   const cards = wordCards;
   if (!cards?.shown) return;
-  const key = cards.queue.shift();
-  if (cards.known) { if (!cards.missed.includes(key)) wordRight(key); }
+  const key = cards.queue.shift(), old = document.querySelector('#wordCard .word-one:not(.is-leaving)');
+  if (known) { if (!cards.missed.includes(key)) wordRight(key); }
   else { if (!cards.missed.includes(key)) { cards.missed.push(key); wordWrong(key); } cards.queue.splice(5, 0, key); }
   cards.shown = false;
   if (cards.group) {
@@ -199,12 +223,8 @@ function settleWord() {
     else { delete left[cards.group]; noteInPlan('task:words:' + cards.group); }
   } else if (cards.bank && !cards.queue.length) noteInPlan('task:mistakes');
   saveState();
-}
-function nextWord(wrong = false) {
-  if (!wordCards?.shown) return;
-  if (wrong) wordCards.known = false;
-  settleWord();
-  drawWordCard();
+  if (old) old.dataset.told = known ? 'known' : 'missed';
+  drawWordCard(old);
 }
 function repeatMissedWords() {
   if (!wordCards?.missed.length) return;
@@ -218,7 +238,6 @@ function quizWordGroup(group) { keepWords({ way: 'choices' }); closeWordCards();
 function leaveWordCards() { if (history.state?.stepRunner && !window.stepPreview) history.back(); else closeWordCards(); }
 function closeWordCards({ fromHistory = false } = {}) {
   if (!wordCards) return false;
-  settleWord();
   wordCards = null;
   if (!fromHistory && history.state?.stepRunner) history.replaceState({ ...history.state, stepRunner: false, stepView: activeNav }, '');
   document.body.classList.remove('quiz-running');
@@ -228,9 +247,13 @@ function closeWordCards({ fromHistory = false } = {}) {
   resetScrollToTop();
   return true;
 }
+document.addEventListener('click', event => {
+  if (wordCards && event.target instanceof Element && event.target.closest('.word-one:not(.is-leaving)') && !event.target.closest('button')) flipWord();
+});
 document.addEventListener('keydown', event => {
-  if (!wordCards || event.repeat || event.ctrlKey || event.metaKey || event.altKey || !['1', '2', '١', '٢'].includes(event.key) || document.querySelector('.reader')) return;
-  document.querySelectorAll('#wordCardActs button')['1١'.includes(event.key) ? 0 : 1]?.click();
+  if (!wordCards || event.repeat || event.ctrlKey || event.metaKey || event.altKey || document.querySelector('.reader')) return;
+  if ([' ', 'Enter'].includes(event.key) && !event.target.closest?.('button, a')) { event.preventDefault(); flipWord(); return; }
+  if (['1', '2', '١', '٢'].includes(event.key)) document.querySelectorAll('#wordCardActs button')['1١'.includes(event.key) ? 0 : 1]?.click();
 });
 
 /* ---------- the words in the bank of mistakes ---------- */
