@@ -1,24 +1,24 @@
 /* A quiz played as a game. It is only another face of the quiz that runs: every answer is kept by the quiz itself, so the progress, the bank of mistakes,
    the memory of what was asked and the plan are the same whichever way it was solved, and one can go from the game to the quiz at any question.
    The runner is the mark of the platform and its five lines are its lives. Three answers stand on gates over the road; the student touches one, or steers
-   and lets it come. Who reads slowly loses only the speed bonus: the gates stop before the runner and wait. A wrong answer takes a line, three right ones
-   in a row bring it back out of the road. How it looks is in quiz-game-look.js and quiz-game-world.js. */
+   and lets it come. Who reads slowly loses only the speed bonus: the gates stop before the runner and wait. Between the questions the road is full of
+   obstacles to steer round and jump over. What is struck and what is answered wrong takes a line; every right answer brings one back out of the road. How it looks is in quiz-game-look.js and quiz-game-world.js. */
 
 /* ---------- which questions can be played, and the choice before a quiz ---------- */
-const GAME_ROUND = 10, GAME_LONGEST = { answer: 22, question: 130 };
+const GAME_ROUND = 10, GAME_SHORT = 22;   // a longer answer is read beside the question, and its gate carries a letter
 const gameFits = (q, section) => ['grammar', 'words'].includes(q.section || section) && isGradableQuizQuestion(q) && Array.isArray(q.options) && new Set(q.options).size >= 3 && Boolean(q.options[q.correctIndex])
-  && !q.passage?.trim() && !q.passageImage && !q.image && !q.audio && !q.promptUnderlines && !/underlin|in the box/i.test(q.prompt)
-  && q.prompt.length <= GAME_LONGEST.question && Math.max(...q.options.map(text => String(text).length)) <= GAME_LONGEST.answer;
-// How many of the questions still open can be played, or nothing where the game is not offered: exams, a quiz with a clock or corrected at its end, passages and recordings.
+  && !q.passage?.trim() && !q.passageImage && !q.image && !q.audio;
+// How many of the questions still open can be played, or nothing where the game is not offered: exams, passages, recordings, and an attempt already begun with a clock or to be corrected at its end.
 function gameOffer(config) {
-  if (config.way || window.stepPreview || !window.WebGL2RenderingContext || ['mock_quiz', 'custom_quiz'].includes(config.mode) || config.late || config.limitSeconds) return null;
+  if (config.way || window.stepPreview || !window.WebGL2RenderingContext || ['mock_quiz', 'custom_quiz'].includes(config.mode)) return null;
   const saved = config.resumeSession;
   if (saved?.late || saved?.limitSeconds) return null;
   const answers = saved?.answers || {}, list = config.questions || [], open = (config.mode === 'hassani_quiz' ? list : uniqueQuizQuestions(list)).filter(q => answers[q.id] === undefined);
   const fit = open.filter(q => gameFits(withQuizChoices(q), config.section)).length;
-  return fit >= (saved ? 3 : 5) ? { fit, open: open.length } : null;
+  return fit >= (saved ? 1 : 3) ? { fit, open: open.length } : null;
 }
 const GAME_ICONS = {
+  cards: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="7.500" width="11.500" height="13" rx="2"/><path d="M8.500 4.500h9a2 2 0 0 1 2 2V17"/></svg>',
   quiz: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.500 6.500H20M10.500 12H20M10.500 17.500H16M4 6.700l1.300 1.300 2.200-2.500M4 12.200l1.300 1.300L7.500 11M4 17.700l1.300 1.300 2.200-2.500"/></svg>',
   game: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4h9M5 8.200h5M7 12.400h10M14 16.600h5M5 20.800h10.500"/></svg>'
 };
@@ -30,6 +30,13 @@ function quizWays({ fit, open }, { on = false, door = '' } = {}) {
 }
 function askQuizWay(config, go = way => startRunner({ ...config, way })) {
   planSheet(escapeHtml(config.title), `<h3>كيف تبي تحله؟</h3>${quizWays(gameOffer(config), { on: Boolean(config.resumeSession) })}`, button => { go(button.dataset.way); });
+}
+
+// A group of synonyms can be learnt with cards too. The way of the last time stands first in colour.
+function askWordWay(title, go, { cards = 0, saved = false } = {}) {
+  const last = wordsKept().way === 'cards' ? 'cards' : 'quiz', row = (way, name, told) => `<button type="button" class="${way === last ? 'accent-btn' : 'elevated-box'}" data-way="${way}">${GAME_ICONS[way]}<b>${name}</b><small>${told}</small></button>`;
+  planSheet(escapeHtml(title), `<h3>كيف تبي تبدأ؟</h3><div class="quiz-ways is-rows" role="group" aria-label="طريقة الحل">${row('cards', cards ? 'أكمل البطاقات' : 'بطاقات', 'احفظ الكلمة ومرادفها')}${row('quiz', saved ? 'أكمل كويز' : 'كويز', 'اختبر نفسك بالخيارات')}${
+    window.WebGL2RenderingContext ? row('game', saved ? 'أكمل كلعبة' : 'لعبة', 'اركض للإجابة الصحيحة وتفادَ العقبات') : ''}</div>`, button => { go(button.dataset.way); });
 }
 
 const quizGame = (() => {
@@ -56,9 +63,20 @@ const quizGame = (() => {
       <p id="game-hint" role="status"></p>
       <button type="button" id="game-goOn" class="game-main" hidden></button>
     </div>
+    <section id="game-start" class="game-sheet" hidden aria-labelledby="game-startTitle">
+      <div class="game-top"><h2 id="game-startTitle"></h2><button type="button" class="game-quiet game-square game-sound" aria-label="الصوت"></button></div>
+      <ul id="game-how">
+        <li><svg viewBox="0 0 48 32" aria-hidden="true"><path d="M17 8l-8 8 8 8M31 8l8 8-8 8"/></svg><b>تحرّك</b><small></small></li>
+        <li><svg viewBox="0 0 48 32" aria-hidden="true"><path d="M16 15l8-9 8 9M24 7v13M11 27h26"/></svg><b>اقفز</b><small></small></li>
+        <li><svg viewBox="0 0 48 32" aria-hidden="true"><rect x="11" y="4" width="26" height="12" rx="3"/><path d="M15 16v12M33 16v12M20 10h8"/></svg><b>جاوب</b><small></small></li>
+      </ul>
+      <p class="game-lead">العقبة والإجابة الغلط تنزّل خطًا من الشعار، والإجابة الصحيحة ترجّعه.</p>
+      <dl id="game-startScore"></dl>
+      <div class="game-acts"><button type="button" class="game-main" data-do="start">ابدأ اللعب</button><button type="button" class="game-quiet" data-do="quiz">حلّه كويز</button><button type="button" class="game-quiet" data-do="leave">رجوع</button></div>
+    </section>
     <section id="game-end" class="game-sheet" hidden tabindex="-1"><h2 id="game-endTitle"></h2><p class="game-lead" id="game-endLead"></p><dl id="game-endScore"></dl><div id="game-missed"></div><div class="game-acts" id="game-endActs"></div></section>
     <div id="game-paused" hidden><section class="game-sheet" role="dialog" aria-modal="true" aria-labelledby="game-pausedTitle"><h2 id="game-pausedTitle">اللعبة متوقفة</h2>
-      <p class="game-lead">كل خطأ ينزّل خطًا من الشعار، وثلاث إجابات صحيحة ورا بعض ترجّعه. والعقبة تقطع التتابع.</p>
+      <p class="game-lead">العقبة والإجابة الغلط تنزّل خطًا من الشعار، والإجابة الصحيحة ترجّعه.</p>
       <div class="game-acts"><button type="button" class="game-main" data-do="resume">أكمل اللعب</button><button type="button" class="game-quiet" data-do="quiz">كمّلها كويز</button><button type="button" class="game-quiet" data-do="leave">احفظ واخرج</button></div></section></div>`;
 
   /* ---------- sound: a few soft tones, made here ---------- */
@@ -82,7 +100,8 @@ const quizGame = (() => {
     wrong: () => { tone(208, 0, .3, .2, 'sine', 156); tone(156, .11, .36, .15, 'sine', 118); },
     line: () => [0, 2, 4].forEach((n, i) => tone(SCALE[n + 2], .16 + i * .07, .3, .09)),
     leap: () => tone(262, 0, .2, .09, 'triangle', 523),
-    past: () => tone(SCALE[5], 0, .14, .06),
+    past: () => tone(SCALE[5], 0, .14, .05),
+    bead: n => tone(784 * 2 ** (Math.min(n, 12) / 12), 0, .09, .055, 'triangle'),
     bump: () => { tone(150, 0, .22, .22, 'triangle', 74); tone(96, .02, .26, .16, 'sine', 60); },
     end: () => [0, 2, 3, 5].forEach((n, i) => tone(SCALE[n], i * .1, .5, .13, 'triangle'))
   };
@@ -94,18 +113,18 @@ const quizGame = (() => {
   let W = 1, H = 1, sharp = Math.min(devicePixelRatio || 1, 2), stage = null, aim = null, laneWide = 120, gateHigh = 62;
   function measure() {
     W = innerWidth; H = innerHeight;
-    const field = Math.min(W, 560, H * 1.15), wide = W >= 900 && H >= 560, playing = G.state !== 'end';
+    const field = Math.min(W, 560, H * 1.15), wide = W >= 900 && H >= 560, playing = !['menu', 'end'].includes(G.state);
     laneWide = (field - 12) / 3;
     // In a very tall window the game keeps the shape of a phone, so the question never stands far from its answers.
     const tall = Math.min(H, Math.max(field * 2.3, 560)), lift = Math.round((H - tall) * .5);
     root.style.setProperty('--lift', lift + 'px'); root.style.setProperty('--low', H - tall - lift + 'px');
-    aim = scene.aim({ playing, wide, W, H, field, lane: laneWide, lift, tall, top: playing ? 0 : $('end').offsetTop });
+    aim = scene.aim({ playing, wide, W, H, field, lane: laneWide, lift, tall, top: playing ? 0 : $(G.state === 'menu' ? 'start' : 'end').offsetTop, running: ['ready', 'run', 'fall'].includes(G.state) });
     size.lane = laneWide;
     if (!stage) stage = { ...aim };
-    if (playing && G.q) sizeGates();
+    if (G.state === 'ask' || G.state === 'wrong') sizeGates();
   }
 
-  const G = { state: 'paused', was: '', t: 0, queue: [], round: [], score: 0, streak: 0, lane: 0, moved: false, gate: 0, way: 0, speed: 5, time: 0, bend: 0, rows: [], runs: 0, tips: 0 };
+  const G = { state: 'paused', was: '', t: 0, queue: [], round: [], score: 0, streak: 0, lane: 0, moved: false, gate: 0, way: 0, speed: 5, time: 0, bend: 0, rows: [], beads: [], runs: 0, tips: 0, pace: 18, safe: 0, shake: 0, chain: 0 };
 
   /* ---------- made once, when the first game opens ---------- */
   function build() {
@@ -126,7 +145,7 @@ const quizGame = (() => {
     $('goOn').addEventListener('click', carryOn);
     $('pauseBtn').addEventListener('click', pause);
     $('play').addEventListener('pointerdown', takeHold);
-    $('paused').addEventListener('click', event => { const what = event.target.closest('[data-do]')?.dataset.do; if (what) ({ resume, quiz: toQuiz, leave })[what](); });
+    for (const part of ['paused', 'start']) $(part).addEventListener('click', event => { const what = event.target.closest('[data-do]')?.dataset.do; if (what) ({ start, resume, quiz: toQuiz, leave })[what](); });
     for (const b of root.querySelectorAll('.game-sound')) b.addEventListener('click', () => { kept().silent = !kept().silent; saveState(); drawSound(); if (!kept().silent) { wakeSound(); sound.right(1); } });
   }
 
@@ -140,10 +159,10 @@ const quizGame = (() => {
   const playable = () => openOnes().filter(q => gameFits(q, runnerSession.section));
   function startRound(list, extra = false) {
     wakeSound();
-    Object.assign(G, { extra, score: 0, streak: 0, round: list.map(q => ({ q, first: null, done: false })), lane: 0, q: null, rights: 0, rows: [] });
+    Object.assign(G, { extra, score: 0, streak: 0, round: list.map(q => ({ q, first: null, done: false })), lane: 0, q: null, rights: 0, rows: [], beads: [], runs: 0, safe: 0, shake: 0, chain: 0 });
     G.queue = G.round.map(item => ({ item, again: 0 }));
     scene.full();
-    $('end').hidden = $('paused').hidden = true; $('play').hidden = false;
+    $('end').hidden = $('start').hidden = $('paused').hidden = true; $('play').hidden = false;
     $('score').lastChild.textContent = '0'; $('hint').textContent = ''; $('plus').classList.remove('on');
     $('steps').innerHTML = G.round.map(() => '<i></i>').join('');
     $('ask').style.visibility = 'hidden'; $('goOn').hidden = true;
@@ -152,14 +171,17 @@ const quizGame = (() => {
   }
   const nextRound = () => startRound(playable().slice(0, GAME_ROUND).map(plain));
   const again = () => startRound(G.round.map(item => item.q), G.extra);
-  function go(name) { G.state = name; G.t = 0; root.dataset.state = name; }
+  function go(name) { G.state = name; G.t = 0; root.dataset.state = name; if (stage && ['run', 'ask'].includes(name)) measure(); }
 
   // The empty place of a sentence. A full stop before it belongs to the sentence, and what fills it stands apart from the words around it.
   const GAP = /\.{2,}(?:\s?[.…]+)*|…+(?:\s?[.…]+)*|_{2,}|-{3,}|(?:^|\s)\.(?:\s\.){2,}/g;
   const fill = (text, put) => esc(text).replace(GAP, (gap, at, all) => (at && !/\s/.test(all[at - 1]) ? ' ' : '') + put(all.slice(at + gap.length)) + (/^[\w(]/.test(all.slice(at + gap.length)) ? ' ' : '')).replace(/\n/g, '<br>');
   const EMPTY = () => '<span class="game-gap"></span>';
-  const asked = q => q.word ? `<span class="game-word${q.word.length > 13 ? ' is-long' : ''}" lang="en">${esc(q.word)}</span><small>ما مرادفها؟</small>` : `<p lang="en">${fill(q.prompt, EMPTY)}</p>`;
-  const oneGap = q => !q.word && (q.prompt.match(GAP) || []).length === 1;
+  const lined = q => q.of.promptUnderlines || /underlin/i.test(q.prompt);
+  const sentence = q => lined(q) ? renderPromptWithLines(q.of).replace(/\n/g, '<br>') : fill(q.prompt, EMPTY);
+  const LETTERS = ['A', 'B', 'C'];
+  const asked = q => q.word ? `<span class="game-word${q.word.length > 13 ? ' is-long' : ''}" lang="en">${esc(q.word)}</span><small>ما مرادفها؟</small>` : `<p lang="en">${sentence(q)}</p>`;
+  const oneGap = q => !q.word && !lined(q) && (q.prompt.match(GAP) || []).length === 1;
   const filled = (q, name = 'game-full') => fill(q.prompt, rest => `<b class="${name}">${esc(rest.trim() ? q.right.replace(/\.$/, '') : q.right)}</b>`);
 
   function show({ item, again }) {
@@ -167,12 +189,14 @@ const quizGame = (() => {
     let order = shuffled([q.right, ...wrong]);
     if (order.indexOf(q.right) - 1 === before && Math.random() < .6) order = shuffled(order);   // the right lane seldom stays the same
     G.rightLane = order.indexOf(q.right) - 1;
-    Object.assign(G, { item, q, again, moved: false, gate: FAR, need: Math.min(10, 4 + .22 * `${q.word || q.prompt} ${order.join(' ')}`.split(/\s+/).length) });
+    Object.assign(G, { item, q, again, moved: false, gate: FAR, long: order.some(text => text.length > GAME_SHORT), need: 4 + .22 * `${q.word || q.prompt} ${order.join(' ')}`.split(/\s+/).length });
+    G.need = Math.min(G.long ? 26 : 10, G.need);
     gates.forEach((gate, i) => {
-      gate.answer = order[i]; gate.right = i - 1 === G.rightLane; gate.words.textContent = order[i];
+      gate.answer = order[i]; gate.right = i - 1 === G.rightLane; gate.label = G.long ? LETTERS[i] : order[i]; gate.words.textContent = gate.label; gate.button.setAttribute('aria-label', order[i]);
       delete gate.button.dataset.is; gate.button.style.visibility = ''; gate.button.style.opacity = 0; gate.seen = 0; gate.grow = 1;
     });
-    $('askText').innerHTML = asked(q); $('askTold').hidden = true;
+    $('askText').innerHTML = asked(q) + (G.long ? `<ol class="game-options" lang="en">${order.map((text, i) => `<li><b>${LETTERS[i]}</b><span>${esc(text)}</span></li>`).join('')}</ol>` : ''); $('askTold').hidden = true;
+    $('ask').dataset.size = G.long ? (q.prompt.length + order.join('').length > 330 ? 'dense' : 'long') : ''; $('ask').scrollTop = 0;
     const box = $('ask'); box.style.visibility = ''; box.dataset.at = ''; void box.offsetWidth; box.dataset.at = 'in';
     const at = G.round.indexOf(item); [...$('steps').children].forEach((step, i) => step.classList.toggle('now', i === at));
     $('steps').setAttribute('aria-label', `السؤال ${at + 1} من ${G.round.length}`);
@@ -190,8 +214,8 @@ const quizGame = (() => {
   function sizeGates() {
     const wide = laneWide * .985 - 7, inner = wide - 16;
     ruler.font = `600 20px ${getComputedStyle(root).fontFamily}`;
-    const longest = Math.max(...gates.flatMap(gate => gate.answer.split(/\s+/)).map(word => ruler.measureText(word).width));
-    const letters = clamp(Math.floor(20 * inner / longest * 2) / 2 - .5, 12, W > 600 ? 23 : 20);
+    const longest = Math.max(...gates.flatMap(gate => gate.label.split(/\s+/)).map(word => ruler.measureText(word).width));
+    const letters = clamp(Math.floor(20 * inner / longest * 2) / 2 - .5, 12, G.long ? 26 : W > 600 ? 23 : 20);
     gateHigh = 0;
     for (const { button } of gates) { button.style.width = wide + 'px'; button.style.height = ''; button.style.fontSize = letters + 'px'; }
     for (const { button } of gates) gateHigh = Math.max(gateHigh, button.offsetHeight);
@@ -200,7 +224,7 @@ const quizGame = (() => {
     G.floor = $('ask').offsetTop + $('ask').offsetHeight + gateHigh / 2 + 14;   // never over the question
   }
 
-  const running = () => G.state === 'run' || G.state === 'right' && G.t > .28 && G.rows.length > 0;
+  const running = () => ['ready', 'run'].includes(G.state) || G.state === 'right' && G.t > .28;
   function choose(lane) {
     if (running()) { if (lane === G.lane) leap(); else { G.lane = lane; buzz(6); } return; }
     if (G.state !== 'ask' || G.t < .22) return;   // a touch meant for the question before
@@ -230,8 +254,8 @@ const quizGame = (() => {
     // the answer in its place, and what it means
     if (q.word) { $('askText').innerHTML = `<span class="game-word is-long" lang="en">${esc(q.word)} = <b class="game-full">${esc(q.right)}</b></span>`; $('askTold').innerHTML = q.told; $('askTold').hidden = false; }
     else {
-      $('askText').innerHTML = `<p lang="en">${oneGap(q) ? filled(q) : fill(q.prompt, EMPTY)}</p>`;
-      const told = (oneGap(q) ? '' : `<b lang="en">${esc(q.right)}</b>`) + (right ? '' : q.told);
+      $('askText').innerHTML = `<p lang="en">${oneGap(q) && !G.long ? filled(q) : sentence(q)}</p>`;
+      const told = (oneGap(q) && !G.long ? '' : `<b lang="en"${G.long ? ' class="is-long"' : ''}>${esc(q.right)}</b>`) + (right ? '' : q.told);
       $('askTold').innerHTML = told; $('askTold').hidden = !told;
     }
     if (right) {
@@ -241,8 +265,8 @@ const quizGame = (() => {
       const plus = $('plus'); plus.textContent = '+' + won; plus.classList.remove('on'); void plus.offsetWidth; plus.classList.add('on');
       step.className = 'right'; scene.cheer();
       sound.right(G.streak); buzz(12);
-      if (G.streak % 3 === 0 && scene.bring()) sound.line();
-      if (G.queue.length) layRows();
+      if (scene.bring()) sound.line();
+      if (G.queue.length) layRows(1.75);
       go('right');
     } else {
       G.streak = 0; step.className = 'wrong';
@@ -255,35 +279,48 @@ const quizGame = (() => {
     G.floor = $('ask').offsetTop + $('ask').offsetHeight + gateHigh / 2 + 14;
   }
   /* ---------- the run between two questions: never while something is being read ----------
-     Pillars that beat like a sound stand in one or two lanes, a wheel rolls down the lane one stands in, a wave of the road must be jumped.
-     To strike one breaks the row of right answers; it takes no line, for lines are lost by answers alone. */
-  function layRows() {
-    const kinds = ['pillars', 'wheel', 'wave'], n = G.runs++, some = n < 3 ? [kinds[n]] : shuffled(kinds).slice(0, 2); let stand = G.lane;
-    G.rows = some.map((kind, i) => {
-      const free = stand ? 0 : Math.random() < .5 ? -1 : 1, lanes = kind === 'wave' ? [-1, 0, 1] : kind === 'wheel' ? [stand] : [-1, 0, 1].filter(lane => lane !== free && (lane === stand || n > 4));
-      if (kind === 'pillars') stand = free;
-      return { kind, lanes, at: G.way + 33 + i * 15, born: G.time, seed: Math.random() * 6, met: 0 };
-    });
-  }
-  const HOW = { pillars: ['المس المسار الفاضي أو اسحب له', 'تحرّك للمسار الفاضي بالأسهم'], wheel: ['ابعد عن مسارها أو اسحب لفوق واقفز', 'ابعد عن مسارها، أو اقفز بالمسافة'], wave: ['اسحب لفوق واقفز', 'اقفز بالمسافة'] };
-  function meetRows() {
-    for (const row of G.rows) {
-      const z = row.at - G.way;
-      if (!row.told && z < 30) { row.told = true; if (!kept().met[row.kind]) { kept().met[row.kind] = true; $('hint').textContent = HOW[row.kind][finger.matches ? 0 : 1]; } }
-      if (row.met || z > .1) continue;
-      const { x, y } = scene.stand(), low = { pillars: 9, wheel: .5, wave: .34 }[row.kind];
-      row.met = G.time;
-      if (y < low && row.lanes.some(lane => Math.abs(x - lane * 2.1) < 1.02)) { row.hit = true; G.streak = 0; G.speed *= .3; scene.stumble(row); sound.bump(); buzz([24, 30, 40]); }
-      else { G.score += 10; $('score').lastChild.textContent = G.score; sound.past(); }
+     Rows of obstacles, each with a way through it one lane from where the one before was passed: pillars that beat like a sound, wheels that roll towards
+     the runner, a wave of the road that must be jumped. Small beads of light show the good way. It grows longer and faster as the round goes on. */
+  const KINDS = ['pillars', 'wheel', 'wave'];
+  function layRows(after) {
+    const n = G.runs++, many = Math.min(6, 3 + (n > 0) + (n > 2) + (n > 5)); let stand = G.lane, last = '';
+    G.pace = 18 + Math.min(9, n * 1.1); G.rows = []; G.beads = [];
+    const gap = G.pace * Math.max(.80, 1.12 - n * .045), first = G.way + G.pace * after;
+    for (let i = 0; i < many; i++) {
+      const kind = n ? shuffled(KINDS.filter(other => other !== last))[0] : KINDS[i % 3], free = stand ? 0 : Math.random() < .5 ? -1 : 1, two = n > 0 && Math.random() < .3 + n * .07, at = first + i * gap;
+      const lanes = kind === 'wave' ? [-1, 0, 1] : [-1, 0, 1].filter(lane => lane !== free && (lane === stand || two));
+      if (kind !== 'wave') stand = free;
+      G.rows.push({ kind, lanes, at, born: G.time, seed: Math.random() * 6, met: 0 });
+      if (kind === 'wave') for (const [far, y] of [[-3.6, .75], [-1.4, 1.35], [1, 1.35], [3.2, .75]]) G.beads.push({ at: at + far, lane: stand, y });
+      else for (let b = 0; b < 4; b++) G.beads.push({ at: at - 2.6 + b * 1.8, lane: stand, y: .55 });
+      last = kind;
     }
-    if (G.rows.length && G.rows.every(row => row.met && G.time - row.met > .34)) G.rows = [];
+  }
+  const HOW = { pillars: ['اسحب للمسار الفاضي', 'تحرّك للمسار الفاضي بالأسهم'], wheel: ['ابعد عن مسارها أو اسحب لفوق واقفز', 'ابعد عن مسارها، أو اقفز بالمسافة'], wave: ['اسحب لفوق واقفز', 'اقفز بالمسافة'] };
+  const count = more => { G.score += more; $('score').lastChild.textContent = G.score; };
+  function meetRows() {
+    const { x, y } = scene.stand();
+    for (const bead of G.beads) {
+      if (bead.got || bead.gone || bead.at - G.way > .35) continue;
+      if (Math.abs(x - bead.lane * 2.1) < .95 && Math.abs(y + .55 - bead.y) < .85) { bead.got = G.time; G.chain++; count(5); sound.bead(G.chain); } else { bead.gone = true; G.chain = 0; }
+    }
+    const coming = G.rows.find(row => !row.met);
+    if (coming && !coming.told && coming.at - G.way < G.pace * 1.5) { coming.told = true; const { met } = kept(), fresh = (met[coming.kind] || 0) < 2; if (fresh) met[coming.kind] = Number(met[coming.kind] || 0) + 1; $('hint').textContent = fresh ? HOW[coming.kind][finger.matches ? 0 : 1] : ''; }
+    for (const row of G.rows) {
+      if (row.met || row.at - G.way > .1) continue;
+      row.met = G.time;
+      const struck = y < { pillars: 9, wheel: .55, wave: .36 }[row.kind] && row.lanes.some(lane => Math.abs(x - lane * 2.1) < 1.02);
+      if (!struck) { count(10); sound.past(); continue; }
+      if (G.time < G.safe) continue;   // a moment to find one's feet again
+      Object.assign(row, { hit: true }); Object.assign(G, { safe: G.time + 1.3, shake: 1, chain: 0 }); G.speed *= .35;
+      scene.lose(); scene.stumble(); sound.bump(); buzz([40, 30, 60]);
+      if (!scene.alive()) { $('hint').textContent = ''; go('fall'); return; }
+    }
+    if (G.rows.length && G.rows.every(row => row.met && G.time - row.met > .3)) { G.rows = []; G.beads = []; $('hint').textContent = ''; }
   }
   function carryOn() {
     if (G.state !== 'wrong' || G.t < .35) return;
-    $('goOn').hidden = true; go('leave');
-  }
-  function next() {
-    if (!scene.alive() || !G.queue.length) finish(); else show(G.queue.shift());
+    $('goOn').hidden = true; if (scene.alive() && G.queue.length) layRows(1.7); go('leave');
   }
 
   function finish() {
@@ -302,14 +339,14 @@ const quizGame = (() => {
     if (missed.length && !(G.extra && missed.length === round.length)) acts.push([missed.length === 1 ? 'العب السؤال اللي غلطت فيه' : 'العب اللي غلطت فيها', () => startRound(missed.map(item => item.q), true)]);
     if (left) acts.push(['احفظ واخرج', leave]);
     $('endActs').replaceChildren(...acts.map(([label, run], i) => { const b = document.createElement('button'); b.type = 'button'; b.className = i ? 'game-quiet' : 'game-main'; b.textContent = label; b.onclick = run; return b; }));
-    G.rows = [];
+    G.rows = []; G.beads = [];
     $('play').hidden = true; $('end').hidden = false; $('end').scrollTop = 0; $('hint').textContent = '';
     go('end'); measure(); $('end').focus({ preventScroll: true });
     if (!fell) sound.end();
   }
 
   function pause() {
-    if (['end', 'paused'].includes(G.state)) return;
+    if (['menu', 'end', 'paused'].includes(G.state)) return;
     G.was = { state: G.state, t: G.t }; go('paused'); $('paused').hidden = false; $('goOn').hidden = true;
     stopRunnerTimer();
     $('paused').querySelector('button').focus({ preventScroll: true });
@@ -324,12 +361,25 @@ const quizGame = (() => {
   function open() {
     if (!root) build();
     root.hidden = false; stage = null; last = 0; G.tips = 0; drawSound();
+    // The page before the game: what the quiz is, and the three moves. The clock of the quiz waits for the student.
+    const best = kept().best[runnerSession.progressKey], moves = finger.matches ? ['اسحب يمين ويسار', 'اسحب لفوق', 'المس بوابتها'] : ['السهمان يمين ويسار', 'مفتاح المسافة', 'اضغط بوابتها'];
+    $('startTitle').textContent = runnerSession.title.replace(/^كويز: /, '');
+    [...$('how').querySelectorAll('small')].forEach((line, i) => { line.textContent = moves[i]; });
+    $('startScore').innerHTML = `<div><dt>أسئلة الجولة</dt><dd>${Math.min(GAME_ROUND, playable().length)}</dd></div><div><dt>${best ? 'أفضل نتيجة لك' : 'باقي في الكويز'}</dt><dd>${best || openOnes().length}</dd></div>`;
+    $('play').hidden = $('end').hidden = $('paused').hidden = true; $('start').hidden = false;
+    Object.assign(G, { q: null, rows: [], beads: [], queue: [], round: [], lane: 0, streak: 0 }); scene.full();
+    stopRunnerTimer(); go('menu'); measure();
+    $('start').querySelector('[data-do=start]').focus({ preventScroll: true });
     if (!turning) { turning = true; requestAnimationFrame(frame); }
-    nextRound();
     document.fonts?.ready.then(() => { if (isOpen()) measure(); });
   }
-  function close() { if (!isOpen()) return; root.hidden = true; hold = null; Object.assign(G, { q: null, rows: [], queue: [], state: 'paused' }); }
-  const leave = () => { void saveAndExitReadingQuiz(); };
+  function start() { startRunnerTimer(runnerElapsedSeconds); nextRound(); }
+  function close() { if (!isOpen()) return; root.hidden = true; hold = null; Object.assign(G, { q: null, rows: [], beads: [], queue: [], state: 'paused' }); }
+  // Who only looked in leaves no attempt behind.
+  function leave() {
+    const { progressKey, answers } = runnerSession, none = !Object.keys(answers).length;
+    void saveAndExitReadingQuiz(); if (none) { clearRunnerProgress(progressKey); renderAll(); }
+  }
   // The same quiz goes on in its own page, from the first question that is still open.
   function toQuiz() {
     close();
@@ -341,7 +391,7 @@ const quizGame = (() => {
   /* ---------- the hand: a touch goes to the lane under it, a sideways pull steers, a pull upwards runs or jumps ---------- */
   let hold = null;
   function takeHold(event) {
-    if (event.target.closest('#game-hud,#game-goOn') || event.button) return;
+    if (event.target.closest('#game-hud,#game-goOn') || event.target.closest('#game-ask') && $('ask').scrollHeight > $('ask').clientHeight + 2 || event.button) return;
     hold = { id: event.pointerId, x: event.clientX, y: event.clientY, steps: 0, up: false };
   }
   addEventListener('pointermove', event => {
@@ -366,7 +416,7 @@ const quizGame = (() => {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     const { key } = event;
     if (key === 'Escape') { event.preventDefault(); G.state === 'paused' ? resume() : pause(); return; }
-    if (['end', 'paused'].includes(G.state) || event.repeat) return;
+    if (['menu', 'end', 'paused'].includes(G.state) || event.repeat) return;
     if (key === 'ArrowLeft') steer(-1); else if (key === 'ArrowRight') steer(1);
     else if ('123'.includes(key)) choose(Number(key) - 2);
     else if ('١٢٣'.includes(key)) choose('١٢٣'.indexOf(key) - 1);
@@ -383,7 +433,8 @@ const quizGame = (() => {
   /* ---------- a frame ---------- */
   function live(dt) {
     const { state } = G; G.t += dt; G.time += dt;
-    if (state === 'ready' && G.t > .55) next();
+    if (state === 'menu') return;
+    if (state === 'ready' && G.t > .35) { layRows(2); go('run'); }
     else if (state === 'ask') {
       G.gate = mix(FAR, HOLD, spent());
       $('time').firstChild.style.transform = `scaleX(${1 - spent()})`;
@@ -393,25 +444,27 @@ const quizGame = (() => {
       if (t === 1) solve();
     } else if (state === 'right') {
       G.gate = PASS - LEAVE * Math.min(G.t, .3);
-      meetRows(); if (G.t > (G.q.word ? 1.05 : .95)) { if (G.rows.length) go('run'); else next(); }
-    } else if (state === 'run') { meetRows(); if (!G.rows.length) next(); }
+      meetRows(); if (G.state === 'right' && G.t > (G.rows.length ? 1.35 : 1)) { if (G.rows.length) go('run'); else finish(); }
+    } else if (state === 'run') { meetRows(); if (G.state === 'run' && !G.rows.length) show(G.queue.shift()); }
+    else if (state === 'fall') { if (G.t > 1.15) finish(); }
     else if (state === 'wrong') G.gate = near(G.gate, HOLD * .73, 9, dt);
-    else if (state === 'leave' && G.t > .3) next();
+    else if (state === 'leave' && G.t > .3) { if (G.rows.length) go('run'); else finish(); }
   }
 
   function paint(dt) {
-    const { state } = G, quiet = calm.matches, k = 1 + Math.min(.25, .05 * Math.floor((G.rights || 0) / 5)), pace = scene.pace(state, G.t, k) * (quiet ? .3 : 1);
+    const { state } = G, quiet = calm.matches, pace = scene.pace(state, G.t) * (quiet ? .75 : 1);
     G.speed = near(G.speed, pace, state === 'wrong' ? 11 : state === 'paused' ? 5 : 6, dt); if (state !== 'paused' || !G.rows.length) G.way += G.speed * dt;
     G.bend = quiet ? 0 : (Math.sin(G.time * .11) * .0022 + Math.sin(G.time * .047) * .0016);
     for (const key in stage) stage[key] = near(stage[key], aim[key], quiet ? 60 : 5.2, dt);
-    scene.look({ w: W, h: H, d: sharp, ...stage });
+    G.shake = near(G.shake, 0, 7, state === 'paused' ? 0 : dt); const jolt = quiet ? 0 : G.shake;   // a blow is felt by the camera as well
+    scene.look({ w: W, h: H, d: sharp, ...stage, cx: stage.cx + Math.sin(G.time * 61) * 7 * jolt, foot: stage.foot + Math.sin(G.time * 47) * 5 * jolt });
     floatGates(dt);
     scene.paint(dt, { state, quiet });
   }
 
   // The gates are ordinary buttons over the picture, so the words stay sharp and never shrink; their posts are drawn in the world under them.
   function floatGates(dt) {
-    if (!G.q || ['menu', 'end', 'ready'].includes(G.state)) return;
+    if (!G.q || ['menu', 'end', 'ready', 'fall'].includes(G.state)) return;
     const { state } = G, going = ['right', 'run', 'leave'].includes(state), at = scene.gateHeight(G.gate) ?? H * mix(.44, .60, clamp((FAR - G.gate) / FAR));
     for (const gate of gates) {
       const see = state === 'run' ? 0 : going ? 1 - clamp(G.t / (state === 'right' ? .30 : .2)) : 1;

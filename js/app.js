@@ -6349,11 +6349,11 @@ function showRunnerResumeDialog(config, savedProgress) {
     const target = event.target instanceof Element ? event.target : null;
     if (!target) return;
     if (target === overlay || target.closest('[data-resume-close]')) return overlay.remove();
-    if (target.closest('[data-resume-quiz]')) return begin(savedProgress, target.closest('[data-way]')?.dataset.way || 'quiz');
+    if (target.closest('[data-resume-quiz]')) return begin(savedProgress, target.closest('[data-way]')?.dataset.way || config.way || 'quiz');
     if (target.closest('[data-restart-quiz]')) {
       // What was saved is let go only when the new attempt really begins.
       const fresh = { ...config, ...(config.fresh ? config.fresh() : {}) }, again = way => { clearRunnerProgress(getRunnerProgressKey(config)); config = fresh; begin(null, way); };
-      if (!gameOffer(fresh)) return again('quiz');
+      if (!gameOffer(fresh)) return again(config.way || 'quiz');
       overlay.remove(); askQuizWay(fresh, again);
     }
   });
@@ -6534,6 +6534,7 @@ function ensureQuizRunnerView(forMock = false) {
 
 function startRunner(config) {
   if (gameOffer(config)) { askQuizWay(config); return; }
+  if (config.way === 'game') config = { ...config, late: false, limitSeconds: 0 };   // the game corrects at once and has no clock
   closeLessonVideo();
   // Keep the exact state from before this attempt so "exit without saving" can
   // undo answer effects that are otherwise autosaved as the quiz is answered.

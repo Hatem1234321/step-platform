@@ -83,42 +83,32 @@ function wordAnswer(key) {
 }
 
 /* ---------- the page of the words ---------- */
-const wordPair = (key, title, choices, now) => `<div role="group" aria-label="${title}"><h3>${title}</h3><div class="exam-pair" style="--n:${Object.keys(choices).length}">${Object.entries(choices).map(([value, label]) =>
-  `<button type="button" class="${now === value ? 'accent-btn' : 'subtle-box'}" data-word-${key}="${value}" aria-pressed="${now === value}">${label}</button>`).join('')}</div></div>`;
-function wordsBar(first = '') {
-  return `<section class="surface-card training-setup" aria-label="إعداد التدريب">${first}${wordPair('way', 'طريقة الحفظ', WORD_WAYS, wordsKept().way)}</section>`;
-}
-function bindWordsBar(container, draw) {
-  for (const button of container.querySelectorAll('[data-word-way]')) button.onclick = () => {
-    const way = button.dataset.wordWay;
-    keepWords({ way });
-    draw(container);
-    container.querySelector(`[data-word-way="${way}"]`)?.focus({ preventScroll: true });
-  };
-}
 const wordsTold = ({ known, sure, all }) => `<p>عرفت <b>${known}</b> من ${all}${sure ? `، وثبتت <b>${sure}</b>` : ''}</p>
   <div class="word-track" aria-hidden="true"><i style="width:${100 * known / all}%"></i><i style="width:${100 * sure / all}%"></i></div>`;
 function renderWordsTraining(container) {
   const kept = wordsKept(), bank = (state.mistakes.words || []).length;
-  container.innerHTML = fullTrainingCard('words') + wordsBar(`<div class="words-stand">${wordsTold(wordStand(WORDS))}<small>الكلمة تثبت إذا عرفتها في يومين مختلفين.</small>
-      <div class="words-acts">${bank ? `<button type="button" class="elevated-box" onclick="openWordMistakes()">أخطائي (${bank})</button>` : ''}<a class="elevated-box" href="${WORDS_FILE}" target="_blank" rel="noopener">فتح الملف</a>${planTakesWords() ? `<button type="button" class="elevated-box" onclick="openWordsInPlan()">${planHasWords() ? 'غيّر توزيعها في خطتي' : 'أضفها لخطتي'}</button>` : ''}</div></div>`) + `
+  container.innerHTML = fullTrainingCard('words') + `<section class="surface-card training-setup"><div class="words-stand">${wordsTold(wordStand(WORDS))}<small>الكلمة تثبت إذا عرفتها في يومين مختلفين.</small>
+      <div class="words-acts">${bank ? `<button type="button" class="elevated-box" onclick="openWordMistakes()">أخطائي (${bank})</button>` : ''}<a class="elevated-box" href="${WORDS_FILE}" target="_blank" rel="noopener">فتح الملف</a>${planTakesWords() ? `<button type="button" class="elevated-box" onclick="openWordsInPlan()">${planHasWords() ? 'غيّر توزيعها في خطتي' : 'أضفها لخطتي'}</button>` : ''}</div></div></section>` + `
     <div class="rule-training-grid">${WORD_GROUPS.map((group, i) => {
-      const words = wordsOf(group), stand = wordStand(words), open = kept.way === 'cards' ? kept.left[group] : getSavedRunnerProgress(wordQuizKey(group)), done = stand.sure === stand.all;
+      const words = wordsOf(group), stand = wordStand(words), open = kept.left[group] || getSavedRunnerProgress(wordQuizKey(group)), done = stand.sure === stand.all;
       return `<article class="surface-card rounded-2xl p-4 word-group" data-completed-lesson="${Number(done)}"><h3 class="font-bold">المجموعة ${group}</h3>
         <small>${wordCount(words.length)} ${WORD_HINTS[i]}</small>${wordsTold(stand)}
         <button type="button" class="accent-btn rounded-xl px-4 py-2 text-sm font-bold" onclick="openWordGroup('${group}')" aria-label="${open ? 'أكمل' : 'ابدأ'} المجموعة ${group}">${open ? 'أكمل' : 'ابدأ'}</button></article>`;
     }).join('')}</div>`;
-  bindWordsBar(container, renderWordsTraining);
 }
 
-function openWordGroup(group) {
+// "way" is cards, quiz or game; without it the student is asked. "choices" leaves only quiz and game to choose from.
+function openWordGroup(group, way = '') {
   const words = wordsOf(group), title = `المجموعة ${group}`;
   if (!words.length) return;
-  if (wordsKept().way === 'cards') { openWordCards({ title, keys: words.map(word => word.key), group: Number(group) }); return; }
-  openTraining({ mode: 'synonyms_training', section: 'words', sectionLabel: TRAINING_TABS.words, title, progressKey: wordQuizKey(group) }, wordQuestions(words), () => mixedWordQuiz(words));
+  const kept = wordsKept(), saved = getSavedRunnerProgress(wordQuizKey(group));
+  if (!way) { askWordWay(title, chosen => openWordGroup(group, chosen), { cards: kept.left[group]?.queue.length, saved: Boolean(saved && !saved.completed) }); return; }
+  keepWords({ way: way === 'cards' ? 'cards' : 'choices' });
+  if (way === 'cards') { openWordCards({ title, keys: words.map(word => word.key), group: Number(group) }); return; }
+  openTraining({ mode: 'synonyms_training', section: 'words', sectionLabel: TRAINING_TABS.words, title, progressKey: wordQuizKey(group), way: way === 'choices' ? '' : way }, wordQuestions(words), () => mixedWordQuiz(words));
 }
 // From the home page a quiz that was left goes on, whatever way is chosen now.
-function continueWordQuiz(group) { keepWords({ way: 'choices' }); openTrainingTab('words'); openWordGroup(group); }
+function continueWordQuiz(group) { openTrainingTab('words'); openWordGroup(group, 'choices'); }
 
 /* ---------- choices: the synonym of every word, asked as the exam asks it ---------- */
 const wordQuizKey = group => `synonyms:${group}`;
@@ -233,7 +223,7 @@ function repeatMissedWords() {
   document.getElementById('wordCardActs').hidden = false;
   drawWordCard();
 }
-function quizWordGroup(group) { keepWords({ way: 'choices' }); closeWordCards(); openWordGroup(group); }
+function quizWordGroup(group) { closeWordCards(); openWordGroup(group, 'choices'); }
 // The step that opened the cards is taken back, so the next "back" leads to the page before this one.
 function leaveWordCards() { if (history.state?.stepRunner && !window.stepPreview) history.back(); else closeWordCards(); }
 function closeWordCards({ fromHistory = false } = {}) {
@@ -264,17 +254,19 @@ function renderWordMistakes(container) {
   const items = new Map(wordMistakes().map(item => [item.id, item]));
   container.innerHTML = !items.size ? `<div class="surface-card rounded-2xl p-8 text-center space-y-2"><div class="text-base font-bold">لا توجد كلمات محفوظة هنا</div>
       <p class="text-xs" style="color: var(--text-muted);">أي كلمة تخطئ في مرادفها أو ما تعرفه تُضاف هنا تلقائيًا.</p></div>`
-    : wordsBar() + `<section class="surface-card word-bank">${wordTable([...items.keys()].map(key => WORD_BY_KEY.get(key)), word =>
+    : `<section class="surface-card word-bank">${wordTable([...items.keys()].map(key => WORD_BY_KEY.get(key)), word =>
       `<div>${items.get(word.key).rightAt ? '<small>عرفتها مرة، وتبقى مرة</small>' : ''}<button type="button" onclick="clearMistakeItem('words','${word.key}')" aria-label="إزالة ${escapeHtml(word.word)} من البنك">إزالة</button></div>`)}</section>`;
-  bindWordsBar(container, () => renderMistakesSection());
 }
 // Words that were right today already wait for another day, unless nothing else is left.
 function reviewWordMistakes() {
   const items = wordMistakes(), due = items.filter(mistakeIsDue), words = (due.length ? due : items).map(item => WORD_BY_KEY.get(item.id));
   if (!words.length) { showToast('لا توجد كلمات محفوظة هنا.'); return; }
   const title = 'مراجعة أخطاء المترادفات';
-  if (wordsKept().way === 'cards') openWordCards({ title, keys: words.map(word => word.key), bank: true });
-  else startRunner({ mode: 'mistakes_review', section: 'words', sectionLabel: TRAINING_TABS.words, title, lessonId: null, ...mixedWordQuiz(words) });
+  askWordWay(title, way => {
+    keepWords({ way: way === 'cards' ? 'cards' : 'choices' });
+    if (way === 'cards') openWordCards({ title, keys: words.map(word => word.key), bank: true });
+    else startRunner({ mode: 'mistakes_review', section: 'words', sectionLabel: TRAINING_TABS.words, title, lessonId: null, way, ...mixedWordQuiz(words) });
+  });
 }
 function printWordMistakes() {
   const words = wordMistakes().map(item => WORD_BY_KEY.get(item.id));

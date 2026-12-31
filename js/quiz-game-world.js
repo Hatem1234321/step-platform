@@ -4,7 +4,7 @@
    so what stands upright stays upright and words over the road never lean. */
 window.createGameWorld = function createGameWorld(canvas) {
   const gl = canvas.getContext('webgl2', { antialias: true, alpha: false, powerPreference: 'high-performance' });
-  const DEPTH = 16, ROLL = .0042, COLS = 72, ROWS = 90, DX = 1.35, DZ = .95, BACK = 14.5, SHADES = 32;   // ROLL lets the road go down behind its own crest
+  const DEPTH = 16, ROLL = .0042, COLS = 72, ROWS = 90, DX = 1.35, DZ = .95, BACK = 14.5, SHADES = 36;   // ROLL lets the road go down behind its own crest
   const view = { w: 1, h: 1, d: 1, f: 600, cx: 0, hy: 0, cam: 8, camX: 0 };
   const project = (x, y, z) => {
     const far = Math.max(z, 0), at = z + DEPTH;
@@ -134,13 +134,21 @@ void main(){float t=clamp(vQ.x,0.,vS.x),r=mix(vS.y,vS.z,vS.x>0.?t/vS.x:0.);vec2 
   let count = 0;
   // from [x,y,z] to [x,y,z], radius, colour [r,g,b], how much of it is seen, and whether it is a round bar
   const stroke = (a, b, r, c, alpha = 1, lit = 0) => { if (count < MOST && alpha > .004) list.set([a[0], a[1], a[2], r, b[0], b[1], b[2], lit, c[0], c[1], c[2], alpha], 12 * count++); };
-  const shadeA = new Float32Array(SHADES * 4), shadeB = new Float32Array(SHADES * 4); let shades = 0;
-  const shade = (a, b, r, k = 1) => { if (shades < SHADES && k > .01) { shadeA.set([a[0], Math.max(a[1], 0), a[2], r], shades * 4); shadeB.set([b[0], Math.max(b[1], 0), b[2], k], shades++ * 4); } };
+  const shadeA = new Float32Array(SHADES * 4), shadeB = new Float32Array(SHADES * 4); let shadows = [];
+  // The nearest ones are drawn when there are too many.
+  const shade = (a, b, r, k = 1) => { if (k > .01 && a[2] < 40) shadows.push([Math.abs(a[2]), a, b, r, k]); };
+  function castShadows() {
+    const list = shadows.length > SHADES ? shadows.sort((p, q) => p[0] - q[0]).slice(0, SHADES) : shadows;
+    list.forEach(([, a, b, r, k], i) => { shadeA.set([a[0], Math.max(a[1], 0), a[2], r], i * 4); shadeB.set([b[0], Math.max(b[1], 0), b[2], k], i * 4); });
+    shadows = [];
+    return list.length;
+  }
   let lost = false;
   canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); lost = true; canvas.dispatchEvent(new Event('worldlost')); });
 
   function draw({ way, bend, time, runner, lit }) {
-    if (lost) { count = shades = 0; return; }
+    if (lost) { count = 0; shadows = []; return; }
+    const shades = castShadows();
     const { w, h, d } = view, first = Math.floor((way - BACK) / DZ), crest = view.hy + crestDrop(view.cam, view.f);
     gl.viewport(0, 0, canvas.width, canvas.height);
     gl.depthMask(true); gl.clear(gl.DEPTH_BUFFER_BIT);
@@ -156,7 +164,7 @@ void main(){float t=clamp(vQ.x,0.,vS.x),r=mix(vS.y,vS.z,vS.x>0.?t/vS.x:0.);vec2 
     gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST);
     set(back); gl.bindVertexArray(backVao); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     gl.enable(gl.DEPTH_TEST);
-    set(ground); gl.uniform4f(ground.u.uRun, runner.x, runner.z, runner.shade, 0); gl.uniform4fv(ground.u.uLit, lit); gl.uniform4fv(ground.u.uA, shadeA); gl.uniform4fv(ground.u.uB, shadeB); gl.uniform1i(ground.u.uShades, shades); shades = 0;
+    set(ground); gl.uniform4f(ground.u.uRun, runner.x, runner.z, runner.shade, 0); gl.uniform4fv(ground.u.uLit, lit); gl.uniform4fv(ground.u.uA, shadeA); gl.uniform4fv(ground.u.uB, shadeB); gl.uniform1i(ground.u.uShades, shades);
     gl.bindVertexArray(groundVao); gl.drawElements(gl.TRIANGLES, index.length, gl.UNSIGNED_SHORT, 0);
     gl.enable(gl.BLEND); gl.depthMask(false);
     set(lines); gl.bindVertexArray(lineVao); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, COLS * ROWS);

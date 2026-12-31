@@ -40,17 +40,18 @@ window.makeGameScene = ({ $, G, gates, mix, clamp, ease, near, size }) => {
         stroke([side * 3.86, .012, z - .5], [side * 3.86, .012, z + 1.5], .046, [.62, .68, .97], a);
       }
     }
-    const glow = state === 'wrong' || state === 'leave' ? 0 : ['menu', 'end'].includes(state) ? .10 : G.moved || state === 'dash' || state === 'right' ? .34 : .17;
+    const danger = !['run', 'right', 'ready'].includes(state) ? null : G.rows.find(row => !row.met && row.at - G.way < G.pace * 1.35 && row.kind !== 'wave');   // the lanes that are closed ahead
+    const glow = state === 'wrong' || state === 'leave' ? 0 : ['menu', 'end'].includes(state) ? .10 : G.moved || ['dash', 'right', 'run'].includes(state) ? .30 : .17;
     for (let i = 0; i < 3; i++) {
       const lane = i - 1, mine = clamp(1 - Math.abs(mark.line[0].x / 2.1 - lane)), answered = state === 'wrong' || state === 'right' && G.t < .5;
-      const color = answered && lane === G.rightLane ? [.30, .68, .55] : state === 'wrong' && lane === G.lane ? [.72, .32, .42] : [.33, .38, .82];
-      const power = answered && lane === G.rightLane ? .24 : state === 'wrong' && lane === G.lane ? .20 : glow * mine;
+      const color = answered && lane === G.rightLane ? [.30, .68, .55] : state === 'wrong' && lane === G.lane || danger?.lanes.includes(lane) ? [.72, .30, .40] : [.33, .38, .82];
+      const power = answered && lane === G.rightLane ? .24 : state === 'wrong' && lane === G.lane ? .20 : danger?.lanes.includes(lane) ? .20 + .10 * mine : glow * mine;
       for (let c = 0; c < 3; c++) lit[i * 4 + c] = near(lit[i * 4 + c], color[c], 16, dt);
       lit[i * 4 + 3] = near(lit[i * 4 + 3], power, 11, dt);
     }
 
     // strokes that rush by when it runs
-    const rush = (state === 'right' && G.t < .42 || state === 'dash') && !quiet;
+    const rush = ['dash', 'run'].includes(state) && !quiet && Math.random() < (state === 'run' ? .35 : 1) || state === 'right' && G.t < .42 && !quiet;
     if (rush) for (let i = 0; i < 2 && gleams.length < 46; i++) { const side = Math.random() < .5 ? -1 : 1; gleams.push({ x: side * (4.2 + Math.random() * 3.2), y: .35 + Math.random() * 3.4, z: 16 + Math.random() * 16, l: 1.6 + Math.random() * 2.2 }); }
     for (let i = gleams.length - 1; i >= 0; i--) {
       const g = gleams[i]; g.z -= (G.speed * 1.25 + 6) * dt;
@@ -67,8 +68,8 @@ window.makeGameScene = ({ $, G, gates, mix, clamp, ease, near, size }) => {
     };
     const lay = () => { pile.sort((p, q) => q[0][2] + q[1][2] - p[0][2] - p[1][2]); for (const [a, b, r, c, alpha] of pile) stroke(a, b, r, c, alpha, 1); pile.length = 0; };
 
-    // its wake: one of the three lights up with every right answer in a row, and the third brings a line back
-    const run = G.streak && state !== 'menu' ? state === 'right' && G.streak % 3 === 0 ? 3 : G.streak % 3 : 0, air = clamp(mark.y / .5);
+    // its wake: the three light up one by one as the right answers follow each other
+    const run = Math.min(3, G.streak), air = clamp(mark.y / .5);
     for (let i = 0; i < 3; i++) wake[i] = near(wake[i], i < run ? 1 : 0, 9, dt);
     for (let i = 0; i < 3; i++) for (let s = 0; s < 6; s++) {
       const at = n => { const back = n / 6, pull = mark.line[0].v * back * -.10; return [mark.line[0].x + (i - 1) * (.34 + back * .16) + pull + Math.sin(beat * 1.7 - n * .8 + i) * .035 * sway, .02, mark.z - .35 - back * 4.6]; };
@@ -78,6 +79,7 @@ window.makeGameScene = ({ $, G, gates, mix, clamp, ease, near, size }) => {
     if (G.gate > mark.z) drawPosts(view, stroke);
     const rows = G.rows.map(row => ({ row, z: row.at - G.way })).sort((p, q) => q.z - p.z);
     for (const { row, z } of rows) if (z > mark.z) { obstacle(row, z, solid); lay(); }
+    beads(1);
 
     // the mark itself: every line turns about its own middle as it runs, and in the air they draw apart and close again
     if (state !== 'paused') {
@@ -93,6 +95,7 @@ window.makeGameScene = ({ $, G, gates, mix, clamp, ease, near, size }) => {
       const base = LINES[i], gait = Math.sin(beat - i * .95) * live * sway, tilt = clamp(line.v * .022, -.24, .24) + Math.cos(beat - i * .85) * .04 * live * sway, turn = gait * .36 * (1 - air * .6) + clamp(line.v * .03, -.24, .24) + line.off[0] * .5;
       const mid = (base.a + base.b) / 2 + gait * .05, half = (base.b - base.a) / 2, reach = half * Math.cos(turn), deep = half * Math.sin(turn), y = base.y * crouch + line.lift + hop * (.55 + i * .16) + line.off[1];
       let a = [line.x + mid - reach + line.off[0], y - tilt * half, mark.z - deep + line.off[2]], b = [line.x + mid + reach + line.off[0], y + tilt * half, mark.z + deep + line.off[2]];
+      const hurt = G.time < G.safe && Math.sin(G.time * 34) < 0 ? .34 : 1;   // it flickers while nothing can touch it
       const tone = i / 4, silver = SILVER.map((v, c) => mix(LOW[c], v, .35 + .65 * tone)), color = silver.map((v, c) => mix(v, GREEN[c], mark.glow * .55));
       line.gone = Math.min(1, line.gone + on / .55); line.back = Math.min(1, line.back + on / .5);
       if (!line.on) {
@@ -106,10 +109,11 @@ window.makeGameScene = ({ $, G, gates, mix, clamp, ease, near, size }) => {
         solid(a, b, mix(.03, THICK, t), color.map((v, c) => mix(v, GREEN[c], .5 * (1 - t))));
         return;
       }
-      solid(a, b, THICK, color);
+      solid(a, b, THICK, color, hurt);
     });
     lay();
     for (const { row, z } of rows) if (z <= mark.z) { obstacle(row, z, solid); lay(); }
+    beads(-1);
     if (G.gate <= mark.z) drawPosts(view, stroke);
     // a breath of short lines where it lands or strikes
     for (let i = puffs.length - 1; i >= 0; i--) {
@@ -120,31 +124,40 @@ window.makeGameScene = ({ $, G, gates, mix, clamp, ease, near, size }) => {
     world.draw({ way: G.way, bend: G.bend, time: G.time, runner: { x: mark.x, z: mark.z, shade: .34 * (1 - air) }, lit });
   }
 
-  /* ---------- the obstacles, built of the same round lines as the mark; none of them stands still ---------- */
-  const INDIGO = [.36, .42, .93], PALE = [.66, .72, 1];
+  /* ---------- the obstacles, built of the same round lines as the mark; none of them stands still. Their colour is the one the platform has for what is wrong. ---------- */
+  const DEEP = [.70, .30, .42], PALE = [.97, .66, .72];
   function obstacle({ kind, lanes, born, seed, hit, met }, z, solid) {
-    if (z < -7 || z > 60) return;
-    const grown = ease(clamp((G.time - born) / .4)), blow = hit ? clamp((G.time - met) / .5) : 0, fade = 1 - ease(blow), t = G.time;
+    if (z < -9 || z > 95) return;
+    const grown = ease(clamp((G.time - born) / .4)), blow = hit ? clamp((G.time - met) / .55) : 0, fade = 1 - ease(blow), t = G.time;
     if (fade < .02) return;
-    if (kind === 'pillars') for (const lane of lanes) for (let j = 0; j < 4; j++) {
-      const x = lane * 2.1 - .69 + j * .46, high = (.62 + .98 * (.5 + .5 * Math.sin(t * 5.4 + j * 1.75 + seed + lane))) * grown, side = (j - 1.5) * blow * .9;
-      solid([x + side * .4, .15, z + blow * 1.2], [x + side, Math.max(.16, high + .15) * (1 - blow * .5), z + blow * 2.6], .148, INDIGO.map((v, c) => mix(v, PALE[c], high / 1.7)), fade);
+    if (kind === 'pillars') for (const lane of lanes) for (let j = 0; j < 3; j++) {
+      const x = lane * 2.1 - .64 + j * .64, high = (1.05 + 1.25 * (.5 + .5 * Math.sin(t * 5.4 + j * 2.05 + seed + lane))) * grown, side = (j - 1) * blow * 1.6;
+      solid([x + side * .4, .22, z + blow * 1.6], [x + side, Math.max(.23, high + .2) * (1 - blow * .5), z + blow * 3.6], .225, DEEP.map((v, c) => mix(v, PALE[c], high / 2.3)), fade);
     }
-    if (kind === 'wheel') {   // it comes to meet the runner, turning, with a bounce
-      const lane = lanes[0] * 2.1, at = z * 1.4 + blow * 2, R = .50 * grown + .01, n = 7, y = R + .10 + Math.abs(Math.sin(t * 6.2 + seed)) * .26 * grown + blow * 1.6, spin = at / .5 + seed;
+    if (kind === 'wheel') for (const at of [z * 1.45 + blow * 2.4]) for (const place of lanes) {   // it comes to meet the runner, turning, with a bounce
+      const lane = place * 2.1, R = .62 * grown + .01, n = 7, y = R + .12 + Math.abs(Math.sin(t * 6.2 + seed + place)) * .30 * grown + blow * 2, spin = at / .62 + seed;
       const spot = (i, x) => { const w = spin + i / n * Math.PI * 2; return [lane + x, y + Math.sin(w) * R, at + Math.cos(w) * R]; };
       for (let i = 0; i < n; i++) {
-        const color = i % 2 ? INDIGO : PALE;
-        solid(spot(i, -.80), spot(i, .80), .092, color, fade, 0, .7);
-        for (const x of [-.80, .80]) solid(spot(i, x), spot(i + 1, x), .062, INDIGO, fade, 0, 0);
+        solid(spot(i, -.82), spot(i, .82), .125, i % 2 ? DEEP : PALE, fade, 0, .7);
+        for (const x of [-.82, .82]) solid(spot(i, x), spot(i + 1, x), .085, DEEP, fade, 0, 0);
       }
       world.shade([lane - .72, y - R * .4, at], [lane + .72, y - R * .4, at], R * .85, fade);
     }
     if (kind === 'wave') {   // a line of the road that lifts and runs from side to side
-      const n = 14, line = (i, k, low) => { const x = -3.6 + 7.2 * i / n; return [x, low + (.36 + .17 * Math.sin(x * 1.75 + t * 5.6 + seed)) * k * grown * (1 - blow), z + Math.sin(x * 1.1 + t * 3 + seed) * .10]; };
-      for (let i = 0; i < n; i++) { solid(line(i, 1, .10), line(i + 1, 1, .10), .105, i % 2 ? INDIGO : PALE.map((v, c) => mix(v, INDIGO[c], .55)), fade, 0, 0); solid(line(i, .34, .05), line(i + 1, .34, .05), .055, INDIGO, fade, 0, 0); }
-      for (let i = 0; i < n; i += 2) world.shade(line(i, 1, .10), line(i + 2, 1, .10), .10, fade);
-      for (const i of [0, n]) solid([line(i, 1, 0)[0], .06, z], line(i, 1, .10), .075, INDIGO, fade);
+      const n = 14, line = (i, k, low) => { const x = -3.6 + 7.2 * i / n; return [x, low + (.40 + .19 * Math.sin(x * 1.75 + t * 5.6 + seed)) * k * grown * (1 - blow), z + Math.sin(x * 1.1 + t * 3 + seed) * .10]; };
+      for (let i = 0; i < n; i++) { solid(line(i, 1, .14), line(i + 1, 1, .14), .155, i % 2 ? DEEP : PALE, fade, 0, 0); solid(line(i, .30, .06), line(i + 1, .30, .06), .08, DEEP, fade, 0, 0); }
+      for (let i = 0; i < n; i += 2) world.shade(line(i, 1, .12), line(i + 2, 1, .12), .13, fade);
+      for (const i of [0, n]) solid([line(i, 1, 0)[0], .08, z], line(i, 1, .14), .12, DEEP, fade);
+    }
+  }
+  // Beads of light on the good way: each turns about itself, and bursts softly when it is taken.
+  function beads(side) {
+    for (const { at, lane, y, got, gone } of G.beads) {
+      const z = at - G.way; if (z > 44 || z < -6 || (z > mark.z ? 1 : -1) !== side) continue;
+      const t = got ? clamp((G.time - got) / .28) : 0; if (t >= 1) continue;
+      const w = G.time * 5 + at, half = .15 * (1 + t * 2.2), up = y + Math.sin(G.time * 4 + at) * .05 + t * .7, seen = clamp((44 - z) / 10) * (1 - t) * (gone ? .35 : 1);
+      world.stroke([lane * 2.1 - Math.cos(w) * half, up, z - Math.sin(w) * half], [lane * 2.1 + Math.cos(w) * half, up, z + Math.sin(w) * half], .105 * (1 - t * .6), [.93, .95, 1], seen, 1);
+      if (!got && z < 26) world.shade([lane * 2.1 - .1, y, z], [lane * 2.1 + .1, y, z], .09, .5);
     }
   }
   const puff = (x, z) => { puffs.push({ x, z, t: G.time, way: G.way }); };
@@ -164,10 +177,10 @@ window.makeGameScene = ({ $, G, gates, mix, clamp, ease, near, size }) => {
 
   return {
     gate: { far: 3.5, hold: 1.3, pass: .12, leave: 14 }, empty: 'نزلت الخطوط الخمسة',
-    pace: (state, t, k) => ({ menu: 5, end: 4, ready: 13, ask: 9.5 * k, dash: 23 * k, right: t < .42 ? (G.streak % 3 ? 29 : 36) : 15.5 * k, run: 15.5 * k, wrong: .45, leave: 8, paused: 0 })[state],
+    pace: (state, t) => ({ menu: 6, end: 4, ready: 16, ask: 11, dash: 26, right: t < .4 ? 32 : G.pace, run: G.pace, wrong: .45, leave: 12, fall: .4, paused: 0 })[state],
     // where the feet and the crest stand on the screen, and how wide a lane is there
-    aim({ playing, wide, W, H, field, lane, lift, tall, top }) {
-      if (playing) return { lane, foot: lift + tall * (H < 480 ? .90 : .815), crest: lift + tall * (H < 480 ? .5 : .355), cx: W / 2 };
+    aim({ playing, running, wide, W, H, field, lane, lift, tall, top }) {
+      if (playing) return { lane, foot: lift + tall * (H < 480 ? .90 : .815), crest: lift + tall * (running ? H < 480 ? .34 : .30 : H < 480 ? .5 : .355), cx: W / 2 };   // more of the road is seen while it runs
       if (wide) return { lane: Math.min(260, H * .27), foot: H * .74, crest: H * .40, cx: W * .33 };
       const foot = Math.max(top - 34, 90);
       return { lane: Math.min(field / 3 * 1.2, foot * .42), foot, crest: Math.max(foot * .50, foot - 190), cx: W / 2 };
