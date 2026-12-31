@@ -2843,6 +2843,8 @@ const PDF_FILES = {
   'reading-practice.pdf': { key: 'practice', bytes: 420490, title: 'قطع محاكية من إعداد المنصة', badge: 'محلول', pages: 20, mega: 1, text: 'practice' },
   'reading-practice-blank.pdf': { key: 'practice-blank', bytes: 392781, title: 'قطع محاكية من إعداد المنصة', badge: 'غير محلول', pages: 20, mega: 1, text: 'practice' }
 };
+// The synonyms again, a page for every group of the training.
+for (const group of WORD_GROUPS) PDF_FILES[`مترادفات ستيب - المجموعة ${group}.pdf`] = { key: 'synonyms-' + group, title: `مترادفات ستيب: المجموعة ${group}`, badge: '@Reenoo707 وعبدالله الحساني', pages: 1, mega: '0.3', text: 'synonyms-' + group };
 /* A model that came later as a file of its own, holding both sections. */
 const PDF_OWN_MODELS = Object.fromEntries([['grammar-45', 27], ['reading-50', 1]].map(([model, page]) => [model, { solved: 'نموذج_52__angel_.pdf', blank: 'نموذج_52__angel__غير_محلول.pdf', page }]));
 const PDF_HEIGHTS = { a: 842, b: 420, c: 894, d: 303, e: 832, f: 402 };
