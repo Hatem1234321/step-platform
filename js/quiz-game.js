@@ -61,11 +61,11 @@ const quizGame = (() => {
       </header>
       <div id="game-sign"><section id="game-ask" aria-live="polite"><div id="game-askText"></div><div id="game-askTold" hidden></div><div id="game-time" aria-hidden="true"><i></i></div></section>
       <div id="game-gates" dir="ltr"></div></div>
-      <canvas id="game-front" aria-hidden="true"></canvas>
       <b id="game-gain" dir="ltr" aria-hidden="true"></b>
       <p id="game-hint" role="status"></p>
       <button type="button" id="game-goOn" class="game-main" hidden></button>
     </div>
+    <canvas id="game-front" aria-hidden="true"></canvas>
     <section id="game-start" class="game-sheet" hidden aria-labelledby="game-startTitle">
       <div class="game-top"><h2 id="game-startTitle"></h2><button type="button" class="game-quiet game-square game-sound" aria-label="الصوت"></button></div>
       <ul id="game-how">
@@ -232,7 +232,7 @@ const quizGame = (() => {
     settle();
   }
   // Where the sign stands on the screen when the runner is before it: the middle of the question, and the answers never over it.
-  function settle() { const { offsetTop: top, offsetHeight: high } = $('ask'); G.wide = $('ask').offsetWidth; G.mid = top + high / 2; G.low = top + high; G.floor = top + high + gateHigh / 2 + 14; }
+  function settle() { const { offsetTop: top, offsetHeight: high } = $('ask'); G.mid = top + high / 2; G.low = top + high; G.floor = top + high + gateHigh / 2 + 14; }
 
   const running = () => ['ready', 'run'].includes(G.state) || G.state === 'right' && G.t > .28;
   function choose(lane) {
@@ -507,8 +507,7 @@ const quizGame = (() => {
       gate.button.style.transform = `translate(-50%,-50%) translate(${at.x.toFixed(2)}px,${at.y.toFixed(2)}px) scale(${at.s.toFixed(4)})`;
       gate.button.style.opacity = (gate.seen * gate.other * dusk).toFixed(3);
     }
-    const one = scene.onRoad(W / 2, G.low + G.drop, HOLD), two = scene.onRoad(W / 2 + G.wide / 2, 2 * G.mid - G.low + G.drop, HOLD);
-    G.face = { x: one.wx, half: two.wx - one.wx - .05, low: one.wy + .05, high: two.wy - .05 };
+    G.boardLow = scene.onRoad(W / 2, G.low + G.drop, HOLD).wy;
   }
 
   let last = 0, slow = 0, frames = 0, turning = false, held = false;
