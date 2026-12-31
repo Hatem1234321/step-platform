@@ -17,13 +17,14 @@ window.makeGameScene = ({ $, G, gates, mix, clamp, ease, near, size }) => {
   if (!world.ok) noWorld();
   $('world').addEventListener('worldlost', noWorld);
 
-  const lit = new Float32Array(12), gleams = [], puffs = [], wake = [0, 0, 0];
+  const lit = new Float32Array(12), gleams = [], puffs = [], wake = [0, 0, 0]; let jog = 0;
   function paint(dt, { state, quiet }) {
     const { view, stroke } = world, x = G.lane * 2.1 * (['menu', 'end'].includes(state) ? 0 : 1);
 
     // The lowest line leads, each one above it follows the one below: the mark sways like something that rides, not like a sign.
     mark.z = near(mark.z, state === 'dash' ? .55 : state === 'wrong' ? -.35 : 0, 8, dt);
-    const beat = G.way * .62, live = state === 'paused' ? 0 : clamp(G.speed / 7), sway = quiet ? 0 : 1;
+    if (state !== 'paused') jog += dt * 7 * (1 - clamp(G.speed / 7)) * (['ask', 'wrong'].includes(state) ? 1 : 0);   // before a sign it runs on the spot
+    const beat = G.way * .62 + jog, live = state === 'paused' ? 0 : Math.max(clamp(G.speed / 7), state === 'ask' ? .5 : 0), sway = quiet ? 0 : 1;
     mark.line.forEach((line, i) => {
       const to = i ? mark.line[i - 1].x : x, was = line.x;
       line.x = near(line.x, to, i ? 30 : 15, dt); line.v = near(line.v, (line.x - was) / Math.max(dt, .001), 20, dt);
@@ -163,21 +164,30 @@ window.makeGameScene = ({ $, G, gates, mix, clamp, ease, near, size }) => {
   const puff = (x, z) => { puffs.push({ x, z, t: G.time, way: G.way }); };
   function leap() { if (mark.y > .03) return false; mark.vy = 8.7; mark.y = .031; puff(mark.x, mark.z); return true; }
   function stumble() { puff(mark.x, mark.z + .4); mark.line.forEach((line, i) => { line.fly = [(Math.random() - .5) * 13, 2.5 + Math.random() * 5, -3 - Math.random() * 5]; }); }
+  // A place on the screen (px, py), as it stands when the runner is before the sign, seen when the sign is still z away; and where that is in the world.
+  const HOLD = 1.3;
+  function onRoad(px, py, z) {
+    const { view, DEPTH = 16 } = world, full = DEPTH + HOLD, at = Math.max(z + DEPTH, 4), far = Math.max(z, 0) ** 2, s = full / at, mid = innerWidth / 2;
+    if (!world.ok) return { x: mid + (px - mid) * s, y: innerHeight * .3 + (py - innerHeight * .3) * s, s, wx: 0, wy: 0 };
+    const wx = (px - mid) * full / view.f + view.camX * .8, wy = view.cam - (py - view.hy) * full / view.f + world.ROLL * HOLD * HOLD;
+    return { x: view.cx + view.f * (wx + G.bend * far - view.camX) / at, y: view.hy + view.f * (view.cam - wy + world.ROLL * far) / at, s, wx, wy };
+  }
   function drawPosts(view, stroke) {
     if (!G.q || ['menu', 'end', 'ready', 'paused'].includes(G.state)) return;
-    const z = G.gate, at = z + world.DEPTH; if (at < 2) return;
+    const z = G.gate; if (z + world.DEPTH < 5 || z > 80) return;
     for (const gate of gates) {
       const is = gate.button.dataset.is, mine = G.moved && gate.lane === G.lane, color = is === 'right' ? GREEN : is === 'wrong' ? ROSE : mine ? SILVER : [.52, .58, .88];
-      const put = sx => (sx - view.cx) * at / view.f + view.camX, top = view.cam - (gate.y + size.gate / 2 * gate.grow - 2 - view.hy) * at / view.f, half = (size.lane * .985 - 7) / 2 * gate.grow - 13, alpha = gate.seen * gate.other * (mine || is ? .95 : .7);
-      const l = put(gate.x - half), r = put(gate.x + half);
+      const unit = (world.DEPTH + HOLD) / view.f, high = size.gate / 2 * unit, top = gate.wy - high + 2 * unit, half = ((size.lane * .985 - 7) / 2 - 13) * unit, alpha = gate.seen * gate.other * (mine || is ? .95 : .7);
+      const l = gate.wx - half, r = gate.wx + half;
       world.shade([l, top + .2, z], [r, top + .2, z], .22, .55 * gate.seen * gate.other);
-      for (const x of [l, r]) for (let s = 0; s < 5; s++) stroke([x, .03 + (top - .03) * s / 5, z], [x, .03 + (top - .03) * (s + 1) / 5, z], .017 + s * .004, color, alpha * [.22, .5, .75, .92, 1][s]);   // thinner and fainter towards the road
+      if (G.up && G.boardLow > gate.wy) for (const x of [l, r]) stroke([x, gate.wy + high - .1, z], [x, G.boardLow + .1, z], .034, color, alpha);   // the answers hang from the question
+      for (const x of [l, r]) stroke([x, .03, z], [x, top, z], .034, color, alpha);
     }
   }
 
   return {
-    gate: { far: 3.5, hold: 1.3, pass: .12, leave: 14 }, empty: 'نزلت الخطوط الخمسة',
-    pace: (state, t) => ({ menu: 6, end: 4, ready: 16, ask: 11, dash: 26, right: t < .4 ? 32 : G.pace, run: G.pace, wrong: .45, leave: 12, fall: .4, paused: 0 })[state],
+    gate: { near: 2.6, hold: HOLD, pass: .12 }, empty: 'نزلت الخطوط الخمسة',
+    pace: (state, t) => ({ menu: 6, end: 4, ready: 16, dash: 26, right: t < .4 ? 32 : G.pace, run: G.pace, wrong: .45, leave: 12, fall: .4, paused: 0 })[state],
     // where the feet and the crest stand on the screen, and how wide a lane is there
     aim({ playing, running, wide, W, H, field, lane, lift, tall, top }) {
       if (playing) return { lane, foot: lift + tall * (H < 480 ? .90 : .815), crest: lift + tall * (running ? H < 480 ? .34 : .30 : H < 480 ? .5 : .355), cx: W / 2 };   // more of the road is seen while it runs
@@ -185,7 +195,7 @@ window.makeGameScene = ({ $, G, gates, mix, clamp, ease, near, size }) => {
       const foot = Math.max(top - 34, 90);
       return { lane: Math.min(field / 3 * 1.2, foot * .42), foot, crest: Math.max(foot * .50, foot - 190), cx: W / 2 };
     },
-    look: view => world.look(view), gateHeight: z => world.ok ? world.project(0, 2.72, z).y : null, paint: (dt, now) => { if (world.ok) paint(dt, now); },
+    look: view => world.look(view), onRoad, crest: z => world.ok ? world.crest(z) : null, gateHeight: z => world.ok ? world.project(0, 2.72, z).y : null, paint: (dt, now) => { if (world.ok) paint(dt, now); },
     alive, lose: loseLine, bring: bringLine, full: fullMark, cheer: () => { mark.glow = 1; }, leap, stumble, stand: () => ({ x: mark.x, y: mark.y }), mark
   };
 };

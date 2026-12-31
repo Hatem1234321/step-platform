@@ -1,7 +1,8 @@
 /* A quiz played as a game. It is only another face of the quiz that runs: every answer is kept by the quiz itself, so the progress, the bank of mistakes,
    the memory of what was asked and the plan are the same whichever way it was solved, and one can go from the game to the quiz at any question.
-   The runner is the mark of the platform and its five lines are its lives. Three answers stand on gates over the road; the student touches one, or steers
-   and lets it come. Who reads slowly loses only the speed bonus: the gates stop before the runner and wait. Between the questions the road is full of
+   The runner is the mark of the platform and its five lines are its lives. The question and its three answers are one sign that stands on the road: it rises far ahead
+   behind the obstacles and comes nearer with the road itself. The student touches an answer, or steers and lets it come. Who reads slowly loses only the
+   speed bonus: the runner slows down before the sign and waits. Between the questions the road is full of
    obstacles to steer round and jump over. What is struck and what is answered wrong takes a line; every right answer brings one back out of the road. How it looks is in quiz-game-look.js and quiz-game-world.js. */
 
 /* ---------- which questions can be played, and the choice before a quiz ---------- */
@@ -46,7 +47,7 @@ const quizGame = (() => {
   const calm = matchMedia('(prefers-reduced-motion:reduce)'), finger = matchMedia('(pointer:coarse)');
   // What the game keeps of its own: the best score of every quiz, whether it is silent, and which obstacles were explained.
   const kept = () => { const now = state.quizGame; if (!now?.best || !now.met) state.quizGame = { best: {}, met: {}, silent: Boolean(now?.silent) }; return state.quizGame; };
-  let root = null, scene, gates, FAR, HOLD, PASS, LEAVE, size;
+  let root = null, scene, gates, NEAR, HOLD, PASS, size;
   const isOpen = () => Boolean(root && !root.hidden);
 
   const MARKUP = `<canvas id="game-world" aria-hidden="true"></canvas>
@@ -58,8 +59,8 @@ const quizGame = (() => {
         <p id="game-score" dir="ltr"><span id="game-plus" aria-hidden="true"></span><b>0</b></p>
         <button type="button" class="game-quiet game-square game-sound" aria-label="الصوت"></button>
       </header>
-      <section id="game-ask" aria-live="polite"><div id="game-askText"></div><div id="game-askTold" hidden></div><div id="game-time" aria-hidden="true"><i></i></div></section>
-      <div id="game-gates" dir="ltr"></div>
+      <div id="game-sign"><section id="game-ask" aria-live="polite"><div id="game-askText"></div><div id="game-askTold" hidden></div><div id="game-time" aria-hidden="true"><i></i></div></section>
+      <div id="game-gates" dir="ltr"></div></div>
       <p id="game-hint" role="status"></p>
       <button type="button" id="game-goOn" class="game-main" hidden></button>
     </div>
@@ -121,10 +122,10 @@ const quizGame = (() => {
     aim = scene.aim({ playing, wide, W, H, field, lane: laneWide, lift, tall, top: playing ? 0 : $(G.state === 'menu' ? 'start' : 'end').offsetTop, running: ['ready', 'run', 'fall'].includes(G.state) });
     size.lane = laneWide;
     if (!stage) stage = { ...aim };
-    if (G.state === 'ask' || G.state === 'wrong') sizeGates();
+    if (G.q && G.state !== 'menu' && G.state !== 'end') sizeGates();
   }
 
-  const G = { state: 'paused', was: '', t: 0, queue: [], round: [], score: 0, streak: 0, lane: 0, moved: false, gate: 0, way: 0, speed: 5, time: 0, bend: 0, rows: [], beads: [], runs: 0, tips: 0, pace: 18, safe: 0, shake: 0, chain: 0 };
+  const G = { state: 'paused', was: '', t: 0, queue: [], round: [], score: 0, streak: 0, lane: 0, moved: false, gate: 0, way: 0, speed: 5, time: 0, bend: 0, rows: [], beads: [], runs: 0, tips: 0, pace: 18, safe: 0, shake: 0, chain: 0, at: 0, signAt: 0, up: false, board: 0, mid: 0, low: 0, drop: 0, floor: 0 };
 
   /* ---------- made once, when the first game opens ---------- */
   function build() {
@@ -141,7 +142,7 @@ const quizGame = (() => {
     });
     size = { lane: laneWide, gate: gateHigh };
     scene = window.makeGameScene({ $, G, gates, mix, clamp, ease, near, size });
-    ({ far: FAR, hold: HOLD, pass: PASS, leave: LEAVE } = scene.gate);
+    ({ near: NEAR, hold: HOLD, pass: PASS } = scene.gate);
     $('goOn').addEventListener('click', carryOn);
     $('pauseBtn').addEventListener('click', pause);
     $('play').addEventListener('pointerdown', takeHold);
@@ -159,7 +160,7 @@ const quizGame = (() => {
   const playable = () => openOnes().filter(q => gameFits(q, runnerSession.section));
   function startRound(list, extra = false) {
     wakeSound();
-    Object.assign(G, { extra, score: 0, streak: 0, round: list.map(q => ({ q, first: null, done: false })), lane: 0, q: null, rights: 0, rows: [], beads: [], runs: 0, safe: 0, shake: 0, chain: 0 });
+    Object.assign(G, { extra, score: 0, streak: 0, round: list.map(q => ({ q, first: null, done: false })), lane: 0, q: null, rights: 0, rows: [], beads: [], runs: 0, safe: 0, shake: 0, chain: 0, up: false, board: 0 });
     G.queue = G.round.map(item => ({ item, again: 0 }));
     scene.full();
     $('end').hidden = $('start').hidden = $('paused').hidden = true; $('play').hidden = false;
@@ -184,29 +185,33 @@ const quizGame = (() => {
   const oneGap = q => !q.word && !lined(q) && (q.prompt.match(GAP) || []).length === 1;
   const filled = (q, name = 'game-full') => fill(q.prompt, rest => `<b class="${name}">${esc(rest.trim() ? q.right.replace(/\.$/, '') : q.right)}</b>`);
 
+  // The sign is put up far ahead, past the last obstacle, while the runner is still among them.
   function show({ item, again }) {
     const { q } = item, wrong = shuffled(q.wrong).slice(0, 2), before = G.rightLane;
     let order = shuffled([q.right, ...wrong]);
     if (order.indexOf(q.right) - 1 === before && Math.random() < .6) order = shuffled(order);   // the right lane seldom stays the same
     G.rightLane = order.indexOf(q.right) - 1;
-    Object.assign(G, { item, q, again, moved: false, gate: FAR, long: order.some(text => text.length > GAME_SHORT), need: 4 + .22 * `${q.word || q.prompt} ${order.join(' ')}`.split(/\s+/).length });
+    Object.assign(G, { item, q, again, moved: false, up: true, board: 1, at: G.signAt, gate: G.signAt - G.way, long: order.some(text => text.length > GAME_SHORT), need: 4 + .22 * `${q.word || q.prompt} ${order.join(' ')}`.split(/\s+/).length });
     G.need = Math.min(G.long ? 26 : 10, G.need);
     gates.forEach((gate, i) => {
       gate.answer = order[i]; gate.right = i - 1 === G.rightLane; gate.label = G.long ? LETTERS[i] : order[i]; gate.words.textContent = gate.label; gate.button.setAttribute('aria-label', order[i]);
-      delete gate.button.dataset.is; gate.button.style.visibility = ''; gate.button.style.opacity = 0; gate.seen = 0; gate.grow = 1;
+      delete gate.button.dataset.is; gate.button.style.visibility = ''; gate.button.style.opacity = 0; gate.seen = 1;
     });
     $('askText').innerHTML = asked(q) + (G.long ? `<ol class="game-options" lang="en">${order.map((text, i) => `<li><b>${LETTERS[i]}</b><span>${esc(text)}</span></li>`).join('')}</ol>` : ''); $('askTold').hidden = true;
     $('ask').dataset.size = G.long ? (q.prompt.length + order.join('').length > 330 ? 'dense' : 'long') : ''; $('ask').scrollTop = 0;
-    const box = $('ask'); box.style.visibility = ''; box.dataset.at = ''; void box.offsetWidth; box.dataset.at = 'in';
-    const at = G.round.indexOf(item); [...$('steps').children].forEach((step, i) => step.classList.toggle('now', i === at));
+    $('ask').style.visibility = ''; $('time').firstChild.style.transform = '';
+    mineLane(); sizeGates();
+  }
+  // The last obstacle is behind: the runner comes up to the sign and the question can be answered.
+  function reach() {
+    const at = G.round.indexOf(G.item); [...$('steps').children].forEach((step, i) => step.classList.toggle('now', i === at));
     $('steps').setAttribute('aria-label', `السؤال ${at + 1} من ${G.round.length}`);
     G.tips++;
     $('hint').innerHTML = G.tips === 1 ? (finger.matches ? 'المس الإجابة وتنطلق لها' : 'اضغط الإجابة، أو <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd>')
       : G.tips === 2 ? (finger.matches ? 'أو اسحب لمسارها، واسحب لفوق للانطلاق' : 'أو تحرّك بالأسهم، والمسافة للانطلاق') : '';
-    mineLane();
-    go('ask'); sizeGates();
+    go('ask');
   }
-  const spent = () => clamp((G.t - .19) / G.need);   // the bonus begins to run once the answers are seen
+  const spent = () => clamp((G.t - .7) / G.need);   // the bonus begins to run once the sign can be read
   const mineLane = () => gates.forEach(gate => gate.button.toggleAttribute('data-mine', G.moved && gate.lane === G.lane));
 
   // The words of the three gates share one size, the largest at which the longest single word still fits.
@@ -221,8 +226,10 @@ const quizGame = (() => {
     for (const { button } of gates) gateHigh = Math.max(gateHigh, button.offsetHeight);
     for (const { button } of gates) button.style.height = gateHigh + 'px';
     size.gate = gateHigh;
-    G.floor = $('ask').offsetTop + $('ask').offsetHeight + gateHigh / 2 + 14;   // never over the question
+    settle();
   }
+  // Where the sign stands on the screen when the runner is before it: the middle of the question, and the answers never over it.
+  function settle() { const { offsetTop: top, offsetHeight: high } = $('ask'); G.mid = top + high / 2; G.low = top + high; G.floor = top + high + gateHigh / 2 + 14; }
 
   const running = () => ['ready', 'run'].includes(G.state) || G.state === 'right' && G.t > .28;
   function choose(lane) {
@@ -241,12 +248,13 @@ const quizGame = (() => {
     if (running()) { leap(); return; }
     if (G.state !== 'ask' || G.t < .22) return;
     G.moved = true; mineLane();
-    G.early = 1 - spent(); G.from = G.gate; $('hint').textContent = '';
+    G.early = 1 - spent(); G.from = G.gate; G.reach = .34 + Math.max(0, G.from - NEAR) * .012; $('hint').textContent = '';
     sound.go(); go('dash');
   }
 
   function solve() {
     const mine = gates.find(gate => gate.lane === G.lane), right = mine.right, { item, q } = G, step = $('steps').children[G.round.indexOf(item)];
+    G.up = false;
     gates.find(gate => gate.right).button.dataset.is = 'right';
     if (!right) mine.button.dataset.is = 'wrong';
     if (item.first === null) item.first = right;
@@ -276,7 +284,7 @@ const quizGame = (() => {
       go('wrong');
       if (!finger.matches) $('goOn').focus({ preventScroll: true });
     }
-    G.floor = $('ask').offsetTop + $('ask').offsetHeight + gateHigh / 2 + 14;
+    settle();
   }
   /* ---------- the run between two questions: never while something is being read ----------
      Rows of obstacles, each with a way through it one lane from where the one before was passed: pillars that beat like a sound, wheels that roll towards
@@ -295,6 +303,7 @@ const quizGame = (() => {
       else for (let b = 0; b < 4; b++) G.beads.push({ at: at - 2.6 + b * 1.8, lane: stand, y: .55 });
       last = kind;
     }
+    G.signAt = first + (many - 1) * gap + G.pace * 1.25;
   }
   const HOW = { pillars: ['اسحب للمسار الفاضي', 'تحرّك للمسار الفاضي بالأسهم'], wheel: ['ابعد عن مسارها أو اسحب لفوق واقفز', 'ابعد عن مسارها، أو اقفز بالمسافة'], wave: ['اسحب لفوق واقفز', 'اقفز بالمسافة'] };
   const count = more => { G.score += more; $('score').lastChild.textContent = G.score; };
@@ -392,21 +401,25 @@ const quizGame = (() => {
   let hold = null;
   function takeHold(event) {
     if (event.target.closest('#game-hud,#game-goOn') || event.target.closest('#game-ask') && $('ask').scrollHeight > $('ask').clientHeight + 2 || event.button) return;
-    hold = { id: event.pointerId, x: event.clientX, y: event.clientY, steps: 0, up: false };
+    hold = { id: event.pointerId, x: event.clientX, y: event.clientY, done: false, gate: gates.find(gate => gate.button.contains(event.target)) };
+  }
+  // One pull is one move, however strong or long it is: the next one begins with a new touch.
+  function pull(event) {
+    const dx = event.clientX - hold.x, dy = event.clientY - hold.y;
+    if (hold.done || Math.max(Math.abs(dx), -dy) < 26) return;
+    if (-dy >= Math.abs(dx)) { hold.done = true; dash(); } else if (Math.abs(dx) > Math.abs(dy)) { hold.done = true; steer(Math.sign(dx)); }
   }
   addEventListener('pointermove', event => {
-    if (!hold || event.pointerId !== hold.id) return;
-    const dx = event.clientX - hold.x, dy = event.clientY - hold.y;
-    if (!hold.up && !hold.steps && dy < -38 && -dy > Math.abs(dx) * 1.2) { hold.up = true; dash(); return; }
-    const steps = Math.trunc(dx / 44);
-    if (!hold.up && steps !== hold.steps && Math.abs(dx) > Math.abs(dy)) { steer(steps - hold.steps); hold.steps = steps; }
+    if (hold && event.pointerId === hold.id) pull(event);
   });
   addEventListener('pointerup', event => {
     if (!hold || event.pointerId !== hold.id) return;
-    const still = !hold.up && !hold.steps && Math.hypot(event.clientX - hold.x, event.clientY - hold.y) < 14; hold = null;
+    pull(event);
+    const { gate, done } = hold, still = !done && Math.hypot(event.clientX - hold.x, event.clientY - hold.y) < 14; hold = null;
     if (!still) return;
     if (G.state === 'wrong') { carryOn(); return; }
-    if (event.clientY > $('ask').offsetTop + $('ask').offsetHeight && Math.abs(event.clientX - W / 2) < laneWide * 1.7) choose(clamp(Math.round((event.clientX - W / 2) / laneWide), -1, 1));
+    if (gate && G.state === 'ask') { choose(gate.lane); return; }
+    if (event.clientY > (running() ? H * .3 : $('ask').getBoundingClientRect().bottom) && Math.abs(event.clientX - W / 2) < laneWide * 1.7) choose(clamp(Math.round((event.clientX - W / 2) / laneWide), -1, 1));
   });
   addEventListener('pointercancel', () => { hold = null; });
   // The quiz behind has keys of its own; while the game is open none of them reaches it.
@@ -436,24 +449,23 @@ const quizGame = (() => {
     if (state === 'menu') return;
     if (state === 'ready' && G.t > .35) { layRows(2); go('run'); }
     else if (state === 'ask') {
-      G.gate = mix(FAR, HOLD, spent());
       $('time').firstChild.style.transform = `scaleX(${1 - spent()})`;
       if (spent() === 1 && G.moved) dash();
     } else if (state === 'dash') {
-      const t = clamp(G.t / .34); G.gate = mix(G.from, PASS, t * (.35 + .65 * t));
+      const t = clamp(G.t / G.reach); G.gate = mix(G.from, PASS, t * (.35 + .65 * t)); G.way = G.at - G.gate;
       if (t === 1) solve();
     } else if (state === 'right') {
-      G.gate = PASS - LEAVE * Math.min(G.t, .3);
       meetRows(); if (G.state === 'right' && G.t > (G.rows.length ? 1.35 : 1)) { if (G.rows.length) go('run'); else finish(); }
-    } else if (state === 'run') { meetRows(); if (G.state === 'run' && !G.rows.length) show(G.queue.shift()); }
+    } else if (state === 'run') { meetRows(); if (G.state !== 'run') return; if (!G.up && G.t > .2) show(G.queue.shift()); if (G.up && !G.rows.length) reach(); }
     else if (state === 'fall') { if (G.t > 1.15) finish(); }
-    else if (state === 'wrong') G.gate = near(G.gate, HOLD * .73, 9, dt);
+    else if (state === 'wrong') { G.gate = near(G.gate, HOLD * .73, 9, dt); G.way = G.at - G.gate; }
     else if (state === 'leave' && G.t > .3) { if (G.rows.length) go('run'); else finish(); }
   }
 
   function paint(dt) {
-    const { state } = G, quiet = calm.matches, pace = scene.pace(state, G.t) * (quiet ? .75 : 1);
-    G.speed = near(G.speed, pace, state === 'wrong' ? 11 : state === 'paused' ? 5 : 6, dt); if (state !== 'paused' || !G.rows.length) G.way += G.speed * dt;
+    const { state } = G, quiet = calm.matches, pace = state === 'ask' ? clamp((G.gate - mix(NEAR, HOLD, spent())) * 2.8, 0, G.pace) : scene.pace(state, G.t) * (quiet ? .75 : 1);   // before the sign it slows down, and steps closer while the student reads
+    G.speed = near(G.speed, pace, state === 'wrong' ? 11 : state === 'ask' ? 14 : state === 'paused' ? 5 : 6, dt);
+    if (!['paused', 'dash', 'wrong'].includes(state)) { G.way += G.speed * dt; if (G.q) G.gate = G.at - G.way; }
     G.bend = quiet ? 0 : (Math.sin(G.time * .11) * .0022 + Math.sin(G.time * .047) * .0016);
     for (const key in stage) stage[key] = near(stage[key], aim[key], quiet ? 60 : 5.2, dt);
     G.shake = near(G.shake, 0, 7, state === 'paused' ? 0 : dt); const jolt = quiet ? 0 : G.shake;   // a blow is felt by the camera as well
@@ -462,21 +474,27 @@ const quizGame = (() => {
     scene.paint(dt, { state, quiet });
   }
 
-  // The gates are ordinary buttons over the picture, so the words stay sharp and never shrink; their posts are drawn in the world under them.
+  // The question and the answers are ordinary page text over the picture, so the words stay sharp; each is laid where its place on the road is seen, small far
+  // away and whole when the runner stands before it. What is still behind the crest of the road is hidden by it. The posts are drawn in the world.
   function floatGates(dt) {
-    if (!G.q || ['menu', 'end', 'ready', 'fall'].includes(G.state)) return;
-    const { state } = G, going = ['right', 'run', 'leave'].includes(state), at = scene.gateHeight(G.gate) ?? H * mix(.44, .60, clamp((FAR - G.gate) / FAR));
+    if (!G.q || ['menu', 'end', 'ready'].includes(G.state)) return;
+    const { state } = G, passing = !G.up && ['right', 'run', 'leave'].includes(state), z = G.gate, dusk = clamp((80 - z) / 26), rest = Math.max(scene.gateHeight(HOLD) ?? H * .5, G.floor);
+    G.board = clamp(G.board + (!G.up && ['run', 'leave'].includes(state) ? -dt / .2 : 0));   // it stays to be read until the runner is on its way again
+    // On the road the question hangs right above its answers; once answered it moves up, out of the way of what comes next.
+    const hung = Math.max(0, rest - gateHigh / 2 - 20 - G.low); G.drop = G.up ? hung : near(G.drop, 0, 9, dt);
+    const mid = G.mid + G.drop, box = scene.onRoad(W / 2, mid, G.up || state === 'dash' ? Math.max(z, HOLD) : HOLD), over = 1 - G.board;
+    $('ask').style.transform = `translateX(-50%) translate(${(box.x - W / 2).toFixed(2)}px,${(box.y - G.mid - over * 34).toFixed(2)}px) scale(${(box.s * (1 + over * .12)).toFixed(4)})`;
+    $('ask').style.opacity = (G.board * dusk).toFixed(3);
+    const crest = scene.crest(z); $('sign').style.clipPath = crest === null ? '' : `inset(0 0 ${Math.max(0, H - crest).toFixed(1)}px 0)`;
     for (const gate of gates) {
-      const see = state === 'run' ? 0 : going ? 1 - clamp(G.t / (state === 'right' ? .30 : .2)) : 1;
-      gate.seen = going ? Math.min(gate.seen, see) : Math.min(1, gate.seen + dt / .24);
-      const other = state === 'wrong' && !gate.button.dataset.is ? .35 : 1;
-      const grow = state === 'ask' ? 1 : state === 'dash' ? mix(1, 1.05, clamp(G.t / .34)) : going && state === 'right' ? 1.05 + G.t * .7 : 1;
-      gate.grow = near(gate.grow, grow, 30, dt);
-      const y = Math.max(at, G.floor), x = W / 2 + gate.lane * laneWide * .985 * (state === 'right' ? 1 + G.t * .5 : 1);
-      gate.x = x; gate.y = y + (1 - ease(gate.seen)) * (going ? 0 : 24) + (calm.matches ? 0 : Math.sin(G.time * 1.6 + gate.lane * 1.4) * 1.8); gate.other = other;   // it rises out of the road, and never stands quite still
-      gate.button.style.transform = `translate(-50%,-50%) translate(${x.toFixed(2)}px,${gate.y.toFixed(2)}px) scale(${gate.grow.toFixed(4)})`;
-      gate.button.style.opacity = (gate.seen * other).toFixed(3);
+      gate.seen = passing ? Math.min(gate.seen, state === 'run' ? 0 : 1 - clamp(G.t / (state === 'right' ? .30 : .2))) : 1;
+      gate.other = near(gate.other, state === 'wrong' && !gate.button.dataset.is ? .35 : 1, 20, dt);
+      const at = scene.onRoad(W / 2 + gate.lane * laneWide * .985, rest, z);
+      Object.assign(gate, { wx: at.wx, wy: at.wy, grow: at.s });
+      gate.button.style.transform = `translate(-50%,-50%) translate(${at.x.toFixed(2)}px,${at.y.toFixed(2)}px) scale(${at.s.toFixed(4)})`;
+      gate.button.style.opacity = (gate.seen * gate.other * dusk).toFixed(3);
     }
+    G.boardLow = scene.onRoad(W / 2, G.low + G.drop, HOLD).wy;
   }
 
   let last = 0, slow = 0, frames = 0, turning = false, held = false;

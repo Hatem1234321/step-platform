@@ -45,9 +45,11 @@ html.look .plan-sheet .quiz-ways.is-rows>button{grid-template-columns:auto minma
 #game-plus.on{animation:game-plus .95s ease-out}
 @keyframes game-plus{0%{opacity:0;transform:translateY(5px)}15%,65%{opacity:1;transform:none}to{opacity:0}}
 
-#game-ask{position:absolute;z-index:2;top:calc(var(--lift,0px) + max(10px,env(safe-area-inset-top)) + 66px);left:50%;width:min(100% - 2*var(--room),540px);padding:16px 18px 18px;overflow:hidden;text-align:center;background:var(--pane);border:1px solid var(--rim);border-radius:18px;transform:translateX(-50%)}
-#game-ask[data-at=in]>div{animation:game-step .19s cubic-bezier(.2,.7,.3,1)}
-@keyframes game-step{from{opacity:.1;transform:translateY(7px)}}
+#game-sign,#game-gates{position:absolute;inset:0;pointer-events:none}
+#game-sign{z-index:1}
+#quizGame:not([data-state=run]) :is(#game-ask,.game-gate){pointer-events:auto}
+#quizGame[data-state=run] :is(#game-ask,.game-gate){pointer-events:none}
+#game-ask{position:absolute;z-index:2;will-change:transform,opacity;top:calc(var(--lift,0px) + max(10px,env(safe-area-inset-top)) + 66px);left:50%;width:min(100% - 2*var(--room),540px);padding:16px 18px 18px;overflow:hidden;text-align:center;background:#1a2149f7;border:1px solid var(--rim2);border-radius:18px;transform:translateX(-50%)}
 #game-ask p{margin:0}
 #game-askText{direction:ltr;font-size:clamp(1.12rem,.9rem + 1.1vw,1.35rem);font-weight:500;line-height:1.55;text-wrap:balance;overflow-wrap:anywhere}
 #game-askText .game-word{display:block;font-size:clamp(2rem,1.5rem + 2.4vw,2.7rem);font-weight:700;line-height:1.25;letter-spacing:-.015em}
@@ -62,9 +64,6 @@ html.look .plan-sheet .quiz-ways.is-rows>button{grid-template-columns:auto minma
 #game-time i{display:block;height:100%;background:var(--tin);transform-origin:right;opacity:.85}
 html[dir=ltr] #game-time i{transform-origin:left}
 #quizGame:is([data-state=right],[data-state=run],[data-state=wrong]) #game-time{visibility:hidden}
-/* between the questions the road is all there is to see */
-#game-ask{transition:opacity .18s,translate .18s}
-#quizGame:is([data-state=run],[data-state=fall],[data-state=ready]) #game-ask{opacity:0;translate:0 -8px;pointer-events:none}
 /* long answers are read under the question, each with the letter of its gate */
 #game-ask[data-size=long],#game-ask[data-size=dense]{max-height:60%;overflow-y:auto;scrollbar-width:thin;scrollbar-color:#a3b0ff4d transparent;padding:14px 16px 16px}
 #game-ask[data-size=long] #game-askText{font-size:1.04rem;line-height:1.5}
@@ -121,4 +120,4 @@ html[dir=ltr] #game-time i{transform-origin:left}
   #quizGame .game-sheet{padding:14px 18px}
   #quizGame #game-goOn{left:auto;right:var(--room);bottom:14px;width:150px;transform:none;animation:none}
 }
-@media(prefers-reduced-motion:reduce){#game-ask[data-at=in]>div,#quizGame .game-sheet,#quizGame #game-goOn{animation:none}}
+@media(prefers-reduced-motion:reduce){#quizGame .game-sheet,#quizGame #game-goOn{animation:none}}

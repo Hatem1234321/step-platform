@@ -12,6 +12,7 @@ window.createGameWorld = function createGameWorld(canvas) {
   };
   // The lens and the height of the camera follow from where the runner's feet and the crest of the road should stand on the screen.
   const crestDrop = (cam, f) => { const at = Math.sqrt(DEPTH * DEPTH + cam / ROLL), z = at - DEPTH; return f * (cam + ROLL * z * z) / at; };
+  const crest = z => z > Math.sqrt(DEPTH * DEPTH + view.cam / ROLL) - DEPTH ? view.hy + crestDrop(view.cam, view.f) : null;   // the line of the crest on the screen, for what stands behind it
   function look({ w, h, d, lane, foot, crest, cx }) {
     const f = lane * DEPTH / 2.1;
     let low = 2, high = 60;
@@ -19,7 +20,7 @@ window.createGameWorld = function createGameWorld(canvas) {
     Object.assign(view, { w, h, d, f, cx, cam: low, hy: foot - f * low / DEPTH });
     if (canvas.width !== Math.round(w * d) || canvas.height !== Math.round(h * d)) { canvas.width = Math.round(w * d); canvas.height = Math.round(h * d); }
   }
-  if (!gl) return { ok: false, view, project, look, draw() {} };
+  if (!gl) return { ok: false, view, project, crest, look, draw() {} };
 
   const COMMON = `#version 300 es
 precision highp float; precision highp int;
@@ -173,5 +174,5 @@ void main(){float t=clamp(vQ.x,0.,vS.x),r=mix(vS.y,vS.z,vS.x>0.?t/vS.x:0.);vec2 
     gl.bindVertexArray(null);
     count = 0;
   }
-  return { ok: true, view, project, look, stroke, shade, draw, DEPTH };
+  return { ok: true, view, project, look, stroke, shade, draw, crest, DEPTH, ROLL };
 };
