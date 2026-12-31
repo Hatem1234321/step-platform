@@ -2,8 +2,9 @@
    Everything drawn is one of three things: the ground, the lines lying on it, and strokes with round ends (the mark, the gates, the lanes).
    x is to the right, y up, z away from the student; the runner stands at z = 0. The camera looks straight ahead and only its lens is shifted,
    so what stands upright stays upright and words over the road never lean. */
-window.createGameWorld = function createGameWorld(canvas) {
-  const gl = canvas.getContext('webgl2', { antialias: true, alpha: false, powerPreference: 'high-performance' });
+// With `front` it is a clear sheet of the same world that lies over the page: only strokes are drawn on it, and the ground is there to hide what is behind it.
+window.createGameWorld = function createGameWorld(canvas, front = false) {
+  const gl = canvas.getContext('webgl2', { antialias: !front, alpha: front, powerPreference: 'high-performance' });
   const DEPTH = 16, ROLL = .0042, COLS = 72, ROWS = 90, DX = 1.35, DZ = .95, BACK = 14.5, SHADES = 36;   // ROLL lets the road go down behind its own crest
   const view = { w: 1, h: 1, d: 1, f: 600, cx: 0, hy: 0, cam: 8, camX: 0 };
   const project = (x, y, z) => {
@@ -54,7 +55,7 @@ float hill(vec2 p){float a=abs(p.x),side=smoothstep(4.1,12.5,a);
     return { p, u };
   };
 
-  const back = make(`#version 300 es
+  const back = front ? null : make(`#version 300 es
 in vec2 a;out vec2 v;void main(){v=a;gl_Position=vec4(a,.9999,1.);}`, `#version 300 es
 precision highp float;in vec2 v;out vec4 o;uniform float uSky,uH;${SKY}
 void main(){o=vec4(sky((1.-(v.y*.5+.5))*uH,v.x),1.);}`);
@@ -62,7 +63,8 @@ void main(){o=vec4(sky((1.-(v.y*.5+.5))*uH,v.x),1.);}`);
   const ground = make(COMMON + `in vec2 a;out vec3 vP;out float vL;out float vX;
 void main(){float zw=(uRoad.w+a.y)*${DZ};float h=hill(vec2(a.x,zw)),n=hill(vec2(a.x,zw+1.));
   vec3 p=vec3(a.x,h,zw-uRoad.x);vP=p;vL=clamp(.24+(n-h)*.42+h*.075,0.,1.);
-  vec4 s=onScreen(p);vec2 c=clip(s.xy);vX=c.x;gl_Position=vec4(c*s.z,s.w*s.z,s.z);}`, `#version 300 es
+  vec4 s=onScreen(p);vec2 c=clip(s.xy);vX=c.x;gl_Position=vec4(c*s.z,s.w*s.z,s.z);}`, front ? `#version 300 es
+precision lowp float;out vec4 o;void main(){o=vec4(0.);}` : `#version 300 es
 precision highp float;in vec3 vP;in float vL;in float vX;out vec4 o;
 uniform float uSky;uniform vec4 uRun;uniform vec4 uLit[3];uniform vec4 uA[${SHADES}];uniform vec4 uB[${SHADES}];uniform int uShades;${SKY}
 // Every bar throws its own shadow, to the right and ahead: sharp where it touches the road, soft and pale when it is in the air.
@@ -82,7 +84,7 @@ void main(){
   float ra=max(r*uLens.x/A.z,.0),rb=max(r*uLens.x/B.z,.0),R=max(ra,rb)+1.5;
   bool end=c.x>0.;vec2 s=(end?b:a)+u*c.x*R+n*c.y*R;
   vQ=vec2(end?l+R:-R,c.y*R);vS=vec3(l,ra,rb);vU=u;vec2 k=clip(s);gl_Position=vec4(k,(end?B.w:A.w)-bias,1.);`;
-  const lines = make(COMMON + `uniform float uSide;in vec2 c;out vec2 vQ;out vec3 vS;out vec2 vU;out vec4 vC;
+  const lines = front ? null : make(COMMON + `uniform float uSide;in vec2 c;out vec2 vQ;out vec3 vS;out vec2 vU;out vec4 vC;
 float hash(vec2 p){p=fract(p*vec2(.1031,.1030));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x);}
 void main(){float col=float(gl_InstanceID%${COLS})-${COLS / 2}.,row=uRoad.w+float(gl_InstanceID/${COLS});
   float h1=hash(vec2(col+60.,mod(row,997.))),h2=hash(vec2(col+190.,mod(row,991.)+7.));
@@ -114,14 +116,14 @@ void main(){float t=clamp(vQ.x,0.,vS.x),r=mix(vS.y,vS.z,vS.x>0.?t/vS.x:0.);vec2 
   const vao = fill => { const v = gl.createVertexArray(); gl.bindVertexArray(v); fill(); gl.bindVertexArray(null); return v; };
   const place = (prog, name, size, stride = 0, offset = 0, each = 0) => { const at = gl.getAttribLocation(prog.p, name); gl.enableVertexAttribArray(at); gl.vertexAttribPointer(at, size, gl.FLOAT, false, stride, offset); if (each) gl.vertexAttribDivisor(at, each); };
   const cornerBuffer = buffer(corners);
-  const backVao = vao(() => { gl.bindBuffer(gl.ARRAY_BUFFER, cornerBuffer); place(back, 'a', 2); });
+  const backVao = front ? null : vao(() => { gl.bindBuffer(gl.ARRAY_BUFFER, cornerBuffer); place(back, 'a', 2); });
   // The ground is close-meshed near the road and wide towards the sides.
   const xs = []; for (let i = 0; i <= 60; i++) { const t = i / 30 - 1; xs.push(Math.sign(t) * (Math.abs(t) * 14 + 36 * Math.abs(t) ** 3)); }
   const mesh = [], index = [];
   for (let j = 0; j <= ROWS; j++) for (const x of xs) mesh.push(x, j);
   for (let j = 0; j < ROWS; j++) for (let i = 0; i < xs.length - 1; i++) { const n = j * xs.length + i, m = n + xs.length; index.push(n, n + 1, m, n + 1, m + 1, m); }
   const groundVao = vao(() => { buffer(new Float32Array(mesh)); place(ground, 'a', 2); buffer(new Uint16Array(index), gl.STATIC_DRAW, gl.ELEMENT_ARRAY_BUFFER); });
-  const lineVao = vao(() => { gl.bindBuffer(gl.ARRAY_BUFFER, cornerBuffer); place(lines, 'c', 2); });
+  const lineVao = front ? null : vao(() => { gl.bindBuffer(gl.ARRAY_BUFFER, cornerBuffer); place(lines, 'c', 2); });
   const MOST = 900, list = new Float32Array(MOST * 12);
   let listBuffer;
   const strokeVao = vao(() => {
@@ -129,7 +131,7 @@ void main(){float t=clamp(vQ.x,0.,vS.x),r=mix(vS.y,vS.z,vS.x>0.?t/vS.x:0.);vec2 
     listBuffer = buffer(list.byteLength, gl.DYNAMIC_DRAW);
     place(strokes, 'p0', 4, 48, 0, 1); place(strokes, 'p1', 4, 48, 16, 1); place(strokes, 'col', 4, 48, 32, 1);
   });
-  gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE);
+  gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, front ? gl.ONE_MINUS_SRC_ALPHA : gl.ONE);
   gl.depthFunc(gl.LEQUAL);
 
   let count = 0;
@@ -152,7 +154,7 @@ void main(){float t=clamp(vQ.x,0.,vS.x),r=mix(vS.y,vS.z,vS.x>0.?t/vS.x:0.);vec2 
     const shades = castShadows();
     const { w, h, d } = view, first = Math.floor((way - BACK) / DZ), crest = view.hy + crestDrop(view.cam, view.f);
     gl.viewport(0, 0, canvas.width, canvas.height);
-    gl.depthMask(true); gl.clear(gl.DEPTH_BUFFER_BIT);
+    gl.depthMask(true); if (front) gl.clearColor(0, 0, 0, 0); gl.clear(gl.DEPTH_BUFFER_BIT | (front ? gl.COLOR_BUFFER_BIT : 0));
     const set = ({ p, u }) => {
       gl.useProgram(p);
       if (u.uLens) gl.uniform4f(u.uLens, view.f * d, view.cx * d, view.hy * d, view.cam);
@@ -163,12 +165,12 @@ void main(){float t=clamp(vQ.x,0.,vS.x),r=mix(vS.y,vS.z,vS.x>0.?t/vS.x:0.);vec2 
       if (u.uH) gl.uniform1f(u.uH, h * d);
     };
     gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST);
-    set(back); gl.bindVertexArray(backVao); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    if (front) gl.colorMask(false, false, false, false); else { set(back); gl.bindVertexArray(backVao); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
     gl.enable(gl.DEPTH_TEST);
-    set(ground); gl.uniform4f(ground.u.uRun, runner.x, runner.z, runner.shade, 0); gl.uniform4fv(ground.u.uLit, lit); gl.uniform4fv(ground.u.uA, shadeA); gl.uniform4fv(ground.u.uB, shadeB); gl.uniform1i(ground.u.uShades, shades);
+    set(ground); if (!front) { gl.uniform4f(ground.u.uRun, runner.x, runner.z, runner.shade, 0); gl.uniform4fv(ground.u.uLit, lit); gl.uniform4fv(ground.u.uA, shadeA); gl.uniform4fv(ground.u.uB, shadeB); gl.uniform1i(ground.u.uShades, shades); }
     gl.bindVertexArray(groundVao); gl.drawElements(gl.TRIANGLES, index.length, gl.UNSIGNED_SHORT, 0);
     gl.enable(gl.BLEND); gl.depthMask(false);
-    set(lines); gl.bindVertexArray(lineVao); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, COLS * ROWS);
+    if (front) gl.colorMask(true, true, true, true); else { set(lines); gl.bindVertexArray(lineVao); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, COLS * ROWS); }
     set(strokes); gl.bindVertexArray(strokeVao); gl.bindBuffer(gl.ARRAY_BUFFER, listBuffer); gl.bufferSubData(gl.ARRAY_BUFFER, 0, list.subarray(0, count * 12));
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
     gl.bindVertexArray(null);

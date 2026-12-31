@@ -2132,8 +2132,6 @@ window.STEP_EN_UI={"تواصل معي على تلجرام":"Contact me on Telegr
 "اسحب يمين ويسار":"Swipe left and right",
 "اسحب لفوق":"Swipe up",
 "المس بوابتها":"Touch its gate",
-"السهمان يمين ويسار":"Left and right arrows",
-"مفتاح المسافة":"Space bar",
 "الأسهم أو A و D":"Arrows, or A and D",
 "المسافة أو W":"Space or W",
 "اضغط بوابتها":"Press its gate",

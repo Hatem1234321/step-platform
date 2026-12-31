@@ -4,7 +4,7 @@ window.makeGameScene = ({ $, G, gates, mix, clamp, ease, near, size }) => {
   /* ---------- the mark: five lines from the lowest up, as in the site's own drawing ---------- */
   const U = .0262, LINES = [[19, 61, 78], [56, 76, 63], [28, 68, 48], [20, 40, 33], [35, 77, 18]].map(([a, b, y]) => ({ a: (a - 48) * U, b: (b - 48) * U, y: (78 - y) * U + .27 })), THICK = 5.25 * U;
   const SILVER = [.80, .83, .985], LOW = [.52, .57, .90], GREEN = [.44, .80, .66], ROSE = [.86, .50, .57];
-  const mark = { x: 0, y: 0, vy: 0, z: 0, press: 0, line: LINES.map(() => ({ x: 0, v: 0, lift: 0, off: [0, 0, 0], fly: [0, 0, 0], on: true, gone: 1, back: 1 })), glow: 0 };
+  const mark = { x: 0, y: 0, vy: 0, z: 0, press: 0, line: LINES.map(() => ({ x: 0, v: 0, lift: 0, off: [0, 0, 0], fly: [0, 0, 0], on: true, gone: 1, back: 1 })), glow: 0, swell: 0 };
   const alive = () => mark.line.filter(line => line.on).length;
   function loseLine() { const at = mark.line.findLastIndex(line => line.on); if (at >= 0) Object.assign(mark.line[at], { on: false, gone: 0 }); showSpare(); }
   function bringLine() { const at = mark.line.findIndex(line => !line.on); if (at < 0) return false; Object.assign(mark.line[at], { on: true, back: 0 }); showSpare(); return true; }
@@ -16,8 +16,15 @@ window.makeGameScene = ({ $, G, gates, mix, clamp, ease, near, size }) => {
   const noWorld = () => { world.ok = false; $('world').hidden = true; $('spare').removeAttribute('hidden'); };
   if (!world.ok) noWorld();
   $('world').addEventListener('worldlost', noWorld);
+  // The sign is page text, so what stands nearer than it is drawn on a second sheet that lies over the page. Where there is none, everything is drawn on the one.
+  let sheet = { ok: false };
+  try { if (world.ok) sheet = window.createGameWorld($('front'), true); } catch (error) { console.warn(error); }
+  const noSheet = () => { sheet.ok = false; $('front').hidden = true; };
+  if (!sheet.ok) noSheet();
+  $('front').addEventListener('worldlost', noSheet);
+  const over = (...bar) => (sheet.ok ? sheet : world).stroke(...bar);
 
-  const lit = new Float32Array(12), gleams = [], puffs = [], wake = [0, 0, 0]; let jog = 0;
+  const lit = new Float32Array(12), gleams = [], puffs = [], sparks = [], wake = [0, 0, 0]; let jog = 0;
   function paint(dt, { state, quiet }) {
     const { view, stroke } = world, x = G.lane * 2.1 * (['menu', 'end'].includes(state) ? 0 : 1);
 
@@ -29,7 +36,7 @@ window.makeGameScene = ({ $, G, gates, mix, clamp, ease, near, size }) => {
       const to = i ? mark.line[i - 1].x : x, was = line.x;
       line.x = near(line.x, to, i ? 30 : 15, dt); line.v = near(line.v, (line.x - was) / Math.max(dt, .001), 20, dt);
     });
-    mark.x = mark.line[2].x; view.camX = near(view.camX, mark.line[0].x * .10, 6, dt); mark.glow = near(mark.glow, 0, 2.6, dt);
+    mark.x = mark.line[2].x; view.camX = near(view.camX, mark.line[0].x * .10, 6, dt); mark.glow = near(mark.glow, 0, 2.6, dt); mark.swell = near(mark.swell, 0, 9, dt);
 
     // the lanes
     const seen = ['menu', 'end'].includes(state) ? .55 : 1, step = 2.6, off = G.way % step;
@@ -67,7 +74,7 @@ window.makeGameScene = ({ $, G, gates, mix, clamp, ease, near, size }) => {
       if (shadow) world.shade(a, b, r, shadow * alpha);
       const dim = .11 * mirrored * alpha * clamp(1 - (a[1] + b[1]) / 2 / 1.5); if (dim > .01) stroke([a[0], -a[1], a[2]], [b[0], -b[1], b[2]], r, c.map(v => v * .8), dim, -1);   // the road mirrors a little of it
     };
-    const lay = () => { pile.sort((p, q) => q[0][2] + q[1][2] - p[0][2] - p[1][2]); for (const [a, b, r, c, alpha] of pile) stroke(a, b, r, c, alpha, 1); pile.length = 0; };
+    const lay = () => { pile.sort((p, q) => q[0][2] + q[1][2] - p[0][2] - p[1][2]); for (const [a, b, r, c, alpha] of pile) over(a, b, r, c, alpha, 1); pile.length = 0; };
 
     // its wake: the three light up one by one as the right answers follow each other
     const run = Math.min(3, G.streak), air = clamp(mark.y / .5);
@@ -100,7 +107,7 @@ window.makeGameScene = ({ $, G, gates, mix, clamp, ease, near, size }) => {
       const tone = i / 4, silver = SILVER.map((v, c) => mix(LOW[c], v, .35 + .65 * tone)), color = silver.map((v, c) => mix(v, GREEN[c], mark.glow * .55));
       line.gone = Math.min(1, line.gone + on / .55); line.back = Math.min(1, line.back + on / .5);
       if (!line.on) {
-        stroke(a, b, THICK * .5, [.45, .50, .80], .20);   // its place stays, faintly
+        over(a, b, THICK * .5, [.45, .50, .80], .20);   // its place stays, faintly
         if (line.gone < 1) { const t = ease(line.gone); a[1] = mix(a[1], .12, t); b[1] = mix(b[1], .12, t * .9); a[2] -= t * 1.3; b[2] -= t * 1.3; solid(a, b, THICK, silver.map((v, c) => mix(v, ROSE[c], .7)), 1 - t); }
         return;
       }
@@ -110,7 +117,7 @@ window.makeGameScene = ({ $, G, gates, mix, clamp, ease, near, size }) => {
         solid(a, b, mix(.03, THICK, t), color.map((v, c) => mix(v, GREEN[c], .5 * (1 - t))));
         return;
       }
-      solid(a, b, THICK, color, hurt);
+      solid(a, b, THICK * (1 + .24 * mark.swell), color, hurt);
     });
     lay();
     for (const { row, z } of rows) if (z <= mark.z) { obstacle(row, z, solid); lay(); }
@@ -120,9 +127,17 @@ window.makeGameScene = ({ $, G, gates, mix, clamp, ease, near, size }) => {
     for (let i = puffs.length - 1; i >= 0; i--) {
       const p = puffs[i], t = (G.time - p.t) / .42; if (t >= 1) { puffs.splice(i, 1); continue; }
       const z = p.z - (G.way - p.way), far = .35 + 1.15 * (1 - (1 - t) ** 2);
-      for (let n = 0; n < 9; n++) { const w = n / 9 * Math.PI * 2 + p.t, x = Math.cos(w), d = Math.sin(w) * .8; stroke([p.x + x * far, .04 + .25 * t * (n % 3) / 2, z + d * far], [p.x + x * (far + .26 * (1 - t)), .04 + .3 * t * (n % 3) / 2, z + d * (far + .26 * (1 - t))], .028, SILVER, .75 * (1 - t)); }
+      for (let n = 0; n < 9; n++) { const w = n / 9 * Math.PI * 2 + p.t, x = Math.cos(w), d = Math.sin(w) * .8; over([p.x + x * far, .04 + .25 * t * (n % 3) / 2, z + d * far], [p.x + x * (far + .26 * (1 - t)), .04 + .3 * t * (n % 3) / 2, z + d * (far + .26 * (1 - t))], .028, SILVER, .75 * (1 - t)); }
+    }
+    // What was taken opens around the mark: a ripple of short lines on the road, and a few that rise beside it, in the colour of what is right.
+    for (let i = sparks.length - 1; i >= 0; i--) {
+      const s = sparks[i], t = (G.time - s.t) / .5; if (t >= 1) { sparks.splice(i, 1); continue; }
+      const out = 1 - (1 - t) ** 3, fade = 1 - t * t, R = .85 + .6 * out;
+      for (let n = 0; n < 12; n++) { const w = n / 12 * Math.PI * 2 + s.turn, on = v => [mark.x + Math.cos(v) * R, .05, mark.z + Math.sin(v) * R]; over(on(w), on(w + .27), .045, GREEN, .8 * fade); }
+      if (!quiet) for (const v of [.08, .27, .73, .92]) { const w = v * Math.PI, far = 1.0 + .85 * out, at = r => [mark.x + Math.cos(w) * r, mark.y + .8 + Math.sin(w) * r, mark.z]; over(at(far), at(far + .34 * (1 - t)), .06 * (1 - t * .5), [.74, .97, .87], fade); }
     }
     world.draw({ way: G.way, bend: G.bend, time: G.time, runner: { x: mark.x, z: mark.z, shade: .34 * (1 - air) }, lit });
+    if (sheet.ok) { sheet.view.camX = view.camX; sheet.draw({ way: G.way, bend: G.bend, time: G.time }); const above = G.up || G.gate > mark.z ? '1' : '0'; if ($('front').style.zIndex !== above) $('front').style.zIndex = above; }   // a sign that was passed covers what is behind it
   }
 
   /* ---------- the obstacles, built of the same round lines as the mark; none of them stands still. Their colour is the one the platform has for what is wrong. ---------- */
@@ -151,17 +166,22 @@ window.makeGameScene = ({ $, G, gates, mix, clamp, ease, near, size }) => {
       for (const i of [0, n]) solid([line(i, 1, 0)[0], .08, z], line(i, 1, .14), .12, DEEP, fade);
     }
   }
-  // Beads of light on the good way: each turns about itself, and bursts softly when it is taken.
+  // Beads of light on the good way, green as what is right: each turns about itself. One that is within reach comes to the mark by itself, so a lane well
+  // chosen is enough; and it goes into the mark when it is taken.
+  const GRASP = 1.5;
   function beads(side) {
     for (const { at, lane, y, got, gone } of G.beads) {
-      const z = at - G.way; if (z > 44 || z < -6 || (z > mark.z ? 1 : -1) !== side) continue;
-      const t = got ? clamp((G.time - got) / .28) : 0; if (t >= 1) continue;
-      const w = G.time * 5 + at, half = .15 * (1 + t * 2.2), up = y + Math.sin(G.time * 4 + at) * .05 + t * .7, seen = clamp((44 - z) / 10) * (1 - t) * (gone ? .35 : 1);
-      world.stroke([lane * 2.1 - Math.cos(w) * half, up, z - Math.sin(w) * half], [lane * 2.1 + Math.cos(w) * half, up, z + Math.sin(w) * half], .105 * (1 - t * .6), [.93, .95, 1], seen, 1);
-      if (!got && z < 26) world.shade([lane * 2.1 - .1, y, z], [lane * 2.1 + .1, y, z], .09, .5);
+      const z = at - G.way; if (z > 44 || z < -6 || got || (z > mark.z ? 1 : -1) !== side) continue;
+      const pull = !gone && Math.abs(mark.x - lane * 2.1) < GRASP ? clamp((5 - z) / 4.4) ** 2 : 0, x = mix(lane * 2.1, mark.x, pull), up = mix(y + Math.sin(G.time * 4 + at) * .07, mark.y + .9, pull);
+      const w = G.time * 5 + at, half = .20, seen = clamp((44 - z) / 10) * (gone ? .3 : 1), a = [x - Math.cos(w) * half, up, z - Math.sin(w) * half], b = [x + Math.cos(w) * half, up, z + Math.sin(w) * half];
+      over(a, b, .33 + .03 * Math.sin(G.time * 6 + at), GREEN, .17 * seen);
+      over(a, b, .175, [.55, .95, .78], seen, 1);
+      if (z < 26) world.shade([x - .16, up, z], [x + .16, up, z], .15, .5);
     }
   }
+  function take() { sparks.push({ t: G.time, turn: Math.random() }); if (sparks.length > 5) sparks.shift(); mark.swell = 1; mark.glow = Math.max(mark.glow, .8); }
   const puff = (x, z) => { puffs.push({ x, z, t: G.time, way: G.way }); };
+  const land = () => { if (mark.y > .03) mark.vy = Math.min(mark.vy, -13); };   // down again at once
   function leap() { if (mark.y > .03) return false; mark.vy = 8.7; mark.y = .031; puff(mark.x, mark.z); return true; }
   function stumble() { puff(mark.x, mark.z + .4); mark.line.forEach((line, i) => { line.fly = [(Math.random() - .5) * 13, 2.5 + Math.random() * 5, -3 - Math.random() * 5]; }); }
   // A place on the screen (px, py), as it stands when the runner is before the sign, seen when the sign is still z away; and where that is in the world.
@@ -172,30 +192,38 @@ window.makeGameScene = ({ $, G, gates, mix, clamp, ease, near, size }) => {
     const wx = (px - mid) * full / view.f + view.camX * .8, wy = view.cam - (py - view.hy) * full / view.f + world.ROLL * HOLD * HOLD;
     return { x: view.cx + view.f * (wx + G.bend * far - view.camX) / at, y: view.hy + view.f * (view.cam - wy + world.ROLL * far) / at, s, wx, wy };
   }
+  // The sign is built of the same round bars as the mark: posts, a frame round every board, and the thickness of the board behind it. The words are laid between them.
+  const BAR = [.50, .56, .90], DARK = [.13, .16, .36];
+  function board(l, r, low, high, z, color, alpha, stroke) {
+    for (const deep of [.55, .38, .2]) stroke([l + .1, high - .06, z + deep], [r - .1, high - .06, z + deep], .1, DARK, alpha);
+    for (const [a, b] of [[[l, low], [l, high]], [[r, low], [r, high]], [[l, low], [r, low]], [[l, high], [r, high]]]) over([...a, z], [...b, z], .07, color, alpha, 1);
+  }
   function drawPosts(view, stroke) {
     if (!G.q || ['menu', 'end', 'ready', 'paused'].includes(G.state)) return;
     const z = G.gate; if (z + world.DEPTH < 5 || z > 80) return;
+    const unit = (world.DEPTH + HOLD) / view.f, half = (size.lane * .985 - 7) / 2 * unit - .05, high = size.gate / 2 * unit - .05, { face } = G, held = G.up || G.state === 'dash', q = Math.max(z, HOLD);
+    if (held) for (const side of [-1, 1]) { const x = face.x + side * (face.half - .55); stroke([x, .03, q + .3], [x, face.low + .1, q + .3], .085, BAR, G.dusk, 1); world.shade([x, 1, z], [x, face.low, z], .09, .5 * G.dusk); }
     for (const gate of gates) {
-      const is = gate.button.dataset.is, mine = G.moved && gate.lane === G.lane, color = is === 'right' ? GREEN : is === 'wrong' ? ROSE : mine ? SILVER : [.52, .58, .88];
-      const unit = (world.DEPTH + HOLD) / view.f, high = size.gate / 2 * unit, top = gate.wy - high + 2 * unit, half = ((size.lane * .985 - 7) / 2 - 13) * unit, alpha = gate.seen * gate.other * (mine || is ? .95 : .7);
-      const l = gate.wx - half, r = gate.wx + half;
-      world.shade([l, top + .2, z], [r, top + .2, z], .22, .55 * gate.seen * gate.other);
-      if (G.up && G.boardLow > gate.wy) for (const x of [l, r]) stroke([x, gate.wy + high - .1, z], [x, G.boardLow + .1, z], .034, color, alpha);   // the answers hang from the question
-      for (const x of [l, r]) stroke([x, .03, z], [x, top, z], .034, color, alpha);
+      const is = gate.button.dataset.is, mine = G.moved && gate.lane === G.lane, color = is === 'right' ? GREEN : is === 'wrong' ? ROSE : mine ? SILVER : BAR, alpha = gate.seen * gate.other * G.dusk, l = gate.wx - half, r = gate.wx + half;
+      world.shade([l, gate.wy, z], [r, gate.wy, z], high, .55 * alpha);
+      for (const x of [l + .3, r - .3]) { stroke([x, .03, z + .1], [x, gate.wy - high, z + .1], .05, color, alpha, 1); if (held) stroke([x, gate.wy + high, z + .1], [x, face.low + .1, z + .1], .05, color, alpha, 1); }
+      board(l, r, gate.wy - high, gate.wy + high, z, color, alpha, stroke);
     }
+    if (held) { board(face.x - face.half, face.x + face.half, face.low, face.high, q, BAR, G.dusk, stroke); world.shade([face.x - face.half, face.low + .4, z], [face.x + face.half, face.low + .4, z], .4, .4 * G.dusk); }
   }
 
   return {
-    gate: { near: 2.6, hold: HOLD, pass: .12 }, empty: 'نزلت الخطوط الخمسة',
+    gate: { near: 4.4, hold: HOLD, pass: .12 }, empty: 'نزلت الخطوط الخمسة',
     pace: (state, t) => ({ menu: 6, end: 4, ready: 16, dash: 26, right: t < .4 ? 32 : G.pace, run: G.pace, wrong: .45, leave: 12, fall: .4, paused: 0 })[state],
     // where the feet and the crest stand on the screen, and how wide a lane is there
-    aim({ playing, running, wide, W, H, field, lane, lift, tall, top }) {
-      if (playing) return { lane, foot: lift + tall * (H < 480 ? .90 : .815), crest: lift + tall * (running ? H < 480 ? .34 : .30 : H < 480 ? .5 : .355), cx: W / 2 };   // more of the road is seen while it runs
+    aim({ playing, running, low,  wide, W, H, field, lane, lift, tall, top }) {
+      if (playing) return { lane, foot: lift + tall * (H < 480 ? .90 : low ? .875 : .815), crest: lift + tall * (running ? H < 480 ? .34 : .30 : H < 480 ? .5 : .355), cx: W / 2 };   // more of the road is seen while it runs
       if (wide) return { lane: Math.min(260, H * .27), foot: H * .74, crest: H * .40, cx: W * .33 };
       const foot = Math.max(top - 34, 90);
       return { lane: Math.min(field / 3 * 1.2, foot * .42), foot, crest: Math.max(foot * .50, foot - 190), cx: W / 2 };
     },
-    look: view => world.look(view), onRoad, crest: z => world.ok ? world.crest(z) : null, gateHeight: z => world.ok ? world.project(0, 2.72, z).y : null, paint: (dt, now) => { if (world.ok) paint(dt, now); },
-    alive, lose: loseLine, bring: bringLine, full: fullMark, cheer: () => { mark.glow = 1; }, leap, stumble, stand: () => ({ x: mark.x, y: mark.y }), mark
+    look: view => { world.look(view); if (sheet.ok) sheet.look(view); }, onRoad, crest: z => world.ok ? world.crest(z) : null, gateHeight: z => world.ok ? world.project(0, 2.72, z).y : null, paint: (dt, now) => { if (world.ok) paint(dt, now); },
+    grasp: GRASP, take, head: () => world.ok ? world.project(mark.x, mark.y + 2.75, mark.z) : { x: innerWidth / 2, y: innerHeight * .6 },
+    alive, lose: loseLine, bring: bringLine, full: fullMark, land, cheer: () => { mark.glow = 1; }, leap, stumble, stand: () => ({ x: mark.x, y: mark.y }), mark
   };
 };
