@@ -64,7 +64,7 @@ function toggleAnalysis(button) {
   more.hidden = !open; button.setAttribute('aria-expanded', String(open)); button.textContent = open ? 'إخفاء التحليل' : 'عرض التحليل';
 }
 
-function mockAnalysis(sections, result = {}) {
+function mockAnalysis(sections, result = {}, midway = null) {
   const names = {listening:'الاستماع',reading:'القراءة',grammar:'القرامر'};
   const tips = {listening:'تدرّب على تحديد الفكرة والتفاصيل أثناء الاستماع.',reading:'حدّد الجملة التي تدعم إجابتك في القطعة.',grammar:'راجع القاعدة المرتبطة بكل خطأ ثم جرّب كويزها.'};
   return (sections || []).filter(part => Object.hasOwn(names,part.key)).map(part => {
@@ -74,7 +74,7 @@ function mockAnalysis(sections, result = {}) {
     const skipped = total - answered;
     const tip = !answered ? 'لم تُجب عن أسئلة هذا القسم.' : skipped > answered - correct ?
       'خصّص وقتًا للأسئلة المتروكة في المحاولة القادمة.' : correct === total ?
-      'أجبت عن جميع الأسئلة بشكل صحيح.' : tips[part.key];
+      midway ? 'كل إجاباتك صحيحة حتى الآن.' : 'أجبت عن جميع الأسئلة بشكل صحيح.' : tips[part.key];
     return `<section class="exam-breakdown subtle-box" style="--score-color:${scoreColor(total ? correct / total : 0)}">
       <div><b>${names[part.key]}</b><b class="accent-badge" dir="ltr">${correct}/${total}</b></div>
       <progress value="${correct}" max="${total}" aria-label="${names[part.key]}"></progress>
@@ -107,10 +107,11 @@ function mockMistakesLeft(result) {
   const ids = new Set((result.review || []).filter(q => q.selected != null && q.selected !== q.correct).map(q => String(q.id)));
   return ['grammar', 'reading', 'listening', 'hassani'].flatMap(bucket => (state.mistakes[bucket] || []).filter(item => ids.has(String(item.originalQuestionId || item.id).split(':').pop())).map(item => ({ ...item, mistakeBucket: bucket })));
 }
-function showMockResult(result) {
-  const wrong = mockMistakesLeft(result);
+// With `midway` the exam is still going on: the result so far, and the way back to it.
+function showMockResult(result, midway = null) {
+  const wrong = midway ? [] : mockMistakesLeft(result);
   const dialog = document.createElement('dialog');
-  dialog.className = 'exam-result surface-card';
+  dialog.className = 'exam-result surface-card' + (midway ? ' is-midway' : '');
   dialog.setAttribute('aria-labelledby','examResultHeading');
   dialog.dir = 'rtl';
   dialog.innerHTML = `<form method="dialog">
@@ -119,18 +120,26 @@ function showMockResult(result) {
     <div class="exam-overview">
       ${mockScore(result,true)}
       <div class="exam-overview-copy">
-        <h3>الدرجة النهائية</h3>
-        <p>أجبت عن <bdi>${Number(result.answered)||0}/${Number(result.total)||0}</bdi> سؤالًا</p>
+        <h3>${midway ? 'الدرجة حتى الآن' : 'الدرجة النهائية'}</h3>
+        <p>أجبت عن <bdi>${Number(result.answered)||0}/${midway ? midway.total : Number(result.total)||0}</bdi> سؤالًا</p>
         <p>الوقت المستغرق <bdi>${formatDurationArabic(result.elapsedSeconds || 0).clock}</bdi></p>
       </div>
     </div>
-    ${mockAnalysis(result.sections, result)}
+    ${midway ? `<button type="button" class="accent-btn exam-go-on" autofocus>${midway.finish || midway.goOn}</button><button type="button" class="subtle-box exam-leave">احفظ واخرج</button>` : ''}
+    ${mockAnalysis(result.sections, result, midway)}
+    ${midway ? `<div class="practice-numbers">${practiceNumbers(midway.stand)}</div>` : ''}
     ${result.review?.length ? '<button type="button" class="subtle-box exam-open-review">مراجعة إجاباتي</button>' : '<p class="text-sm mt-3">حُفظت هذه المحاولة قبل إضافة مراجعة الإجابات.</p>'}
     ${wrong.length ? `<button type="button" class="accent-btn exam-train-wrong">تدرّب على أخطاء هذا الاختبار (${wrong.length})</button>` : ''}
-    <button class="${wrong.length ? 'subtle-box' : 'accent-btn'}">العودة إلى الاختبارات المحاكية</button>
+    ${midway ? '' : `<button class="${wrong.length ? 'subtle-box' : 'accent-btn'}">العودة إلى الاختبارات المحاكية</button>`}
   </form>`;
   document.body.append(dialog);
-  dialog.onclose = () => dialog.remove();
+  dialog.onclose = () => { if (midway && dialog.isConnected) goOnWithPractice(); dialog.remove(); };
+  if (midway) dialog.addEventListener('click', event => {
+    const jump = event.target.closest('[data-jump]');
+    if (jump) goOnWithPractice(Number(jump.dataset.jump));
+    else if (event.target.closest('.exam-go-on')) goOnToOpenQuestion();
+    else if (event.target.closest('.exam-leave')) void saveAndExitReadingQuiz();
+  });
   dialog.querySelector('.exam-open-review')?.addEventListener('click', () => openAnswerReview(result));
   dialog.querySelector('.exam-train-wrong')?.addEventListener('click', () => {
     dialog.close();

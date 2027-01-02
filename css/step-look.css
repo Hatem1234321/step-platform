@@ -559,13 +559,11 @@ html.look #practiceFlagBtn[aria-pressed=true]{color:color-mix(in srgb,#f2c14e 62
   html.look .practice-side-acts{grid-template-columns:auto auto 1fr;gap:7px}html.look .practice-side-acts button{min-height:42px;padding:0 11px;font-size:.84rem;white-space:nowrap}
 }
 /* the result so far */
-html.look .practice-result{width:min(460px,calc(100% - 28px));max-height:min(86dvh,720px);overflow:auto;padding:22px;color:var(--ink)}
-.practice-result h2{font-size:1.2rem;font-weight:600}.practice-result h3{margin:16px 0 8px;font-size:.92rem;font-weight:500;color:var(--sub)}
-.practice-score{display:flex;align-items:baseline;justify-content:space-between;margin:14px 0 10px;font-variant-numeric:tabular-nums}.practice-score strong{font-size:2.6rem;font-weight:600;line-height:1.2}.practice-score small{font-size:1.05rem;font-weight:500;color:var(--sub)}.practice-score b{font-size:1.5rem;font-weight:600;color:var(--tin)}
-.practice-bar{display:flex;gap:3px;height:8px}.practice-bar i{flex:0 1 0;min-width:0;border-radius:4px;background:var(--rai)}.practice-bar [data-is=right]{background:var(--ok)}.practice-bar [data-is=wrong]{background:var(--no)}.practice-bar i[style="flex-grow:0"]{display:none}
-.practice-result p{margin-top:10px;font-size:.92rem;line-height:1.8;color:var(--sub)}
+html.look #quizReportModal[data-midway] div:has(>#reportGoOnBtn){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}html.look #quizReportModal[data-midway] div:has(>#reportGoOnBtn)>button{min-height:48px;padding-inline:10px}
+html.look #reportGoOnBtn{order:-1;grid-column:1/-1}html.look #reportGoMistakesBtn.hidden~#reportLeaveBtn{grid-column:1/-1}
+html.look .exam-result>form>:is(.exam-go-on,.exam-leave){grid-column:auto;min-height:50px}html.look .exam-result.is-midway>form>.exam-open-review{grid-column:1/-1}
+.practice-numbers:empty{display:none}.practice-numbers h4{margin:0 0 8px;font-size:.92rem;font-weight:500;color:var(--sub)}.practice-numbers .practice-chips+h4{margin-top:14px}
 .practice-chips{display:flex;flex-wrap:wrap;gap:6px;max-height:172px;overflow:auto;scrollbar-width:thin;scrollbar-color:var(--lin) transparent}html.look .practice-chips button{min-width:44px;min-height:40px}
-.practice-ends{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px}html.look .practice-ends button{flex:1;min-height:48px;padding:0 16px;border-radius:var(--r2);font-weight:500;white-space:nowrap}
 html.look #unsolvedQuizConfirmBox :is(h3,p){color:var(--ink)!important}html.look #unsolvedQuizConfirmBox p{color:var(--sub)!important}
 html.look #unsolvedQuizConfirmBox .text-amber-300{border:0!important;background:color-mix(in srgb,#e2b04a 16%,transparent)!important}
 html.look #quizReportModalBox :is(.subtle-box,.elevated-box):not(button,a){background:none!important;border:0!important;box-shadow:none!important;padding:4px 0!important}

@@ -2140,4 +2140,16 @@ window.STEP_EN_UI={"تواصل معي على تلجرام":"Contact me on Telegr
 "باقي في الكويز":"Left in the quiz",
 "ابدأ اللعب":"Start playing",
 "حلّه كويز":"Take it as a quiz",
-"اسحب للمسار الفاضي":"Swipe to the empty lane"};
+"اسحب للمسار الفاضي":"Swipe to the empty lane",
+"أكمل الاختبار":"Continue the test",
+"إنهاء الكويز":"Finish quiz",
+"الدرجة حتى الآن":"Score so far",
+"كل إجاباتك صحيحة حتى الآن.":"All your answers are right so far.",
+"ممتاز يا {0}، كل إجاباتك صحيحة حتى الآن":"Excellent, {0}, all right so far",
+"ممتاز يا، كل إجاباتك صحيحة حتى الآن":"Excellent, all right so far",
+"أجبت عن {0} من {1}، وباقي لك سؤال واحد.":"You answered {0} of {1}, with 1 question left.",
+"أجبت عن {0} من {1}، وباقي لك سؤالان.":"You answered {0} of {1}, with 2 questions left.",
+"أجبت عن {0} من {1}، وباقي لك {2} أسئلة.":"You answered {0} of {1}, with {2} questions left.",
+"أجبت عن {0} من {1}، وباقي لك {2} سؤالًا.":"You answered {0} of {1}, with {2} questions left.",
+"أجبت عن كل الأسئلة.":"You answered every question.",
+"منها {0} بلا إجابة في المصدر ولا تدخل في الدرجة.":"{0} of them have no answer in the source and do not count."};

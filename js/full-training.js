@@ -197,7 +197,7 @@ function showFullPoints(session, place) {
   const box = document.createElement('div');
   box.id = 'reportPoints'; box.innerHTML = html;
   place.insertAdjacentElement('afterend', box);
-  for (const button of box.querySelectorAll('[data-point]')) button.onclick = () => { document.getElementById('quizReportModal')?.classList.add('hidden'); POINT_GO[session.section](button.dataset.point); };
+  for (const button of box.querySelectorAll('[data-point]')) button.onclick = () => { if (runnerSession) void saveAndExitReadingQuiz(); document.getElementById('quizReportModal')?.classList.add('hidden'); POINT_GO[session.section](button.dataset.point); };
 }
 
 /* ---------- the synonyms in the plan that is in use ---------- */

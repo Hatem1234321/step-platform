@@ -3871,11 +3871,23 @@ function buildQuizReportCommentary(correctCount, totalCount, pct, elapsedSeconds
   };
 }
 
+// The same words for a quiz that still goes on: what was answered and what is left.
+function buildMidwayCommentary(correct, graded, pct, { stand, total }) {
+  const name = (state.profile.name || '').trim(), open = stand.open.length;
+  return {
+    ...buildQuizReportCommentary(correct, graded, pct, 0),
+    ...(correct === graded ? { heading: `ممتاز يا ${name}، كل إجاباتك صحيحة حتى الآن` } : {}),
+    body: (open ? `أجبت عن ${total - open} من ${total}، وباقي لك ${arabicCount(open, 'سؤال واحد', 'سؤالان', 'أسئلة', 'سؤالًا')}.` : 'أجبت عن كل الأسئلة.')
+      + (stand.done.length ? ` منها ${stand.done.length} بلا إجابة في المصدر ولا تدخل في الدرجة.` : '')
+  };
+}
+
 function isGradableQuizQuestion(question) {
   return question?.gradable !== false && Number.isInteger(question?.correctIndex) && question.correctIndex >= 0;
 }
 
-function openQuizReportModal(session, elapsedSeconds) {
+// With `midway` the quiz is still going on: the window shows the result so far and the way back to it.
+function openQuizReportModal(session, elapsedSeconds, midway = null) {
   ensureQuizReportModal();
   const dark = isDarkThemeActive();
   const box = document.getElementById('quizReportModalBox');
@@ -3892,7 +3904,7 @@ function openQuizReportModal(session, elapsedSeconds) {
   }, 0);
   const pct = totalCount > 0 ? Math.round((correctCount / totalCount) * 100) : 0;
   const duration = formatDurationArabic(elapsedSeconds);
-  const comment = buildQuizReportCommentary(correctCount, totalCount, pct, elapsedSeconds);
+  const comment = midway ? buildMidwayCommentary(correctCount, totalCount, pct, midway) : buildQuizReportCommentary(correctCount, totalCount, pct, elapsedSeconds);
 
   const badgeEl = document.getElementById('reportSectionBadge');
   const titleEl = document.getElementById('reportQuizTitle');
@@ -3917,7 +3929,7 @@ function openQuizReportModal(session, elapsedSeconds) {
   }
   if (msgHeadEl) msgHeadEl.textContent = comment.heading;
   if (msgBodyEl) msgBodyEl.textContent = comment.body;
-  showFullPoints(session, msgBoxEl);
+  showFullPoints(session, midway ? mistakesBtnEl.parentElement : msgBoxEl);   // while it goes on, the way back comes before the details
 
   if (mistakesBtnEl) {
     const sessionQuestions = Array.isArray(session?.questions) ? session.questions : [];
@@ -3934,12 +3946,27 @@ function openQuizReportModal(session, elapsedSeconds) {
   const review = document.getElementById('reportReviewBtn');
   review.classList.toggle('hidden', !session?.late);
   review.onclick = () => openAnswerReview(trainingReview(session));
-  const modal = document.getElementById('quizReportModal');
-  if (modal) modal.classList.remove('hidden');
+  const modal = document.getElementById('quizReportModal'), ends = mistakesBtnEl.parentElement;
+  if (!document.getElementById('reportGoOnBtn')) {
+    ends.insertAdjacentHTML('afterend', '<div id="reportNumbers" class="practice-numbers"></div>');
+    ends.insertAdjacentHTML('beforeend', `<button type="button" id="reportLeaveBtn" onclick="saveAndExitReadingQuiz()" class="elevated-box px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold cursor-pointer">احفظ واخرج</button>
+      <button type="button" id="reportGoOnBtn" onclick="goOnToOpenQuestion()" class="accent-btn px-5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold cursor-pointer"></button>`);
+    document.getElementById('reportNumbers').addEventListener('click', event => { const jump = event.target.closest('[data-jump]'); if (jump) goOnWithPractice(Number(jump.dataset.jump)); });
+  }
+  const goOn = document.getElementById('reportGoOnBtn');
+  document.getElementById('reportNumbers').innerHTML = midway ? practiceNumbers(midway.stand) : '';
+  goOn.textContent = midway ? midway.finish || midway.goOn : '';
+  for (const button of [goOn, document.getElementById('reportLeaveBtn')]) button.classList.toggle('hidden', !midway);
+  ends.querySelector('[onclick^="closeQuizReport"]').classList.toggle('hidden', Boolean(midway));
+  modal.toggleAttribute('data-midway', Boolean(midway));
+  modal.classList.remove('hidden');
+  box.scrollTop = 0;
+  if (midway) goOn.focus({ preventScroll: true });
 }
 
 function closeQuizReportModal() {
   const modal = document.getElementById('quizReportModal');
+  if (modal?.hasAttribute('data-midway')) { goOnWithPractice(); return; }
   if (modal) modal.classList.add('hidden');
   renderAll();
 }
@@ -3950,6 +3977,7 @@ function goToMistakesFromReport() {
   if (MISTAKE_PARTS.includes(section)) activeMistakeTab = section;
   const part = modal?.querySelector('#reportGoMistakesBtn')?.dataset.mistakePart;
   if (section === 'hassani' && ['grammar', 'reading', 'listening'].includes(part)) activeHassaniMistakeSection = part;
+  if (runnerSession) void saveAndExitReadingQuiz();   // from the result so far: the quiz keeps its place
   if (modal) modal.classList.add('hidden');
   navigateTo('mistakes');
 }
@@ -6164,6 +6192,7 @@ function stopRunnerTimer() {
   }
   document.getElementById('quizRunnerView')?.removeAttribute('data-paused');
   document.querySelector('.time-paused')?.remove();
+  closePracticeResult();
 }
 // The time of a quiz stops when the student asks, and the questions are out of sight until it goes on. The simulator has no such stop, as the exam has none.
 function pauseRunner() {
@@ -6467,29 +6496,48 @@ function togglePracticeFlag() {
   saveState();
   renderPracticeSide();
 }
+// The result so far opens in the window a finished quiz ends with. The clock waits until the student goes on.
 function showPracticeResult() {
-  if (!runnerSession || runnerSession.mode === 'mock_quiz' || document.querySelector('.practice-result')) return;
+  if (!runnerSession || runnerSession.mode === 'mock_quiz') return;
   if (runnerSession.late) { void finishLateQuiz(); return; }
-  const stand = practiceStand(), graded = stand.right.length + stand.wrong.length, total = runnerSession.questions.length;
-  if (!graded) { showToast('حل سؤالًا واحدًا على الأقل، ثم صحّح.'); return; }
-  const percent = Math.round(stand.right.length / graded * 100), box = document.createElement('dialog');
-  const chips = (title, list, is) => list.length ? `<h3>${title}</h3><div class="practice-chips">${list.map(i => `<button type="button" data-jump="${i}" data-is="${is}">${i + 1}</button>`).join('')}</div>` : '';
-  box.className = 'report-box practice-result'; box.dir = 'rtl'; box.setAttribute('aria-labelledby', 'practiceResultHeading');
-  box.innerHTML = `<h2 id="practiceResultHeading">نتيجتك حتى الآن</h2>
-    <div class="practice-score"><strong>${stand.right.length}<small> من ${graded}</small></strong><b>${percent}%</b></div>
-    <div class="practice-bar" aria-hidden="true"><i data-is="right" style="flex-grow:${stand.right.length}"></i><i data-is="wrong" style="flex-grow:${stand.wrong.length}"></i><i style="flex-grow:${stand.open.length + stand.done.length}"></i></div>
-    <p>${[`صحيحة ${stand.right.length}`, `خاطئة ${stand.wrong.length}`, stand.done.length ? `بلا إجابة في المصدر ${stand.done.length}` : '', `متبقية ${stand.open.length} من ${total}`].filter(Boolean).join(' · ')}</p>
-    ${chips('الأسئلة الخاطئة', stand.wrong, 'wrong')}${chips('للمراجعة', stand.flagged, 'flag')}
-    <div class="practice-ends">${stand.open.length ? `<button type="button" class="accent-btn" data-jump="${stand.open.find(i => i > runnerSession.currentIndex) ?? stand.open[0]}">أكمل الأسئلة المتبقية</button>` : ''}<button type="button" class="subtle-box" data-close>إغلاق</button></div>`;
-  const close = then => (window.stepMelt || (change => change()))(() => { box.close(); then?.(); });
-  box.addEventListener('close', () => box.remove());
-  box.addEventListener('click', event => {
-    const jump = event.target.closest('[data-jump]'), r = box.getBoundingClientRect();
-    if (jump) close(() => jumpPracticeQuestion(Number(jump.dataset.jump)));
-    else if (event.target.closest('[data-close]') || event.target === box && (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom)) close();
-  });
-  document.body.append(box); box.showModal();
+  const stand = practiceStand();
+  if (!stand.right.length && !stand.wrong.length) { showToast('حل سؤالًا واحدًا على الأقل، ثم صحّح.'); return; }
+  persistRunnerProgress(false, true); saveState();
+  stopRunnerTimer(); stopTrainSound();
+  document.querySelectorAll('#quizRunnerView audio').forEach(sound => sound.pause());
+  const isExam = runnerSession.mode === 'custom_quiz', name = isExam || runnerSession.kind === 'full' ? 'الاختبار' : 'الكويز';
+  const midway = { stand, total: runnerSession.questions.length, goOn: 'أكمل ' + name, finish: stand.open.length ? '' : 'إنهاء ' + name };
+  const answered = { ...runnerSession, questions: runnerSession.questions.filter(q => runnerSession.answers[q.id] !== undefined) };
+  if (isExam) showMockResult(examResultOf(answered, runnerElapsedSeconds), midway);
+  else openQuizReportModal(answered, runnerElapsedSeconds, midway);
+  document.getElementById('quizRunnerView').inert = true;
 }
+// The numbers to go back to, under the result so far.
+function practiceNumbers({ wrong, flagged }) {
+  const chips = (title, list, is) => list.length ? `<h4>${title}</h4><div class="practice-chips">${list.map(i => `<button type="button" data-jump="${i}" data-is="${is}" aria-label="السؤال ${i + 1}">${i + 1}</button>`).join('')}</div>` : '';
+  return chips('الأسئلة الخاطئة', wrong, 'wrong') + chips('للمراجعة', flagged, 'flag');
+}
+// Back from the result to the quiz: to a question that was chosen, to the next open one, or to where the student stood.
+function goOnWithPractice(index = runnerSession?.currentIndex) {
+  if (!runnerSession) return;
+  startRunnerTimer(runnerElapsedSeconds);
+  jumpPracticeQuestion(index);
+  document.getElementById('practiceCheckBtn')?.focus({ preventScroll: true });
+}
+function goOnToOpenQuestion() {
+  const open = practiceStand().open;
+  if (!open.length) { finishRunnerQuiz(); return; }
+  goOnWithPractice(open.find(i => i >= runnerSession.currentIndex) ?? open[0]);
+}
+function closePracticeResult() {
+  const view = document.getElementById('quizRunnerView'), report = document.getElementById('quizReportModal');
+  if (view) view.inert = false;
+  document.querySelector('.exam-result.is-midway')?.remove();
+  if (report?.hasAttribute('data-midway')) { report.removeAttribute('data-midway'); report.classList.add('hidden'); }
+}
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && document.querySelector('#quizReportModal[data-midway]')) { event.preventDefault(); closeQuizReportModal(); }
+});
 /* quizside:end */
 function getStandardQuizRunnerMarkup() {
   return `<div class="practice">
@@ -7591,6 +7639,27 @@ function runnerNextQuestion() {
   } else if (runnerSession.late) void finishLateQuiz();
   else finishRunnerQuiz();
 }
+function examResultOf(session, elapsed) {
+  const { questions, answers = {} } = session, gradable = questions.filter(isGradableQuizQuestion);
+  const right = list => list.filter(q => isGradableQuizQuestion(q) && answers[q.id] === q.correctIndex).length, answered = list => list.filter(q => answers[q.id] !== undefined).length;
+  const correct = right(questions);
+  return {
+    id: `mock-result-${Date.now()}`,
+    kind: session.kind || (questions.length === 50 ? 'small' : 'full'),
+    ...(session.kind ? { title: session.title } : {}),
+    date: new Date().toISOString(),
+    total: questions.length,
+    answered: answered(questions),
+    correct,
+    percent: gradable.length ? Math.round(correct / gradable.length * 100) : 0,
+    elapsedSeconds: elapsed,
+    sections: ['listening', 'reading', 'grammar'].map(key => {
+      const items = questions.filter(q => q.examSection === key);
+      return { key, total: items.length, answered: answered(items), correct: right(items) };
+    }).filter(part => part.total),
+    review: snapshotMockAnswers(questions, answers, session.spent)
+  };
+}
 function finishRunnerQuiz() {
   if (!runnerSession) return;
   if (runnerSession.late) for (const q of runnerSession.questions) if (runnerSession.answers[q.id] !== undefined) keepPracticeMistake(q, runnerSession.answers[q.id]);
@@ -7621,36 +7690,14 @@ function finishRunnerQuiz() {
 
   const isExam = ['mock_quiz', 'custom_quiz'].includes(completedSession.mode), resultsKey = completedSession.kind ? 'practiceExamResults' : 'mockExamResults';
   if (isExam) {
-    const questions = completedSession.questions || [];
-    const answered = questions.filter(q => completedSession.answers?.[q.id] !== undefined).length;
-    const gradableQuestions = questions.filter(isGradableQuizQuestion);
-    const correct = gradableQuestions.filter(q => completedSession.answers?.[q.id] === q.correctIndex).length;
-    const sections = ['listening', 'reading', 'grammar'].map(key => {
-      const items = questions.filter(q => q.examSection === key);
-      const sectionCorrect = items.filter(q => isGradableQuizQuestion(q) && completedSession.answers?.[q.id] === q.correctIndex).length;
-      const sectionAnswered = items.filter(q => completedSession.answers?.[q.id] !== undefined).length;
-      return { key, total: items.length, answered: sectionAnswered, correct: sectionCorrect };
-    }).filter(part => part.total);
-    for (const q of gradableQuestions) {
+    for (const q of completedSession.questions.filter(isGradableQuizQuestion)) {
       const choice = completedSession.answers[q.id];
       if (!Number.isInteger(choice) || choice === q.correctIndex || completedSession.mode === 'custom_quiz') continue;   // corrected at once, they are in the bank already
       const originalId = q.originalQuestionId || q.id;
       const bucket = q.sourceType === 'hassani_model' ? 'hassani' : q.examSection;
       addQuestionToMistakes(bucket, { ...q, id: q.modelId ? q.modelId + ':' + originalId : originalId }, choice);
     }
-    state[resultsKey] = [{
-      id: `mock-result-${Date.now()}`,
-      kind: completedSession.kind || (questions.length === 50 ? 'small' : 'full'),
-      ...(completedSession.kind ? { title: completedSession.title } : {}),
-      date: new Date().toISOString(),
-      total: questions.length,
-      answered,
-      correct,
-      percent: gradableQuestions.length ? Math.round(correct / gradableQuestions.length * 100) : 0,
-      elapsedSeconds: elapsed,
-      sections,
-      review: snapshotMockAnswers(questions, completedSession.answers, completedSession.spent)
-    }, ...(state[resultsKey] || [])].slice(0, completedSession.kind ? 15 : 30);
+    state[resultsKey] = [examResultOf(completedSession, elapsed), ...(state[resultsKey] || [])].slice(0, completedSession.kind ? 15 : 30);
   }
 
   saveState();
